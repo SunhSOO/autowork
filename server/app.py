@@ -27,7 +27,8 @@ def create_app(db_path=None):
             if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않습니다.'},status_code=403)
             if not request.headers.get('authorization','').startswith('Bearer ') and request.headers.get('x-requested-with')!='Weeknote': return JSONResponse({'detail':'올바른 보고 사이트에서 요청해 주세요.'},status_code=403)
             size=request.headers.get('content-length','0')
-            if size.isdigit() and int(size)>1_000_000: return JSONResponse({'detail':'요청이 너무 큽니다.'},status_code=413)
+            limit=20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 1_000_000
+            if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 큽니다.'},status_code=413)
         if request.url.path in ['/api/login','/api/signup','/api/setup'] and request.method=='POST':
             key=(request.client.host,request.url.path); q=attempts[key]; t=time.time()
             while q and q[0]<t-60: q.popleft()
@@ -192,7 +193,7 @@ def create_app(db_path=None):
     def finalize(sid:int,body:dict,u=Depends(user),c=Depends(db)):
         s=summary_for(c,sid,u)
         if s['state']=='final' or s['version']!=body.get('version'): raise HTTPException(409,'최신 종합 초안을 확인해 주세요.')
-        if s['stale']: raise HTTPException(409,'직원 보고가 변경되었습니다. 최신 제출본으로 새 종합본을 생성해 주세요.')
+        if s['stale']: raise HTTPException(409,'직원 보고 또는 보고 대상자가 변경되었습니다. 최신 제출본으로 새 종합본을 생성해 주세요.')
         targets={x['id'] for x in s['targets']}; supplied={x['user_id'] for x in s['sources']}
         if targets-supplied and body.get('allow_missing') is not True: raise HTTPException(409,'미제출 직원이 있습니다. 미포함 대상자를 확인하고 확정해 주세요.')
         validate_sections(s['sections'],complete=True,summary=True)
@@ -225,10 +226,10 @@ def create_app(db_path=None):
         if tool=='get_guidelines':
             p=project_for(c,body.get('project_id'),u); return {'project_id':p['id'],'name':p['name'],'guidelines':p['guidelines'],'guideline_version':p['guideline_version'],'section_keys':KEYS,'section_labels':LABELS}
         if tool=='get_my_report': return get_report(c,body.get('project_id'),u,body.get('week'))
-        if tool=='save_my_report': return save_report(c,body.get('project_id'),u,body)
-        if tool=='submit_my_report': return submit_report(c,body.get('project_id'),u,body)
+        if tool=='save_my_report': return save(body.get('project_id'),body,u,c)
+        if tool=='submit_my_report': return submit(body.get('project_id'),body,u,c)
         if tool=='get_project_reports': return review(c,body.get('project_id'),u,body.get('week'))
-        if tool=='create_summary': return create_summary(c,body.get('project_id'),u,body.get('week'))
+        if tool=='create_summary': return make_summary(body.get('project_id'),body,u,c)
         if tool=='save_summary': return update_summary(c,body.get('summary_id'),u,body)
         raise HTTPException(404,'지원하지 않는 연결 기능입니다.')
     @app.get('/api/downloads/{name}')

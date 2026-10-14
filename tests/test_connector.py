@@ -12,7 +12,7 @@ from server.app import create_app
 def test_stdio_bridge_authenticates_and_cannot_create_admin_summary(tmp_path):
     app=create_app(tmp_path/'mcp.sqlite3')
     sock=socket.socket(); sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
-    config=uvicorn.Config(app,log_level='error')
+    config=uvicorn.Config(app,log_level='error',ws='none')
     server=uvicorn.Server(config)
     thread=threading.Thread(target=server.run,kwargs={'sockets':[sock]},daemon=True); thread.start()
     try:

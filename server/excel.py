@@ -22,7 +22,7 @@ def export_workbook(summary):
         end=(date.fromisoformat(summary['week'])+timedelta(days=4)).isoformat()
         meta=[f"{summary['project_snapshot']['name']}  |  {summary['week']} ~ {end}",f"{summary['project_snapshot'].get('department','')}  ·  담당 {summary['project_snapshot'].get('owner_name','')}  ·  {'확정' if summary['state']=='final' else '초안'} v{summary['number']}",f"제출 {len(supplied & target_ids)}/{len(target_ids)}명  ·  미포함: {', '.join(missing) or '없음'}"]
         for row,val in enumerate(meta,2):
-            sh.merge_cells(start_row=row,start_column=1,end_row=row,end_column=n); sh.cell(row,1,val); sh.cell(row,1).font=Font(name='맑은 고딕',size=10,color=navy); sh.cell(row,1).alignment=Alignment(wrap_text=True,vertical='top'); sh.row_dimensions[row].height=30
+            sh.merge_cells(start_row=row,start_column=1,end_row=row,end_column=n); sh.cell(row,1,val); sh.cell(row,1).data_type='s'; sh.cell(row,1).font=Font(name='맑은 고딕',size=10,color=navy); sh.cell(row,1).alignment=Alignment(wrap_text=True,vertical='top'); sh.row_dimensions[row].height=30
         for col,(h,w) in enumerate(zip(headers,widths),1):
             sh.cell(6,col,h).font=Font(name='맑은 고딕',bold=True,color='FFFFFF',size=10)
             sh.cell(6,col).fill=PatternFill('solid',fgColor=navy)

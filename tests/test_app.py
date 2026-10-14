@@ -138,3 +138,51 @@ def test_password_reset_and_own_password_change(env):
     assert e.get('/api/projects').status_code==403
     assert e.post('/api/password',json={'current':'temporary-password-123','password':PASSWORD}).status_code==200
     assert e.get('/api/projects').status_code==200
+
+def test_target_changes_invalidate_summary_and_excluded_reports_are_not_compiled(env):
+    _,a,e,f,p,ids=env
+    r=save(e,p).json(); submit(e,p,r['version'])
+    a.put(f"/api/projects/{p['id']}/targets",json={'week':WEEK,'targets':[ids['alice']]})
+    s=a.post(f"/api/projects/{p['id']}/summaries",json={'week':WEEK}).json()
+    a.put(f"/api/projects/{p['id']}/targets",json={'week':WEEK,'targets':[ids['alice'],ids['bob']]})
+    assert a.get(f"/api/summaries/{s['id']}").json()['stale'] is True
+    assert a.post(f"/api/summaries/{s['id']}/finalize",json={'version':s['version'],'allow_missing':False}).status_code==409
+    r=save(f,p).json(); submit(f,p,r['version'])
+    a.put(f"/api/projects/{p['id']}/targets",json={'week':WEEK,'targets':[ids['alice']]})
+    s=a.post(f"/api/projects/{p['id']}/summaries",json={'week':WEEK}).json()
+    assert [r['user_id'] for r in s['sources']]==[ids['alice']]
+    assert s['stale'] is False
+
+
+def test_summary_accepts_aggregate_larger_than_individual_report(env):
+    _,a,e,f,p,ids=env
+    body=sections(); body[0]['items']=[{'title':f'업무 {i}','details':['확인 완료']} for i in range(60)]
+    for c in [e,f]:
+        r=save(c,p,body).json(); submit(c,p,r['version'])
+    s=a.post(f"/api/projects/{p['id']}/summaries",json={'week':WEEK}).json()
+    assert len(s['sections'][0]['items'])==120
+    result=a.put(f"/api/summaries/{s['id']}",json={'version':s['version'],'sections':s['sections']})
+    assert result.status_code==200
+    assert a.post(f"/api/summaries/{s['id']}/finalize",json={'version':result.json()['version']}).status_code==200
+
+
+def test_excel_metadata_is_literal(env):
+    _,a,e,f,p,ids=env
+    a.put(f"/api/projects/{p['id']}",json={'name':'=1+1','department':'=2+2'})
+    r=save(e,p).json(); submit(e,p,r['version'])
+    s=a.post(f"/api/projects/{p['id']}/summaries",json={'week':WEEK}).json()
+    wb=load_workbook(io.BytesIO(a.get(f"/api/summaries/{s['id']}/export").content))
+    assert not any(cell.data_type=='f' for sh in wb for row in sh for cell in row)
+
+
+def test_mcp_report_mutations_are_audited(env,tmp_path):
+    app,a,e,f,p,ids=env
+    token=e.post('/api/connections',json={'app':'code','label':'audit-test'}).json()['token']
+    m=TestClient(app,headers={'Authorization':'Bearer '+token})
+    r=m.post('/api/mcp/save_my_report',json={'project_id':p['id'],'week':WEEK,'version':0,'guideline_version':1,'sections':sections()}).json()
+    assert m.post('/api/mcp/submit_my_report',json={'project_id':p['id'],'week':WEEK,'version':r['version'],'confirmed':True,'request_key':'mcp-audit'}).status_code==200
+    from server.db import connection
+    with connection(tmp_path/'test.sqlite3') as c:
+        actions={r[0] for r in c.execute('SELECT action FROM audit WHERE user_id=?',(ids['alice'],))}
+    assert {'report_saved','report_submitted'}<=actions
+

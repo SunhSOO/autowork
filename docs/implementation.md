@@ -19,23 +19,23 @@
 ## Task 1 Authentication and project administration
 Files: server/app.py, server/db.py, server/security.py, tests/test_app.py.
 Interfaces: create_app(db_path) -> FastAPI; cookie session and bearer connection authenticate same user.
-- [ ] Write integration tests for signup, localhost bootstrap, role escalation, project visibility and mutation restrictions.
-- [ ] Observe missing implementation failures.
-- [ ] Implement database, auth and admin/project endpoints.
-- [ ] Run pytest authentication tests.
+- [x] Write integration tests for signup, localhost bootstrap, role escalation, project visibility and mutation restrictions.
+- [x] Observe missing implementation failures.
+- [x] Implement database, auth and admin/project endpoints.
+- [x] Run pytest authentication tests.
 ## Task 2 Reports and compilations
 Files: server/reports.py, server/excel.py, tests/test_app.py.
 Interfaces: project/user/week reports with version; summaries contain source snapshots and editable sections.
-- [ ] Add tests for five sections, conflicting saves, submit/reopen, target membership, frozen exports and revocation.
-- [ ] Observe failures, implement and pass.
+- [x] Add tests for five sections, conflicting saves, submit/reopen, target membership, frozen exports and revocation.
+- [x] Observe failures, implement and pass.
 ## Task 3 Web interface
 Files: static/index.html, static/app.js, static/style.css.
 Interfaces: same-origin /api JSON with CSRF header; no client-trusted ownership.
-- [ ] Implement signup/setup/login, sidebar, projects, admin project/member editor, guidelines, structured reports, compilation and personal connections.
-- [ ] Exercise real browser workflows and responsiveness.
+- [x] Implement signup/setup/login, sidebar, projects, admin project/member editor, guidelines, structured reports, compilation and personal connections.
+- [x] Exercise real browser workflows and responsiveness.
 ## Task 4 Claude connectors and distribution
 Files: connectors/bridge.mjs, connectors/manifest.json, connectors/plugin, scripts/package.py, start.ps1, README.md.
-- [ ] Test real JSON-RPC handshake, schemas and HTTP authorization through bridge.
-- [ ] Package mcpb and plugin with no personal credentials.
-- [ ] Verify XLSX, full suite, source review, startup, backup and restore instructions.
+- [x] Test real JSON-RPC handshake, schemas and HTTP authorization through bridge.
+- [x] Package mcpb and plugin with no personal credentials.
+- [x] Verify XLSX, full suite, source review, startup, backup and restore instructions.
 

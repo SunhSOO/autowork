@@ -27,7 +27,7 @@ def validate_sections(sections,complete=False,summary=False):
     if not isinstance(sections,list) or len(sections)!=5: raise HTTPException(422,'다섯 개 보고 항목이 필요합니다.')
     clean=[]
     for expected,s in zip(KEYS,sections):
-        if not isinstance(s,dict) or s.get('key')!=expected or type(s.get('none')) is not bool or not isinstance(s.get('items'),list) or len(s['items'])>100:
+        if not isinstance(s,dict) or s.get('key')!=expected or type(s.get('none')) is not bool or not isinstance(s.get('items'),list) or len(s['items'])>(10000 if summary else 100):
             raise HTTPException(422,'보고 항목 형식을 확인해 주세요.')
         items=[]
         if s['none'] and s['items']: raise HTTPException(422,'해당 없음과 업무 내용은 동시에 선택할 수 없습니다.')
@@ -42,7 +42,7 @@ def validate_sections(sections,complete=False,summary=False):
             items.append(entry)
         if complete and not items and not s['none']: raise HTTPException(422,f'{LABELS[KEYS.index(expected)]}에 내용을 입력하거나 해당 없음을 선택해 주세요.')
         clean.append({'key':expected,'none':s['none'],'items':items})
-    if len(json.dumps(clean,ensure_ascii=False))>150000: raise HTTPException(422,'보고서가 너무 큽니다.')
+    if len(json.dumps(clean,ensure_ascii=False).encode('utf-8'))>(10_000_000 if summary else 150000): raise HTTPException(422,'보고서가 너무 큽니다.')
     return clean
 def project_for(c,pid,user,writer=False):
     p=c.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
@@ -111,20 +111,23 @@ def summary_dict(c,row):
     d=dict(row)
     for k in ['sections','sources','targets','project_snapshot']: d[k]=json.loads(d[k])
     d['source_count']=len(d['sources']); d['target_count']=len(d['targets'])
-    present={r['user_id']:r['version'] for r in c.execute('SELECT * FROM reports WHERE project_id=? AND week=? AND state=\'submitted\'',(d['project_id'],d['week']))}
+    current_targets=set(json.loads(period_for(c,d['project_id'],d['week'])['targets']))
+    present={r['user_id']:r['version'] for r in c.execute('SELECT * FROM reports WHERE project_id=? AND week=? AND state=\'submitted\'',(d['project_id'],d['week'])) if r['user_id'] in current_targets}
     used={r['user_id']:r['version'] for r in d['sources']}
-    d['stale']=present!=used
+    d['stale']=present!=used or current_targets!={t['id'] for t in d['targets']}
     return d
 def create_summary(c,pid,user,week):
     from .security import admin
     admin(user); data=review(c,pid,user,week)
-    sources=[r for r in data['reports'] if r['state']=='submitted']
+    target_ids={t['id'] for t in data['targets']}
+    sources=[r for r in data['reports'] if r['state']=='submitted' and r['user_id'] in target_ids]
     if not sources: raise HTTPException(422,'제출된 보고가 없습니다.')
     out=empty_sections()
     for i,s in enumerate(out):
         for r in sources:
             for item in r['sections'][i]['items']: s['items'].append({**item,'author':r['name']})
         s['none']=not bool(s['items'])
+    validate_sections(out,complete=True,summary=True)
     number=c.execute('SELECT COALESCE(MAX(number),0)+1 FROM summaries WHERE project_id=? AND week=?',(pid,week)).fetchone()[0]
     ts=now()
     rid=c.execute('INSERT INTO summaries(project_id,week,number,sections,sources,targets,project_snapshot,created,updated,editor_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(pid,week,number,json.dumps(out,ensure_ascii=False),json.dumps(sources,ensure_ascii=False),json.dumps(data['targets'],ensure_ascii=False),json.dumps(data['project'],ensure_ascii=False),ts,ts,user['id'])).lastrowid
