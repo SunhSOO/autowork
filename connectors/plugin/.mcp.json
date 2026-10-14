@@ -1,0 +1,1 @@
+{"mcpServers":{"weeknote":{"command":"node","args":["${CLAUDE_PLUGIN_ROOT}/bridge.mjs"],"env":{"WEEKNOTE_URL":"${WEEKNOTE_URL}","WEEKNOTE_TOKEN":"${WEEKNOTE_TOKEN}"}}}}

@@ -1,0 +1,15 @@
+{
+  "manifest_version": "0.3",
+  "name": "weeknote",
+  "display_name": "Weeknote 주간업무보고",
+  "version": "1.0.0",
+  "description": "사내 프로젝트 가이드라인 조회와 본인 주간보고 작성 및 제출",
+  "author": {"name": "Weeknote"},
+  "server": {"type":"node","entry_point":"bridge.mjs","mcp_config":{"command":"node","args":["${__dirname}/bridge.mjs"],"env":{"WEEKNOTE_URL":"${user_config.server_url}","WEEKNOTE_TOKEN":"${user_config.connection_key}"}}},
+  "user_config": {
+    "server_url": {"type":"string","title":"보고 서버 주소","description":"예: https://보고서버주소 또는 http://사내IP:8765. 직원 PC에서 localhost를 사용하지 마세요.","required":true},
+    "connection_key": {"type":"string","title":"개인 연결 키","description":"보고 사이트의 본인 페이지에서 발급한 연결 키","required":true,"sensitive":true}
+  },
+  "compatibility":{"platforms":["win32","darwin","linux"],"runtimes":{"node":">=18.0.0"}},
+  "tools_generated":true
+}
