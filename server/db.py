@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, project_id INTEGER RE
 CREATE TABLE IF NOT EXISTS report_versions(report_id INTEGER, version INTEGER, sections TEXT, guideline_version INTEGER, submitted TEXT, PRIMARY KEY(report_id,version));
 CREATE TABLE IF NOT EXISTS summaries(id INTEGER PRIMARY KEY, project_id INTEGER REFERENCES projects, week TEXT, number INTEGER, version INTEGER DEFAULT 1, state TEXT DEFAULT 'draft', sections TEXT, sources TEXT, targets TEXT, project_snapshot TEXT, created TEXT, updated TEXT, editor_id INTEGER, UNIQUE(project_id,week,number));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, user_id INTEGER, action TEXT, target TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS writing_requests(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project_id INTEGER REFERENCES projects, week TEXT NOT NULL, created TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS id_counters(entity TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS recovery_requests(user_id INTEGER PRIMARY KEY REFERENCES users, requested TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS automation_workers(user_id INTEGER PRIMARY KEY REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER);
+CREATE TABLE IF NOT EXISTS project_visibility(user_id INTEGER REFERENCES users, project_id INTEGER REFERENCES projects, week TEXT NOT NULL, visible INTEGER NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(user_id,project_id,week));
+CREATE TABLE IF NOT EXISTS automation_jobs(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project TEXT, message TEXT, session TEXT, resume INTEGER, status TEXT, connection_id INTEGER, created REAL, events TEXT DEFAULT '[]', system_prompt TEXT);
 '''
 
 def initialize(path):
@@ -21,10 +27,31 @@ def initialize(path):
     with sqlite3.connect(path) as c:
         c.execute('PRAGMA journal_mode=WAL')
         c.executescript(SCHEMA)
+        # Additive, idempotent migration: never assign an invented team to existing users.
+        for table, columns in {
+            'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''"},
+            'reports': {'author_snapshot': 'TEXT'},
+            'report_versions': {'author_snapshot': 'TEXT'},
+        }.items():
+            existing={r[1] for r in c.execute(f'PRAGMA table_info({table})')}
+            for name, definition in columns.items():
+                if name not in existing:
+                    c.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        # Keep deleted IDs retired so stale links cannot point at new records.
+        for table in ('projects', 'reports', 'summaries'):
+            maximum = c.execute(f'SELECT COALESCE(MAX(id),0) FROM {table}').fetchone()[0]
+            c.execute('INSERT INTO id_counters VALUES(?,?) ON CONFLICT(entity) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)', (table, maximum))
+
+
+def next_id(c, entity):
+    # Called inside the same BEGIN IMMEDIATE transaction as the insert.
+    return c.execute('UPDATE id_counters SET last_id=last_id+1 WHERE entity=? RETURNING last_id', (entity,)).fetchone()[0]
 
 @contextmanager
 def connection(path):
-    c=sqlite3.connect(path, timeout=15)
+    # One transaction per request; FastAPI's sequential dependency/endpoint calls
+    # can be scheduled on different threadpool workers.
+    c=sqlite3.connect(path, timeout=15, check_same_thread=False)
     c.row_factory=sqlite3.Row
     c.execute('PRAGMA foreign_keys=ON')
     try:

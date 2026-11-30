@@ -1,0 +1,12 @@
+# 필수
+pyyaml>=6
+# 질문하기 대화창의 업무 도구 (MCP 서버)
+mcp>=1.0
+# 선택: AI 분석 (둘 중 하나)
+# anthropic
+# openai
+# 선택: 구글 드라이브 연동
+# google-api-python-client
+# google-auth-oauthlib
+# WBS 엑셀 만들기 (문서 작성 → WBS 엑셀 만들기)
+openpyxl>=3.1

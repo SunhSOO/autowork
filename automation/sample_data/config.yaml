@@ -1,0 +1,49 @@
+# 시험·시연 전용 설정 (tests/*.py 와 scripts/demo.py 가 씀). 실제로 쓰는 설정은 config/config.yaml 입니다.
+# 가상 예시 프로젝트 '정수장A' 는 sample_data/ 의 메일·회의록·WBS 와 짝이 맞습니다.
+# GAILAB Work Automation - 설정 파일
+# 회사 환경으로 옮길 때는 이 파일만 고치면 됩니다.
+
+vault_dir: ./vault          # 옵시디언에서 "폴더를 볼트로 열기"로 여는 폴더
+files_dir: ./files          # 드라이브 연동 전, 첨부 원본을 임시로 두는 로컬 폴더
+
+llm:
+  provider: auto            # auto | claude-code | anthropic | openai | none
+  # auto: ANTHROPIC_API_KEY → OPENAI_API_KEY → 이 PC의 Claude Code 로그인 순으로 찾고, 없으면 규칙 기반으로 동작
+  # claude-code: 개인 Claude 구독으로 `claude -p` 호출 (API 키·요금 불필요, 각자 PC에서 쓸 때만)
+  # claude_code_model: sonnet  # 비워 두면 Claude Code 기본 모델
+  anthropic_model: claude-sonnet-4-5
+  openai_model: gpt-4.1-mini
+
+# 사용할 프로젝트: 이름, 메일 분류 키워드(keywords), GitHub 설정을 적습니다.
+projects:
+  정수장A:
+    title: 정수장 A 운영 고도화 사업
+    client: 발주처
+    keywords: [정수장, 정수장A, 운영시험, 최종보고서]
+    members: [담당A, 담당B, 담당C]
+    github:
+      source: api           # api면 아래 repo의 실제 GitHub를 개발 구조 화면에서 분석 (화면의 연결 설정에서 지정해도 됨)
+      repo: ""              # "owner/repo", 토큰은 GITHUB_TOKEN 환경변수
+
+drive:
+  enabled: false            # true로 바꾸면 첨부·보고서를 구글 드라이브에 올림
+  credentials: credentials.json   # Google Cloud Console에서 받은 OAuth 클라이언트 파일
+  token: token.json               # 처음 로그인하면 자동 생성
+  root_folder_id: ""              # 테스트: 내 드라이브 폴더 ID / 나중에: 회사 공유 드라이브
+  shared_drive: false             # 회사 공유 드라이브로 바꾸면 true
+  vault_sync: false               # true면 바뀐 노트만 드라이브(_vault/)와 주고받음 (연결 설정 화면에서 켜는 것을 권장)
+
+mail:
+  # 하이웍스는 외부 메일 프로그램용으로 POP3(받기)만 제공합니다 (IMAP 없음). 받은편지함만 가져옵니다.
+  pop_host: pop3s.hiworks.com   # 하이웍스 POP3 서버 (SSL 필수)
+  pop_port: 995
+  user: ""                      # 전체 메일 주소 (예: name@gailab.co.kr)
+  password_env: HIWORKS_PASSWORD
+  save_dir: ./mail_inbox
+
+kordoc:
+  # 한글 변환: 폴더 안 tools/kordoc (Kordoc, MIT) 을 Node.js로 실행합니다.
+  preset: 보고서            # 보고서 | 개조식 | 계획서 | 회의록 | 기안문 | 통지 | 업무보고 | 보도자료
+  org: 지아이랩             # 표지 기관명
+  profile: ""               # 회사 양식에서 추출한 표 서식(JSON) 경로 — 연결 설정 화면에서 양식을 올리면 자동 설정
+  command: ""               # 직접 명령을 쓸 때만 ({input}, {output} 치환). 비우면 위 설정 사용

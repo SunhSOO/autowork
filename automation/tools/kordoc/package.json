@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "kordoc": "^4.16.0",
+    "pdfjs-dist": "^4.10.38"
+  }
+}

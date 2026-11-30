@@ -1,0 +1,11 @@
+{
+  "classification": ["accuracy", "precision", "recall", "f1"],
+  "regression": ["mse", "rmse", "mae", "r2"],
+  "nlp": ["f1", "bleu", "rouge", "perplexity"],
+  "recommender": ["rmse", "mae", "ndcg", "hit_rate"],
+  "image_classification": ["top1_accuracy", "top5_accuracy", "f1"],
+  "object_detection": ["map", "iou", "recall"],
+  "speech_recognition": ["wer", "cer"],
+  "generative": ["perplexity", "diversity", "human_eval"],
+  "reinforcement_learning": ["reward", "success_rate", "episode_length"]
+}

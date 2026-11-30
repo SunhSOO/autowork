@@ -1,0 +1,173 @@
+"""Employee-owned PC Claude jobs. No Claude credentials or processes on the web server."""
+import asyncio
+import datetime as dt
+import inspect
+import json
+import time
+import uuid
+
+from fastapi import HTTPException, Request
+from fastapi.responses import StreamingResponse
+
+from .db import connection
+from .security import authenticate, digest
+
+
+class Jobs:
+    def __init__(self, db_path, runtime):
+        self.db_path, self.runtime = db_path, runtime
+
+    def identity(self, c, request, worker=False):
+        bearer=request.headers.get('authorization','')
+        if worker and not bearer.startswith('Bearer '):
+            raise HTTPException(401,'PC 연결 키가 필요합니다.')
+        user=authenticate(c,request)
+        conn=None
+        if worker:
+            conn=c.execute('SELECT id FROM connections WHERE token=? AND app=? AND revoked=0 AND expires>?',
+                           (digest(bearer[7:]),'code',time.time())).fetchone()
+            if not conn: raise HTTPException(401,'Claude Code 연결 키가 필요합니다.')
+        return user,conn['id'] if conn else None
+
+    def owned(self,c,jid,uid,cid=None):
+        row=c.execute('SELECT * FROM automation_jobs WHERE id=? AND user_id=?',(jid,uid)).fetchone()
+        if not row or (cid is not None and row['connection_id']!=cid):
+            raise HTTPException(404,'요청을 찾을 수 없습니다.')
+        if cid is not None and (row['status']!='running' or row['created']<time.time()-900):
+            raise HTTPException(409,'종료되었거나 만료된 요청입니다.')
+        return dict(row)
+
+    def ready(self,uid):
+        with connection(self.db_path) as c:
+            return bool(c.execute('SELECT 1 FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
+                'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
+                (uid,time.time()-30,time.time())).fetchone())
+
+    def create(self,user,body):
+        project=body.get('project') or body.get('p')
+        msg=body.get('message','')
+        if not isinstance(msg,str) or not 0<len(msg.strip())<=32000:
+            raise HTTPException(400,'질문은 1~32,000자로 입력하세요.')
+        w=self.runtime.activate()
+        with w.LOCK:
+            w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
+            self.runtime.project(w,project)
+            from gailab_automation.assistant.chat import system_prompt
+            prompt=system_prompt(self.runtime.root,project,project,dt.date.today().isoformat(),user['name'])
+        with connection(self.db_path) as c:
+            worker=c.execute('SELECT w.connection_id FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
+                'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
+                (user['id'],time.time()-30,time.time())).fetchone()
+            if not worker: raise HTTPException(409,'내 PC 연결이 꺼져 있습니다. 최신 통합 연결 프로그램을 실행하고 Claude Code에 로그인하세요.')
+            # Expire abandoned requests; never run two questions concurrently for one employee.
+            c.execute("UPDATE automation_jobs SET status='error',events=? WHERE user_id=? AND status IN ('queued','running') AND created<?",
+                (json.dumps([{'t':'error','v':'PC 응답 시간이 초과되었습니다. 다시 질문하세요.'}],ensure_ascii=False),user['id'],time.time()-900))
+            if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running')",(user['id'],)).fetchone():
+                raise HTTPException(409,'이전 질문을 처리하고 있습니다. 완료 후 다시 질문하세요.')
+            sid=body.get('session','')
+            resume=bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done'",
+                (user['id'],project,sid,worker['connection_id'])).fetchone())
+            if not resume: sid=str(uuid.uuid4())
+            jid=uuid.uuid4().hex
+            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt))
+        return {'id':jid,'session':sid}
+
+    def tool(self,job,user,name=None,args=None):
+        w=self.runtime.activate()
+        with w.LOCK:
+            w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
+            self.runtime.project(w,job['project'])
+            from gailab_automation.assistant import mcp_server as m
+            m.CFG=w.CFG; m.LOCKED=job['project']
+            specs=asyncio.run(m.mcp.list_tools())
+            schemas=[s.model_dump(by_alias=True,exclude_none=True) for s in specs]
+            # MCP 1 and 2 serialize schema names differently.
+            for s in schemas:
+                if 'input_schema' in s: s['inputSchema']=s.pop('input_schema')
+                s.pop('output_schema',None)
+            if name is None: return {'tools':schemas}
+            spec=next((s for s in schemas if s['name']==name),None)
+            if spec is None: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
+            if not isinstance(args,dict): raise HTTPException(400,'도구 인자를 확인하세요.')
+            fn=getattr(m,name); params=inspect.signature(fn).parameters
+            args={k:v for k,v in args.items() if k in params}
+            if 'project' in params: args['project']=job['project']
+            if 'by' in params: args['by']=user['name']
+            from jsonschema import validate, ValidationError
+            try: validate(args,spec['inputSchema'])
+            except ValidationError: raise HTTPException(400,'도구 인자 형식을 확인하세요.') from None
+            return fn(**args)
+
+    async def stream(self,user,body):
+        created=await asyncio.to_thread(self.create,user,body)
+        async def events():
+            offset=0
+            def read():
+                with connection(self.db_path) as c: return self.owned(c,created['id'],user['id'])
+            while True:
+                # DB 잠금을 기다리는 일은 스레드에서 한다. 처리 루프에서 기다리면 서버 전체가 멈춘다.
+                row=await asyncio.to_thread(read)
+                items=json.loads(row['events'])
+                for event in items[offset:]: yield json.dumps(event,ensure_ascii=False)+'\n'
+                offset=len(items)
+                if row['status'] in ('done','error'): break
+                if row['created']<time.time()-900:
+                    yield json.dumps({'t':'error','v':'PC 응답 시간이 초과되었습니다.'},ensure_ascii=False)+'\n'
+                    break
+                await asyncio.sleep(.5)
+        return StreamingResponse(events(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store'})
+
+
+def mount_jobs(app,db_path,runtime):
+    jobs=Jobs(db_path,runtime)
+    app.state.automation_jobs=jobs
+
+    @app.post('/api/automation/jobs')
+    async def create_job(request:Request):
+        def identify():
+            with connection(db_path) as c: return jobs.identity(c,request)
+        user,_=await asyncio.to_thread(identify)
+        return await asyncio.to_thread(jobs.create,user,await request.json())
+
+    @app.get('/api/automation/jobs/{jid}')
+    def get_job(jid:str,request:Request):
+        with connection(db_path) as c:
+            user,_=jobs.identity(c,request); row=jobs.owned(c,jid,user['id'])
+        return {'id':row['id'],'status':row['status'],'events':json.loads(row['events'])}
+
+    @app.post('/api/automation/worker/{action}')
+    async def worker(action:str,request:Request):
+        body=await request.json()
+        if not isinstance(body,dict): raise HTTPException(400,'요청 형식을 확인하세요.')
+        # 이 함수는 처리 루프에서 돌기 때문에 DB 작업을 여기서 직접 하면, 다른 요청이 DB를 쓰는 동안
+        # 잠금을 기다리며 서버 전체가 멈춘다(2026-11-19 장애). DB 작업은 스레드에서 한다.
+        def step():
+            with connection(db_path) as c:
+                user,cid=jobs.identity(c,request,worker=True)
+                if action=='poll':
+                    ready=body.get('ready') is True
+                    c.execute('INSERT INTO automation_workers VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,seen=excluded.seen,ready=excluded.ready',
+                        (user['id'],cid,time.time(),int(ready)))
+                    row=c.execute("SELECT * FROM automation_jobs WHERE user_id=? AND connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",
+                        (user['id'],cid,time.time()-900)).fetchone() if ready else None
+                    if row:
+                        c.execute("UPDATE automation_jobs SET status='running' WHERE id=?",(row['id'],))
+                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt')} if row else None},None,user
+                job=jobs.owned(c,body.get('id'),user['id'],cid)
+                if action=='event':
+                    event=body.get('event')
+                    if not isinstance(event,dict) or event.get('t') not in ('session','text','tool','action','done','error','warn'):
+                        raise HTTPException(400,'지원하지 않는 진행 알림입니다.')
+                    events=json.loads(job['events']); events.append(event)
+                    encoded=json.dumps(events,ensure_ascii=False)
+                    if len(encoded)>2_000_000 or len(events)>10000: raise HTTPException(413,'대화가 너무 깁니다.')
+                    status=event['t'] if event['t'] in ('done','error') else 'running'
+                    c.execute('UPDATE automation_jobs SET events=?,status=? WHERE id=?',(encoded,status,job['id']))
+                    return {'ok':True},None,user
+                return None,job,user
+        reply,job,user=await asyncio.to_thread(step)
+        if reply is not None: return reply
+        if action=='tools': return await asyncio.to_thread(jobs.tool,job,user)
+        if action=='call': return await asyncio.to_thread(jobs.tool,job,user,body.get('name'),body.get('arguments',{}))
+        raise HTTPException(404,'요청을 찾을 수 없습니다.')

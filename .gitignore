@@ -4,3 +4,11 @@ __pycache__/
 .pytest_cache/
 *.log
 work/
+automation/**/node_modules/
+automation/tools/archify/
+automation/config/local_settings.yaml
+automation/config/token.json
+automation/config/credentials.json
+
+# Windows 연결 프로그램 빌드 산출물 (scripts/build_windows.py, 서버는 mono 빌드)
+connectors/windows/GailabSetup.exe

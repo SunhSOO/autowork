@@ -39,4 +39,4 @@ def authenticate(c,request, allow_reset=False):
 def admin(user):
     if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있습니다.')
 def public_user(user):
-    return {k:user[k] for k in ['id','username','name','role','active','must_change']}
+    return {k:user[k] for k in ['id','username','name','role','active','must_change','team','rank','position']}

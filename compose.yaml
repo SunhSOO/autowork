@@ -1,0 +1,38 @@
+name: gailab-weekly-report
+services:
+  web:
+    image: gailab-weekly-report:2.5.0-20261130
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "192.168.0.115:18765:8765"
+    environment:
+      WEEKNOTE_DB: /app/data/weeknote.sqlite3
+      TZ: Asia/Seoul
+      WEEKNOTE_PUBLIC_URL: http://192.168.0.115:18765
+    volumes:
+      - report-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - report-network
+volumes:
+  report-data:
+    name: gailab-weekly-report-data
+networks:
+  report-network:
+    name: gailab-weekly-report-network

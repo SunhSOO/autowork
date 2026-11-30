@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Drawing;
+using System.Diagnostics;
+
+// Windows .NET Framework 4.8: the same executable installs and serves stdio MCP.
+// No shell commands, third-party runtime, elevation, or global PATH changes.
+partial class Setup {
+    static JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue };   // 여러 파일(합계 40MB)을 한 번에 보낼 수 있어야 한다
+    static UTF8Encoding Utf8 = new UTF8Encoding(false);
+    const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
+    static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
+    static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
+    static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
+    static byte[] Self() { return File.ReadAllBytes(Assembly.GetExecutingAssembly().Location); }
+    static Dictionary<string,object> Payload(byte[] bytes, out int baseLength) {
+        int end=bytes.Length-Marker.Length-4;
+        if(end<1 || Utf8.GetString(bytes,bytes.Length-Marker.Length,Marker.Length)!=Marker) throw new Exception("웹페이지에서 본인 전용 연결 프로그램을 다시 다운로드해 주세요.");
+        int length=BitConverter.ToInt32(bytes,end);
+        if(length<1 || length>65536 || length>end) throw new Exception("연결 파일이 손상되었습니다. 다시 다운로드해 주세요.");
+        baseLength=end-length;
+        return Read(Utf8.GetString(bytes,baseLength,length));
+    }
+    static object Call(string url,string token,string tool,object args) {
+        return Api(url,token,"/api/mcp/"+tool,args);
+    }
+    static object Api(string url,string token,string route,object args,int timeout=15000) {
+        Uri uri;
+        if(!Uri.TryCreate(url,UriKind.Absolute,out uri) || (uri.Scheme!="http" && uri.Scheme!="https") || uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="") throw new Exception("서버 주소가 올바르지 않습니다.");
+        var req=(HttpWebRequest)WebRequest.Create(new Uri(uri,route));
+        req.Method="POST"; req.AllowAutoRedirect=false; req.Timeout=timeout; req.ReadWriteTimeout=timeout;
+        req.ContentType="application/json"; req.Headers["Authorization"]="Bearer "+token;
+        byte[] body=Utf8.GetBytes(Json.Serialize(args)); req.ContentLength=body.Length;
+        try {
+            using(var stream=req.GetRequestStream()) stream.Write(body,0,body.Length);
+            using(var res=(HttpWebResponse)req.GetResponse()) {
+                if((int)res.StatusCode!=200) throw new Exception("서버 응답을 확인할 수 없습니다.");
+                using(var reader=new StreamReader(res.GetResponseStream(),Utf8)) return Json.DeserializeObject(reader.ReadToEnd());
+            }
+        } catch(WebException ex) {
+            var response=ex.Response as HttpWebResponse;
+            int code=response==null ? 0 : (int)response.StatusCode;
+            string detail=null;
+            if(response!=null) {
+                try {
+                    using(var reader=new StreamReader(response.GetResponseStream(),Utf8)) {
+                        char[] buffer=new char[8192]; int count=reader.ReadBlock(buffer,0,buffer.Length);
+                        var error=Read(new string(buffer,0,count)); object value;
+                        if(error.TryGetValue("detail",out value) && value is string) detail=(string)value;
+                    }
+                } catch { /* Non-JSON proxy errors are summarized by status below. */ }
+                finally { response.Dispose(); }
+            }
+            if(code>=400 && code<500 && !String.IsNullOrWhiteSpace(detail))
+                throw new Exception("HTTP "+code+" · "+detail.Replace(token,"[연결 키]")+(code==404 && route.EndsWith("/get_writing_request") ? " 웹에서 로그인한 보고 계정과 whoami 결과를 비교하세요. 계정이 다르면 본인 계정으로 연결 프로그램을 다시 받고 Claude를 완전히 종료한 뒤 설치·재실행해 주세요." : ""));
+            if(code==401) throw new Exception("연결 키가 만료되었거나 해제됐습니다. 웹에서 프로그램을 다시 받아 실행해 주세요.");
+            if(code==403) throw new Exception("이 작업을 실행할 권한이 없습니다.");
+            if(code!=0) throw new Exception("보고 서버가 HTTP "+code+" 오류를 반환했습니다. 관리자에게 오류 코드와 작업 내용을 알려 주세요.");
+            throw new Exception("보고 서버에 연결하지 못했습니다. 회사 네트워크와 서버 실행 상태를 확인해 주세요.");
+        }
+    }
+    static void PrivateDir(string path) {
+        Directory.CreateDirectory(path);
+        var acl=new DirectorySecurity(); acl.SetAccessRuleProtection(true,false);
+        foreach(var sid in new[]{WindowsIdentity.GetCurrent().User,new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null)})
+            acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+        new DirectoryInfo(path).SetAccessControl(acl);
+    }
+    class ConfigEdit {
+        public string PathName, Original, Updated, Backup, OldCredential;
+        public bool Existed;
+    }
+    static ConfigEdit Prepare(string path,string command,string credential,string ownedDir) {
+        var edit=new ConfigEdit { PathName=path, Existed=File.Exists(path) };
+        edit.Original=edit.Existed ? File.ReadAllText(path,Utf8) : null;
+        Dictionary<string,object> config;
+        try { config=edit.Existed ? Read(edit.Original) : new Dictionary<string,object>(); }
+        catch { throw new Exception("기존 설정 파일 형식을 확인해 주세요. 변경하지 않았습니다: "+path); }
+        object raw;
+        var servers=config.TryGetValue("mcpServers",out raw) ? raw as Dictionary<string,object> : new Dictionary<string,object>();
+        if(servers==null) throw new Exception("기존 mcpServers 설정 형식이 올바르지 않습니다: "+path);
+        if(servers.TryGetValue(ServerName,out raw)) {
+            var old=raw as Dictionary<string,object>;
+            string oldCommand=old!=null && old.ContainsKey("command") ? S(old,"command") : "";
+            if(!oldCommand.StartsWith(ownedDir+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                throw new Exception("같은 이름의 기존 연결이 있어 덮어쓰지 않았습니다: "+ServerName);
+            // 바꿔 끼우는 이전 연결의 키 파일. 설치가 끝나면 서버에서 그 연결을 해제한다.
+            object oldArgs; var list=old.TryGetValue("args",out oldArgs) ? oldArgs as object[] : null;
+            if(list!=null && list.Length==2 && Convert.ToString(list[0])=="--mcp") edit.OldCredential=Convert.ToString(list[1]);
+        }
+        servers[ServerName]=new { command=command, args=new[]{"--mcp",credential} };
+        config["mcpServers"]=servers; edit.Updated=Json.Serialize(config);
+        return edit;
+    }
+    static void Commit(List<ConfigEdit> edits) {
+        var done=new List<ConfigEdit>();
+        try {
+            foreach(var edit in edits) {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(edit.PathName));
+                string temporary=edit.PathName+".gailab-"+Guid.NewGuid().ToString("N")+".tmp";
+                try {
+                    File.WriteAllText(temporary,edit.Updated,Utf8);
+                    if(File.Exists(edit.PathName)!=edit.Existed || (edit.Existed && File.ReadAllText(edit.PathName,Utf8)!=edit.Original))
+                        throw new Exception("Claude가 설정을 변경했습니다. 앱을 종료한 후 다시 실행해 주세요.");
+                    if(edit.Existed) {
+                        edit.Backup=edit.PathName+".gailab-"+Guid.NewGuid().ToString("N")+".bak";
+                        File.Replace(temporary,edit.PathName,edit.Backup);
+                    } else File.Move(temporary,edit.PathName);
+                    done.Add(edit);
+                } finally { if(File.Exists(temporary)) File.Delete(temporary); }
+            }
+        } catch {
+            // Restore only files still containing exactly what this installation wrote.
+            foreach(var edit in done.AsEnumerable().Reverse()) {
+                if(File.ReadAllText(edit.PathName,Utf8)!=edit.Updated) continue;
+                if(edit.Existed) File.Replace(edit.Backup,edit.PathName,null);
+                else File.Delete(edit.PathName);
+            }
+            throw;
+        }
+    }
+    // Claude가 켜져 있어 설정을 미룬 상태. 화면은 'Claude 종료 후 설정' 버튼을 보여 준다.
+    class ClaudeRunning : Exception { public ClaudeRunning(string message) : base(message) {} }
+    // 이 Windows 로그인 세션의 claude.exe만 본다. 다른 계정의 Claude는 이 사용자의 설정과 무관하다.
+    static List<Process> ClaudeProcesses() {
+        int session=Process.GetCurrentProcess().SessionId; var list=new List<Process>();
+        // 시험용으로만 다른 프로세스 이름을 쓴다(개발 PC의 실제 Claude를 끄지 않기 위해).
+        string name=Environment.GetEnvironmentVariable("GAILAB_TEST_CLAUDE_NAME"); if(String.IsNullOrEmpty(name)) name="claude";
+        foreach(var process in Process.GetProcessesByName(name)) {
+            bool mine=false; try { mine=process.SessionId==session; } catch { }
+            if(mine) list.Add(process); else process.Dispose();
+        }
+        return list;
+    }
+    static string PathOf(Process process) { try { return process.MainModule.FileName; } catch { return ""; } }
+    static bool IsDesktop(string path) {
+        return path.IndexOf(@"\WindowsApps\Claude_",StringComparison.OrdinalIgnoreCase)>=0 || path.IndexOf(@"\AnthropicClaude\",StringComparison.OrdinalIgnoreCase)>=0;
+    }
+    static string Describe(string path) {
+        if(IsDesktop(path)) return "Claude Desktop";
+        if(path.IndexOf(@"\Claude\claude-code",StringComparison.OrdinalIgnoreCase)>=0) return "Claude Desktop 내장 Code·Cowork";
+        if(path.IndexOf(@"\.vscode",StringComparison.OrdinalIgnoreCase)>=0 || path.IndexOf(@"\extensions\",StringComparison.OrdinalIgnoreCase)>=0) return "VS Code의 Claude Code";
+        return path.Length>0 ? "Claude Code ("+path+")" : "Claude (위치 확인 불가)";
+    }
+    static void WaitGone(int milliseconds) {
+        var until=DateTime.Now.AddMilliseconds(milliseconds);
+        while(DateTime.Now<until) { var left=ClaudeProcesses(); bool any=left.Count>0; foreach(var p in left) p.Dispose(); if(!any) return; Thread.Sleep(300); }
+    }
+    // 앱이 켜진 상태에서 설정을 쓰면 Claude가 종료하면서 이전 설정으로 덮어쓸 수 있다.
+    // close=true(사용자가 버튼으로 동의)면 창을 닫고, 남은 백그라운드 프로세스는 끝낸다. 다시 열 Claude Desktop 경로를 돌려준다.
+    static string EnsureClaudeClosed(string testRoot,bool close) {
+        if(testRoot!=null) {
+            if(File.Exists(Path.Combine(testRoot,"claude-running"))) throw new ClaudeRunning("Claude Desktop 또는 Code가 실행 중입니다. 완전히 종료한 뒤 다시 확인을 누르세요.");
+            return null;
+        }
+        var processes=ClaudeProcesses();
+        try {
+            if(processes.Count==0) return null;
+            var paths=processes.Select(PathOf).ToList();
+            string desktop=paths.FirstOrDefault(IsDesktop);
+            if(!close) throw new ClaudeRunning("실행 중인 Claude: "+String.Join(", ",paths.Select(Describe).Distinct())+"\r\n\r\n"
+                +"‘Claude 종료 후 설정’을 누르면 이 프로그램이 Claude를 완전히 종료하고 연결을 등록한 뒤 Claude Desktop을 다시 엽니다. 작성 중인 내용이 있으면 먼저 저장하세요.\r\n\r\n"
+                +"Claude가 켜진 채로 설정하면 Claude가 종료하면서 이전 설정으로 되돌릴 수 있어 아직 바꾸지 않았습니다.");
+            foreach(var p in processes) { try { p.CloseMainWindow(); } catch { } }
+            WaitGone(6000);
+            foreach(var p in ClaudeProcesses()) { try { p.Kill(); } catch { } p.Dispose(); }
+            WaitGone(10000);
+            var left=ClaudeProcesses(); bool stuck=left.Count>0; foreach(var p in left) p.Dispose();
+            if(stuck) throw new ClaudeRunning("Claude를 종료하지 못했습니다. 작업 관리자 → 세부 정보에서 claude.exe를 끝낸 뒤 ‘Claude 종료 후 설정’을 다시 눌러 주세요.");
+            return desktop;
+        } finally { foreach(var p in processes) p.Dispose(); }
+    }
+    static string FindDesktop() {
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string classic=Path.Combine(local,"AnthropicClaude","claude.exe");
+        return File.Exists(classic) ? classic : null;
+    }
+    static bool Launch(string path) {
+        if(String.IsNullOrEmpty(path)) return false;
+        try { Process.Start(new ProcessStartInfo(path){ UseShellExecute=true }); return true; } catch { }
+        // 스토어(MSIX)판은 실행 파일을 직접 열 수 없어 앱 ID로 연다.
+        var match=System.Text.RegularExpressions.Regex.Match(path,@"\\WindowsApps\\(Claude)_[^\\]*__([a-z0-9]+)\\",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if(!match.Success) return false;
+        try { Process.Start("explorer.exe",@"shell:AppsFolder\"+match.Groups[1].Value+"_"+match.Groups[2].Value+"!Claude"); return true; } catch { return false; }
+    }
+    // Claude Desktop이 등록한 연결을 실제로 실행했는지 본다(이 설치의 desktop.dat로 뜬 연결 프로그램).
+    static bool DesktopLoaded(string credential,int milliseconds) {
+        var until=DateTime.Now.AddMilliseconds(milliseconds);
+        while(DateTime.Now<until) {
+            try {
+                using(var search=new System.Management.ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name LIKE 'GailabConnector%'"))
+                    foreach(System.Management.ManagementObject row in search.Get())
+                        using(row) { var line=Convert.ToString(row["CommandLine"]); if(line.IndexOf(credential,StringComparison.OrdinalIgnoreCase)>=0) return true; }
+            } catch { }
+            Thread.Sleep(1000);
+        }
+        return false;
+    }
+    static string Install(string testRoot) { return Install(testRoot,false); }
+    static string Install(string testRoot,bool closeApps) {
+        int baseLength; byte[] bytes=Self(); var data=Payload(bytes,out baseLength);
+        string reopen=EnsureClaudeClosed(testRoot,closeApps);
+        string url=S(data,"url"), username=S(data,"username");
+        // Authenticate BOTH personal tokens before touching any app configuration.
+        foreach(string kind in new[]{"desktop","code"}) {
+            var who=Obj(Call(url,S(data,kind+"Token"),"whoami",new {}));
+            if(S(Obj(who["user"]),"username")!=username) throw new Exception("보고 계정 정보가 일치하지 않습니다. 다시 다운로드해 주세요.");
+        }
+        string roaming=testRoot==null ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) : Path.Combine(testRoot,"Roaming");
+        string local=testRoot==null ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) : Path.Combine(testRoot,"Local");
+        string home=testRoot==null ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : Path.Combine(testRoot,"Home");
+        string configDir=testRoot==null ? Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") : null;
+        // Refuse ambiguous non-default installations rather than writing a config Claude won't read.
+        if(!String.IsNullOrEmpty(configDir)) throw new Exception("이 PC는 CLAUDE_CONFIG_DIR 사용자 지정 설정을 사용합니다. 관리자에게 연결 설정을 요청해 주세요.");
+        string owned=Path.Combine(local,"GailabWeeklyReport");
+        string run=Path.Combine(owned,Guid.NewGuid().ToString("N"));
+        string binary=Path.Combine(run,"GailabConnector.exe");
+        string desktopCred=Path.Combine(run,"desktop.dat"), codeCred=Path.Combine(run,"code.dat");
+        var paths=new List<string>{Path.Combine(roaming,"Claude","claude_desktop_config.json")};
+        string packages=Path.Combine(local,"Packages");
+        if(Directory.Exists(packages)) foreach(string package in Directory.GetDirectories(packages,"Claude_*"))
+            paths.Add(Path.Combine(package,"LocalCache","Roaming","Claude","claude_desktop_config.json"));
+        // 신형 스토어판 Claude Desktop은 %LOCALAPPDATA%\Claude-Data\claude_<패키지 ID>\claude_desktop_config.json을 읽는다(설정 → 개발자 → 구성 편집이 여는 파일).
+        string dataRoot=Path.Combine(local,"Claude-Data");
+        if(Directory.Exists(dataRoot)) foreach(string profile in Directory.GetDirectories(dataRoot,"claude_*"))
+            paths.Add(Path.Combine(profile,"claude_desktop_config.json"));
+        var edits=paths.Select(p=>Prepare(p,binary,desktopCred,owned)).ToList();
+        edits.Add(Prepare(Path.Combine(home,".claude.json"),binary,codeCred,owned));
+        PrivateDir(owned); PrivateDir(run);
+        File.WriteAllBytes(binary,bytes.Take(baseLength).ToArray());
+        foreach(string kind in new[]{"desktop","code"}) {
+            byte[] plain=Utf8.GetBytes(Json.Serialize(new { url=url, token=S(data,kind+"Token") }));
+            File.WriteAllBytes(Path.Combine(run,kind+".dat"),ProtectedData.Protect(plain,null,DataProtectionScope.CurrentUser));
+        }
+        string late=EnsureClaudeClosed(testRoot,closeApps); if(reopen==null) reopen=late;
+        Commit(edits);
+        string result="보고 계정: "+username+"\r\n\r\nClaude Desktop 설정 등록 완료\r\nClaude Code 설정 등록 완료\r\n";
+        // 이 PC에서 쓰던 이전 연결 키는 더 쓰이지 않으므로 서버에서 해제해 내 정보 화면에 남지 않게 한다.
+        var old=new List<string>();
+        foreach(var path in edits.Select(e=>e.OldCredential).Where(p=>p!=null).Distinct(StringComparer.OrdinalIgnoreCase)) {
+            try {
+                var saved=Read(Utf8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)));
+                string token=S(saved,"token"); if(token!=S(data,"desktopToken") && token!=S(data,"codeToken")) old.Add(token);
+            } catch { }
+        }
+        if(old.Count>0) { try { Api(url,S(data,"desktopToken"),"/api/connector/retire",new { tokens=old.Distinct().ToArray() }); } catch { } }
+        if(testRoot==null) {
+            StartWorker(binary,codeCred);
+            result+="업무자동화 PC 연결 등록 완료 (Windows 로그인 시 자동 시작)\r\n";
+            string desktop=reopen ?? FindDesktop();
+            if(Launch(desktop)) {
+                if(DesktopLoaded(desktopCred,45000))
+                    result="연결 완료 — Claude Desktop이 주간보고 연결을 불러온 것을 확인했습니다.\r\n\r\n"+result;
+                else {
+                    bool kept=edits.Where(e=>File.Exists(e.PathName)).Any(e=>File.ReadAllText(e.PathName,Utf8).Contains(ServerName));
+                    result="확인 필요 — Claude Desktop을 열었지만 45초 안에 주간보고 연결이 시작되지 않았습니다.\r\n"
+                        +(kept ? "Claude Desktop 설정 → 개발자 → 로컬 MCP 서버에 gailab-weekly-report가 보이는지 확인하고, 없으면 이 화면을 관리자에게 보내 주세요.\r\n" : "Claude가 설정 파일을 되돌렸습니다. 이 프로그램을 다시 실행해 주세요.\r\n")
+                        +"설정 파일: "+String.Join(", ",edits.Take(edits.Count-1).Select(e=>e.PathName))+"\r\n\r\n"+result;
+                }
+            } else result+="\r\nClaude Desktop을 직접 열어 주세요.\r\n";
+        }
+        return result+"\r\n새 대화에서 “주간보고 연결을 확인해 줘”라고 요청하면 계정이 표시됩니다.\r\nVS Code·터미널의 Claude Code는 새 세션을 열어 사용하세요.\r\n\r\n웹 브라우저의 claude.ai에는 이 PC 연결이 적용되지 않습니다.\r\n다운로드한 파일은 본인 전용입니다. 설치 후 삭제해도 연결은 유지됩니다.";
+    }
+    static readonly System.Text.RegularExpressions.Regex WorkTool=new System.Text.RegularExpressions.Regex(@"\Awork_[a-z0-9_]{1,60}\z");
+    static object ToolResult(object data,bool error) {
+        return new { isError=error,content=new[]{new { type="text",text=error ? Convert.ToString(data) : Json.Serialize(data) }} };
+    }
+    // 서버가 localFiles로 표시한 인자는 이 PC의 파일 경로 목록이다. 파일을 읽어 {name,data}로 바꿔 보내고, 읽지 못한 파일은 {name,error}로 알린다.
+    // 대화가 엉뚱한 파일(키·설정 파일 등)을 보내게 만들 수 없도록 문서 형식만 읽고 개수와 크기를 제한한다.
+    static readonly HashSet<string> Docs=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".eml",".txt",".md",".csv",".docx",".pdf",".xlsx",".xls",".hwp",".hwpx"};
+    const long MB=1024*1024;
+    static object[] ReadFiles(object value) {
+        var list=value as object[];
+        if(list==null || list.Length<1 || list.Length>20) throw new Exception("파일은 한 번에 1~20개까지 넣을 수 있습니다.");
+        var result=new List<object>(); long total=0;
+        foreach(var item in list) {
+            string file=item as string, name=null, error=null; byte[] data=null;
+            try {
+                if(String.IsNullOrWhiteSpace(file) || !Path.IsPathRooted(file)) error="파일의 전체 경로가 필요합니다.";
+                else {
+                    name=Path.GetFileName(file); var info=new FileInfo(file);
+                    if(!Docs.Contains(Path.GetExtension(name))) error="문서 파일만 넣을 수 있습니다. (메일 .eml, 텍스트, CSV, Word, PDF, 엑셀, 한글)";
+                    else if(!info.Exists) error="이 PC에서 파일을 찾을 수 없습니다.";
+                    else if(info.Length>20*MB) error="20MB가 넘는 파일은 웹의 자료 넣기에서 올려 주세요.";
+                    else if(total+info.Length>40*MB) error="한 번에 보내는 파일 합계가 40MB를 넘습니다. 나눠서 요청해 주세요.";
+                    else { data=File.ReadAllBytes(file); total+=data.Length; }
+                }
+            } catch(Exception ex) {
+                error=ex is IOException || ex is UnauthorizedAccessException ? "파일을 읽지 못했습니다. 다른 프로그램에서 열려 있으면 닫고 다시 시도해 주세요." : "파일의 전체 경로가 필요합니다.";
+            }
+            if(String.IsNullOrEmpty(name)) {
+                name=Convert.ToString(item) ?? "";
+                try { name=Path.GetFileName(name); } catch { }
+                if(name.Length>200) name=name.Substring(0,200);
+                if(name=="") name="(이름 없음)";
+            }
+            var entry=new Dictionary<string,object>{{"name",name}};
+            if(error!=null) entry["error"]=error; else entry["data"]=Convert.ToBase64String(data);
+            result.Add(entry);
+        }
+        return result.ToArray();
+    }
+    static int Bridge(string path,string job=null) {
+        var config=Read(Utf8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)));
+        object[] tools;
+        if(job!=null) tools=(object[])Obj(Api(S(config,"url"),S(config,"token"),"/api/automation/worker/tools",new { id=job }))["tools"];
+        else using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("tools.json"))
+        using(var reader=new StreamReader(resource,Utf8)) tools=(object[])Json.DeserializeObject(reader.ReadToEnd());
+        var names=new HashSet<string>(tools.Select(t=>S(Obj(t),"name")));
+        // 업무자동화 도구(work_*)는 서버가 알려 준다: 서버에 기능이 늘어도 다시 설치하지 않는다.
+        // 주간보고 도구와 겹치지 않게 work_ 이름만 받고, 서버에 닿지 못하면 다음 목록 요청 때 다시 묻는다.
+        bool asked=job!=null;
+        var local=new Dictionary<string,string>();   // 도구 이름 → 이 PC의 파일 경로를 받는 인자 이름 (Claude에는 알리지 않는다)
+        Action extend=()=> {
+            if(asked) return;
+            try {
+                var added=new List<object>();
+                foreach(var item in (object[])Obj(Api(S(config,"url"),S(config,"token"),"/api/connector/tools",new {},8000))["tools"]) {
+                    var tool=Obj(item); string toolName=S(tool,"name"); object field;
+                    if(!WorkTool.IsMatch(toolName)) continue;
+                    if(tool.TryGetValue("localFiles",out field)) { if(field is string) local[toolName]=(string)field; tool.Remove("localFiles"); }
+                    added.Add(tool);
+                }
+                tools=tools.Concat(added).ToArray(); asked=true;
+            } catch { }
+        };
+        using(var input=new StreamReader(Console.OpenStandardInput(),Utf8))
+        using(var output=new StreamWriter(Console.OpenStandardOutput(),Utf8){AutoFlush=true}) {
+            string line;
+            while((line=input.ReadLine())!=null) {
+                Dictionary<string,object> req;
+                try { req=Read(line); } catch { output.WriteLine(Json.Serialize(new {jsonrpc="2.0",id=(object)null,error=new {code=-32700,message="Parse error"}})); continue; }
+                if(!req.ContainsKey("id")) continue;
+                object result=null; string method=req.ContainsKey("method") ? S(req,"method") : "";
+                var par=req.ContainsKey("params") ? req["params"] as Dictionary<string,object> : null;
+                if(method=="initialize") {
+                    string version=par!=null && par.ContainsKey("protocolVersion") ? S(par,"protocolVersion") : "2025-03-26";
+                    if(!new[]{"2024-11-05","2025-03-26","2025-06-18"}.Contains(version)) version="2025-03-26";
+                    result=new {protocolVersion=version,capabilities=new {tools=new {}},serverInfo=new {name=ServerName,version="2.2.0"},instructions="지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹의 작성 요청 번호는 get_writing_request로 확인하세요. 본인 프로젝트와 가이드라인을 읽고 근거가 있는 업무만 초안으로 저장합니다. 최종 제출은 직원이 내용을 확인하고 명시적으로 지시한 뒤 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요."};
+                } else if(method=="ping") result=new {};
+                else if(method=="tools/list") { extend(); result=new {tools=tools}; }
+                else if(method=="tools/call") {
+                    string name=par!=null && par.ContainsKey("name") ? S(par,"name") : "";
+                    bool work=job==null && WorkTool.IsMatch(name);
+                    if(!names.Contains(name) && !work) result=ToolResult("지원하지 않는 도구입니다.",true);
+                    else try {
+                        object arguments=par.ContainsKey("arguments") ? par["arguments"] : new {};
+                        if(work) {
+                            extend(); string field; var values=arguments as Dictionary<string,object>;
+                            if(local.TryGetValue(name,out field) && values!=null && values.ContainsKey(field)) values[field]=ReadFiles(values[field]);
+                        }
+                        // 문서 변환·GitHub 조회는 오래 걸릴 수 있어 업무자동화 도구는 더 기다린다.
+                        result=ToolResult(job==null ? Api(S(config,"url"),S(config,"token"),"/api/mcp/"+name,arguments,work?120000:15000) : Api(S(config,"url"),S(config,"token"),"/api/automation/worker/call",new { id=job,name=name,arguments=arguments }),false);
+                    }
+                    catch(Exception ex) { result=ToolResult(ex.Message,true); }
+                } else { output.WriteLine(Json.Serialize(new {jsonrpc="2.0",id=req["id"],error=new {code=-32601,message="Method not found"}})); continue; }
+                output.WriteLine(Json.Serialize(new {jsonrpc="2.0",id=req["id"],result=result}));
+            }
+        }
+        return 0;
+    }
+    [STAThread] static int Main(string[] args) {
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+        if(args.Length==3 && args[0]=="--automation-mcp") { try { return Bridge(args[1],args[2]); } catch { return 1; } }
+        if(args.Length==2 && args[0]=="--worker") return Worker(args[1]);
+        if(args.Length==3 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2]);
+        if(args.Length==2 && args[0]=="--mcp") { try { return Bridge(args[1]); } catch { return 1; } }
+        // 지원용: 아무것도 바꾸지 않고, 이 프로그램이 보는 Claude 프로세스와 다시 열 Claude Desktop 위치를 보여 준다.
+        if(args.Length>=1 && args[0]=="--check-claude") {
+            var lines=new List<string>();
+            foreach(var p in ClaudeProcesses()) { string path=PathOf(p); lines.Add(p.Id+"  "+Describe(path)+"  "+path); p.Dispose(); }
+            if(lines.Count==0) lines.Add("실행 중인 Claude 없음");
+            lines.Add("다시 열 Claude Desktop: "+(FindDesktop() ?? "(실행 중인 Desktop 경로를 사용)"));
+            if(args.Length==2) lines.Add("연결 실행 확인("+args[1]+"): "+DesktopLoaded(args[1],3000));
+            string report=String.Join("\r\n",lines);
+            try { using(var output=new StreamWriter(Console.OpenStandardOutput(),Utf8){AutoFlush=true}) output.WriteLine(report); } catch { }
+            if(args.Length==1) MessageBox.Show(report,"지아이랩 주간보고 · Claude 확인");
+            return 0;
+        }
+        if(args.Length==1 && args[0]=="--test-close" && !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("GAILAB_TEST_CLAUDE_NAME"))) {
+            using(var output=new StreamWriter(Console.OpenStandardOutput(),Utf8){AutoFlush=true}) {
+                try { EnsureClaudeClosed(null,false); output.WriteLine("ask: none running"); } catch(ClaudeRunning ex) { output.WriteLine("ask: "+ex.Message.Split('\r')[0]); }
+                try { output.WriteLine("close: reopen="+(EnsureClaudeClosed(null,true) ?? "(none)")); } catch(Exception ex) { output.WriteLine("close failed: "+ex.Message); return 1; }
+                var left=ClaudeProcesses(); output.WriteLine("left: "+left.Count); foreach(var p in left) p.Dispose();
+                return 0;
+            }
+        }
+        if(args.Length==2 && args[0]=="--test-install") {
+            using(var output=new StreamWriter(Console.OpenStandardOutput(),Utf8){AutoFlush=true}) {
+                try { output.WriteLine(Install(Path.GetFullPath(args[1]))); return 0; }
+                catch(Exception ex) { output.WriteLine(ex.Message); return 1; }
+            }
+        }
+        try {
+            int size; var payload=Payload(Self(),out size);
+            if(payload.ContainsKey("mode") && S(payload,"mode")=="google-drive") {
+                try { MessageBox.Show(GoogleLogin(payload),"지아이랩 · 구글 드라이브");return 0; }
+                catch(Exception ex) { MessageBox.Show(ex.Message,"지아이랩 · 구글 드라이브");return 1; }
+            }
+        } catch { }
+        Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+        using(var mutex=new Mutex(false,"Local\\GailabWeeklyReportSetup")) {
+            bool acquired=false; try { acquired=mutex.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; }
+            if(!acquired) { MessageBox.Show("연결 프로그램이 이미 실행 중입니다.","지아이랩 주간보고"); return 1; }
+            try {
+                var form=new Form { Text="지아이랩 주간보고 · Claude 통합 연결",ClientSize=new Size(640,440),StartPosition=FormStartPosition.CenterScreen,Font=new Font("맑은 고딕",10),MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog };
+                var text=new TextBox { Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=SystemColors.Control,Location=new Point(24,24),Size=new Size(590,345),Text="Claude Desktop과 Code 연결을 설정하고 있습니다.\r\n잠시 기다려 주세요." };
+                var close=new Button { Text="닫기",Enabled=false,Location=new Point(510,385),Size=new Size(100,32) };
+                var retry=new Button { Text="다시 확인",Visible=false,Location=new Point(330,385),Size=new Size(170,32) };
+                bool busy=true, running=false; close.Click+=(s,e)=>form.Close(); form.FormClosing+=(s,e)=>{ if(busy)e.Cancel=true; };
+                form.Controls.Add(text); form.Controls.Add(close); form.Controls.Add(retry);
+                Func<bool,Task> install=async closeApps=> {
+                    busy=true;close.Enabled=false;retry.Visible=false;
+                    text.Text=closeApps ? "Claude를 종료하고 연결을 등록하고 있습니다.\r\n등록 후 Claude Desktop을 다시 열고 연결이 뜨는지 확인합니다(최대 1분)." : "Claude 연결을 확인하고 있습니다.";
+                    try { text.Text=await Task.Run(()=>Install(null,closeApps)); running=false; }
+                    catch(ClaudeRunning ex) { text.Text="연결 설정 대기\r\n\r\n"+ex.Message;running=true;retry.Text="Claude 종료 후 설정";retry.Visible=true; }
+                    catch(Exception ex) { text.Text="연결 설정 실패\r\n\r\n"+ex.Message;running=false;retry.Text="다시 확인";retry.Visible=true; }
+                    finally { busy=false; close.Enabled=true; } };
+                form.Shown+=async (s,e)=>await install(false);
+                retry.Click+=async (s,e)=>await install(running);
+                Application.Run(form); return 0;
+            } finally { mutex.ReleaseMutex(); }
+        }
+    }
+}

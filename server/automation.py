@@ -1,0 +1,265 @@
+"""업무자동화의 로컬 기능을 회사 계정과 프로젝트 파일 경계 안에서 제공한다."""
+import asyncio
+import base64
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import sys
+import time
+from urllib.parse import urlencode, unquote
+import zipfile
+from contextlib import asynccontextmanager
+
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse, Response
+
+from .db import connection
+from .security import authenticate, public_user
+from .reports import now
+
+SOURCE=Path(__file__).resolve().parent.parent/'automation'
+ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install'}
+FORBIDDEN_SETTINGS={'settings/weekly','auth/server'}
+
+
+class Automation:
+    def __init__(self, root):
+        self.root=Path(root).resolve()
+        self.ready=False
+
+    def activate(self):
+        import yaml
+        if str(SOURCE) not in sys.path: sys.path.insert(0,str(SOURCE))
+        from gailab_automation.server import webapp as w
+        # Shared server never detects or launches its own Claude login.
+        w.personal_ai=lambda: {'cli':False,'login':False}
+        w.claude_cli=lambda: None
+        os.environ.setdefault('GAILAB_TOOLS_ROOT',str(SOURCE/'tools'))
+        os.environ['GAILAB_SHARED_SERVER']='1'
+        if not self.ready:
+            self.root.mkdir(parents=True,exist_ok=True)
+            config=self.root/'config/config.yaml'; config.parent.mkdir(exist_ok=True)
+            if not config.exists():
+                data=yaml.safe_load((SOURCE/'config/config.yaml').read_text(encoding='utf-8'))
+                data.update(vault_dir='./vault',files_dir='./files',weekly={'url':''})
+                data['llm']['provider']='none'
+                data['mail']['auto']=True  # No automatic access until an administrator configures credentials.
+                config.write_text(yaml.safe_dump(data,allow_unicode=True),encoding='utf-8')
+            for folder in ('vault','files','mail_inbox'): (self.root/folder).mkdir(exist_ok=True)
+            shutil.copytree(SOURCE/'docs',self.root/'docs',dirs_exist_ok=True)
+            self.ready=True
+        return w
+
+    def project(self,w,name):
+        if not isinstance(name,str) or not name or name not in {p['name'] for p in w.core.all_projects(w.CFG)}:
+            raise HTTPException(404,'업무자동화 프로젝트를 찾을 수 없습니다.')
+        return w.core.project(w.CFG,name)
+
+    def file(self,w,p,rel):
+        base=(Path(w.CFG['files_dir'])/p.name).resolve()
+        target=(base/str(rel)).resolve()
+        if not target.is_relative_to(base): raise HTTPException(400,'프로젝트 안의 파일만 선택하세요.')
+        return target
+
+    def html(self):
+        text=(SOURCE/'gailab_automation/server/web/index.html').read_text(encoding='utf-8')
+        # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
+        text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
+        text=text.replace('지아이랩 프로젝트 업무관리','지아이랩 업무자동화').replace('프로젝트 업무관리','업무자동화').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다','아래 버튼에서 연결 프로그램을 받아 실행하세요')
+        script=(SOURCE/'integration.js').read_text(encoding='utf-8') if (SOURCE/'integration.js').exists() else ''
+        return text.replace('</body>',f'<script>{script}</script></body>')
+
+    def attachment_links(self,w,p,note):
+        converted=[]
+        for attachment in note.get('meta',{}).get('attachments',[]):
+            match=re.fullmatch(r'\[(.*?)\]\((file://.*?)\)',str(attachment))
+            if match:
+                location=unquote(match[2]).replace('\\','/')
+                marker='/files/'+p.name+'/'
+                if marker in location:
+                    rel=location.split(marker,1)[1]
+                    try:
+                        if self.file(w,p,rel).is_file():
+                            attachment='['+match[1]+'](/automation/download?'+urlencode({'p':p.name,'rel':rel})+')'
+                    except HTTPException:
+                        pass
+            converted.append(attachment)
+        if 'attachments' in note.get('meta',{}): note['meta']['attachments']=converted
+        return note
+
+    def dispatch(self,method,path,q,body,user):
+        w=self.activate()
+        if method=='POST' and path=='api/vault-sync':
+            if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+            with w.LOCK:
+                w.CFG.clear(); w.CFG.update(w.core.load_config(self.root/'config/config.yaml'))
+            return w.vault_sync_now(body)
+        with w.LOCK:
+            w.CFG.clear(); w.CFG.update(w.core.load_config(self.root/'config/config.yaml'))
+            if path=='': return HTMLResponse(self.html(),headers={'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"})
+            if path=='web/gailab-logo.svg': return FileResponse(SOURCE/'gailab_automation/server/web/gailab-logo.svg')
+            if path=='download-eval-helper': return FileResponse(SOURCE/'scripts/eval_log.py',filename='eval_log.py')
+            if path=='api/auth/status': return {'enabled':True,'reachable':True,'user':public_user(user),'integrated':True}
+            if path=='api/projects': return {'projects':w.core.all_projects(w.CFG),'readonly':w.core.vault_readonly(w.CFG),'sync_on':bool(w.CFG.get('drive',{}).get('vault_sync'))}
+            admin=user['role']=='admin'
+            action=path.removeprefix('api/')
+            if method!='GET' and (action.startswith('settings/') or action in ADMIN_ACTIONS or action=='auth/server') and not admin:
+                raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+            if method!='GET' and action in FORBIDDEN_SETTINGS:
+                raise HTTPException(400,'계정과 관리자 권한은 주간보고의 직원 관리에서 설정하세요.')
+            body=dict(body); body['by']=user['name']; q=dict(q)
+            selected=body.get('p') or body.get('project') or q.get('p')
+            if selected: self.project(w,selected)
+            if method=='GET':
+                if path=='api/settings':
+                    if not admin: raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+                    result=w.settings_view(q)
+                    result['integrated']=True; result['can_manage']=admin
+                    result['admin']['set']=True
+                    return result
+                if path=='download':
+                    p=self.project(w,q.get('p')); target=self.file(w,p,q.get('rel',''))
+                    if not target.is_file(): raise HTTPException(404,'파일을 찾을 수 없습니다.')
+                    return FileResponse(target,filename=target.name,headers={'Content-Security-Policy':"sandbox; default-src 'none'"})
+                views={'api/state':w.state,'api/codemap':w.codemap_state,'api/codemap/compare':w.codemap_compare,'api/note':w.note}
+                if path in views:
+                    p=self.project(w,q.get('p'))
+                    result=views[path](q)
+                    return self.attachment_links(w,p,result) if path=='api/note' else result
+                pages={'preview':w.preview_view,'codemap/view':w.codemap_view}
+                if path in pages:
+                    self.project(w,q.get('p'))
+                    return HTMLResponse(pages[path](q),headers={'Content-Security-Policy':"sandbox allow-scripts; default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; frame-ancestors 'self'"})
+                if path=='dashboard':
+                    p=self.project(w,q.get('p'))
+                    return HTMLResponse(w.dashboard.build(p,w._today(q.get('today')),embed=True),headers={'Content-Security-Policy':"sandbox allow-scripts; default-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'"})
+                raise HTTPException(404,'페이지를 찾을 수 없습니다.')
+            if method!='POST': raise HTTPException(405,'허용되지 않은 요청입니다.')
+            if admin:
+                w.admin._sessions={k:v for k,v in w.admin._sessions.items() if v>time.time()}
+                token=secrets.token_urlsafe(24)
+                w.admin._sessions[token]=time.time()+60
+                body['token']=token
+            else: body.pop('token',None)
+            if path=='api/admin/login': return {'token':'company-admin-session','message':'관리자 계정으로 확인했습니다.'}
+            if path=='api/settings/admin':
+                p=self.project(w,body.get('p'))
+                w.contrib.save_ids(w.CFG['_base'],p.name,w.contrib.parse_ids(body.get('ids','')))
+                return {'message':'프로젝트의 GitHub 계정 연결을 저장했습니다.'}
+            if path=='api/settings/ai' and body.get('provider') in ('auto','claude-code'):
+                raise HTTPException(400,'서버 자동 분류는 규칙 또는 회사 API를 선택하세요. 개인 Claude는 질문하기에서 사용합니다.')
+            if path in ('api/install','api/kordoc/install','api/codemap/install'):
+                return {'message':'서버에 포함된 도구를 사용합니다. 업데이트는 서버 배포 시 적용됩니다.'}
+            if path=='api/contrib': return w.contrib_view(body)
+            if path=='api/github/candidates':
+                p=self.project(w,body.get('p'))
+                sources=[x for x in body.get('sources',w.github_wbs.SOURCES) if x in w.github_wbs.SOURCES]
+                days=int(body.get('days',90))
+                return w.github_wbs.overview(w.CFG,p,sources=sources,days=days if days in (0,30,90,180,365) else 90)
+            if path=='api/open':
+                p=self.project(w,body.get('p'))
+                if body.get('doc'): target=self.file(w,p,'02_작업본/'+str(body['doc'])+'.hwpx')
+                elif body.get('file'): target=self.file(w,p,body['file'])
+                else: target=self.file(w,p,'02_작업본')
+                if body.get('versions'): target=self.file(w,p,'02_작업본/'+w.core.VERSION_DIR)
+                if body.get('hwpx'): target=self.file(w,p,'02_작업본/'+target.stem+'.hwpx')
+                if body.get('folder') and target.is_file(): target=target.parent
+                if not target.exists(): raise HTTPException(404,'파일이 없습니다. 먼저 문서를 생성하세요.')
+                base=(Path(w.CFG['files_dir'])/p.name).resolve()
+                files=[target] if target.is_file() else sorted(f for f in target.rglob('*') if f.is_file())
+                return {'message':'다운로드할 파일을 선택하세요.','files':[{'name':f.relative_to(base).as_posix(),'url':'/automation/download?'+urlencode({'p':p.name,'rel':f.relative_to(base).as_posix()})} for f in files if f.resolve().is_relative_to(base)]}
+            if path=='api/ai/upload':
+                p=self.project(w,body.get('p')); files=body.get('files',[])
+                if not isinstance(files,list) or not 1<=len(files)<=100: raise HTTPException(400,'업로드할 파일을 선택하세요.')
+                upload=secrets.token_hex(8); folder=self.file(w,p,'AI_uploads/'+upload); folder.mkdir(parents=True)
+                paths=[]
+                for f in files:
+                    name=str(f.get('name','')).replace('\\','/')
+                    if not name or name.startswith('/') or '..' in name.split('/') or ':' in name: raise HTTPException(400,'파일 이름을 확인하세요.')
+                    target=(folder/name).resolve()
+                    if not target.is_relative_to(folder): raise HTTPException(400,'파일 경로를 확인하세요.')
+                    content=base64.b64decode(f.get('content',''),validate=True)
+                    target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(content); paths.append(target)
+                path=paths[0] if len(paths)==1 else folder
+                return {'path':str(path),'name':paths[0].stem if len(paths)==1 else upload}
+            if path.startswith('api/ai/') and body.get('path'):
+                p=self.project(w,body.get('p')); body['path']=str(self.file(w,p,body['path']))
+            return w.act('/'+path,body)
+
+
+def mount_automation(app,db_path):
+    runtime=Automation(Path(db_path).parent/'automation')
+    app.state.automation=runtime
+    from .automation_jobs import mount_jobs
+    mount_jobs(app,db_path,runtime)
+    from .automation_oauth import mount_oauth
+    mount_oauth(app,db_path,runtime)
+    original_lifespan=app.router.lifespan_context
+    async def background():
+        await asyncio.sleep(20)
+        last_mail=0; last_sync=0
+        while True:
+            def tick():
+                nonlocal last_mail,last_sync
+                w=runtime.activate()
+                with w.LOCK:
+                    w.CFG.clear(); w.CFG.update(w.core.load_config(runtime.root/'config/config.yaml'))
+                    mail=w.mail_auto_enabled() and not w.MAIL_AUTO['paused'] and w.mail_due(last_mail or None,w.mail_minutes(),time.time())
+                    sync=bool(w.CFG.get('drive',{}).get('vault_sync')) and time.time()-last_sync>=60
+                if mail:
+                    w.mail_auto_run(); last_mail=time.time()
+                if sync:
+                    w.sync_run(); last_sync=time.time()
+            try: await asyncio.to_thread(tick)
+            except (Exception,SystemExit): pass
+            await asyncio.sleep(15)
+    @asynccontextmanager
+    async def lifespan(instance):
+        async with original_lifespan(instance) as state:
+            task=asyncio.create_task(background())
+            try: yield state
+            finally:
+                task.cancel()
+                try: await task
+                except asyncio.CancelledError: pass
+    app.router.lifespan_context=lifespan
+
+    @app.api_route('/automation/{path:path}',methods=['GET','POST','PUT','DELETE'])
+    async def automation_route(path:str,request:Request):
+        try:
+            # DB 작업은 스레드에서 한다. 처리 루프에서 잠금을 기다리면 서버 전체가 멈춘다(2026-11-19 장애).
+            def signed_in():
+                with connection(db_path) as c: return authenticate(c,request)
+            user=await asyncio.to_thread(signed_in)
+            if path.startswith('wk/'):
+                # 주간보고는 기존 화면과 API를 그대로 사용한다.
+                return RedirectResponse('/'+path[3:]+('?' + request.url.query if request.url.query else ''),status_code=307)
+            raw=await request.body()
+            if len(raw)>150_000_000: raise HTTPException(413,'한 번에 100MB 이하의 파일을 올려 주세요.')
+            body=json.loads(raw) if raw else {}
+            if not isinstance(body,dict): raise HTTPException(400,'요청 내용을 확인하세요.')
+            if path=='api/chat' and request.method=='POST':
+                return await app.state.automation_jobs.stream(user,body)
+            if path=='api/settings/drive-login':
+                raise HTTPException(400,'구글 연결 프로그램을 다운로드하고 본인 PC에서 실행하세요.')
+            result=await asyncio.to_thread(runtime.dispatch,request.method,path,dict(request.query_params),body,user)
+            if path=='api/state' and isinstance(result,dict):
+                ready=await asyncio.to_thread(app.state.automation_jobs.ready,user['id'])
+                result['personal_ai']={'cli':ready,'login':ready,'personal':True}
+            if request.method!='GET':
+                def record():
+                    with connection(db_path) as c: c.execute('INSERT INTO audit(user_id,action,target,created) VALUES(?,?,?,?)',(user['id'],'automation_action',path,now()))
+                await asyncio.to_thread(record)
+            return result if isinstance(result,Response) else JSONResponse(json.loads(json.dumps(result,ensure_ascii=False,default=str)))
+        except HTTPException as e:
+            if path=='' and e.status_code==401: return RedirectResponse('/#/',status_code=303)
+            if path=='download' and e.status_code==401:
+                # Claude 대화에서 받은 파일 주소를 로그인하지 않은 브라우저로 열었을 때 오류 글자 대신 안내한다.
+                return HTMLResponse('<!doctype html><html lang="ko"><meta charset="utf-8"><title>지아이랩 업무자동화</title><body style="font-family:sans-serif;max-width:520px;margin:80px auto;line-height:1.7"><h2>로그인이 필요합니다</h2><p>회사 사이트에 로그인한 뒤 이 주소를 다시 열면 파일을 받을 수 있습니다.</p><p><a href="/">로그인하러 가기</a></p></body></html>',status_code=401)
+            return JSONResponse({'error':e.detail,'login':e.status_code==401},status_code=e.status_code)
+        except (SystemExit,ValueError,KeyError) as e:
+            return JSONResponse({'error':str(e)},status_code=400)

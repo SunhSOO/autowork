@@ -1,0 +1,87 @@
+# 회사 서버 배포
+
+- 주소: http://192.168.0.115:18765
+- SSH: administrator@192.168.0.115, 포트 22
+- 경로: /home/administrator/gailab-weekly-report
+- Compose 프로젝트: gailab-weekly-report
+- 앱: gailab-weekly-report-web-1
+- 데이터 볼륨: gailab-weekly-report-data
+- 전용 네트워크: gailab-weekly-report-network
+- 기존 로컬 사용자와 보고 데이터를 SQLite 일관성 백업으로 이전합니다. 서버 로그인 비밀번호는 배포 파일에 저장하지 않습니다.
+
+## 운영
+
+해당 경로에서 실행합니다. 반드시 이 프로젝트의 compose.yaml을 사용합니다.
+
+```sh
+docker compose ps
+docker compose logs --tail=100 web
+docker compose restart web
+```
+
+`docker compose stop`은 이 앱만 중지하며 데이터를 삭제하지 않습니다. 데이터 볼륨을 삭제하는 `down -v`는 사용하지 않습니다.
+
+## 백업
+
+실행 중인 데이터베이스는 SQLite backup으로 복사합니다.
+
+```sh
+mkdir -p backups
+stamp=$(date +%Y%m%d-%H%M%S)
+docker compose exec -T --interactive=false web python -c "import sqlite3; s=sqlite3.connect('/app/data/weeknote.sqlite3'); d=sqlite3.connect('/tmp/report-backup.sqlite3'); s.backup(d); d.close(); s.close()"
+docker compose exec -T --interactive=false web python -c "import sys,pathlib; sys.stdout.buffer.write(pathlib.Path('/tmp/report-backup.sqlite3').read_bytes())" > "backups/report-${stamp}.sqlite3"
+chmod 600 "backups/report-${stamp}.sqlite3"
+```
+
+## 업데이트
+
+먼저 백업하고 소스를 갱신한 뒤 `docker compose up -d --build --wait`를 실행합니다. 데이터는 이미지와 분리된 볼륨에 보존됩니다.
+
+## 서버 재부팅
+
+서버가 꺼졌다 켜지면 앱은 다음 두 단계로 다시 올라옵니다.
+
+1. Docker가 부팅 때 자동으로 시작되고(`docker.service` enabled), `restart: unless-stopped` 설정에 따라 앱 컨테이너를 시작합니다. 앱이 죽었을 때도 이 설정으로 다시 시작됩니다.
+2. 1번이 실패했을 때를 대비해 `administrator` 계정의 crontab이 부팅 때마다 `scripts/start_after_boot.sh`를 실행합니다.
+
+```
+@reboot /home/administrator/gailab-weekly-report/scripts/start_after_boot.sh >> /home/administrator/gailab-weekly-report/boot-start.log 2>&1
+```
+
+2번이 필요한 이유: 이 서버는 주소 192.168.0.115를 공유기(192.168.0.1)에서 DHCP로 받고, 앱은 그 주소에만 포트를 엽니다. 부팅 때 랜이 늦게 연결되면 주소가 없어 컨테이너 시작이 `cannot assign requested address`로 실패하는데, Docker는 시작에 실패한 컨테이너를 다시 시도하지 않습니다. 2026-10-30 11:08 재부팅 때 랜이 4분 30초 늦게 연결되어 실제로 발생했고, 다음 날 18:41 재부팅 때까지 앱이 내려가 있었습니다.
+
+스크립트는 부팅 후 최대 24시간 동안 10초마다 확인하다가 주소가 생기면 컨테이너를 다시 만듭니다. 정상이면 한 줄만 남기고 바로 끝납니다. `docker compose stop`으로 직접 중지했거나 `docker compose down`으로 지운 경우는 건드리지 않습니다. 결과는 `boot-start.log`에 남습니다.
+
+- 확인: `crontab -l`, `cat boot-start.log`
+- 손으로 복구: `docker compose up -d --force-recreate`. 시작에 실패한 컨테이너는 네트워크에서 떨어져 있어서 `docker start`나 `docker compose start`로 켜면 실행 중으로 보여도 포트가 열리지 않습니다.
+- 해제: `crontab -e`에서 위 줄을 지웁니다.
+- 스크립트는 줄 끝이 LF여야 합니다(`.gitattributes`에 지정). 고친 뒤에는 서버에서 `sh -n scripts/start_after_boot.sh`로 확인합니다.
+
+서버 관리자 권한이나 장비 접근이 필요해 확인하지 못한 것: 정전 뒤 전원이 돌아오면 서버가 스스로 켜지는지(BIOS의 Restore AC Power Loss), 공유기에서 192.168.0.115가 이 서버에 고정 할당되어 있는지. 주소가 바뀌면 앱이 포트를 열지 못하고 직원들의 연결 프로그램도 접속하지 못합니다.
+
+## 프로젝트 삭제
+
+관리자는 프로젝트 열기 → 프로젝트 설정 → 프로젝트 삭제에서 프로젝트명을 정확히 입력해 삭제합니다. 모든 주차의 개인보고, 수정 이력, 종합보고, 참여 정보, 작성 가이드라인 및 Claude 작성 요청이 함께 삭제됩니다. 직원 계정, 다른 프로젝트, 관리자 작업 기록은 유지됩니다. 화면에서 복구하는 기능은 없으며 보고를 남겨야 할 때는 상태를 ‘종료’로 변경합니다.
+
+삭제 기능 배포 버전: `1.2.2-20261014`. 배포 전 백업: `backups/before-project-delete-20261014.sqlite3`.
+
+## 배포 이력
+
+- `2.5.0-20261130`: 표준용역체계 양식 연동과 엑셀 디자인 통일. 왼쪽 메뉴 **표준양식**에서 86종을 단계별로 보고 한글·hwpx·엑셀·PDF를 받습니다(로그인 필요, `/api/forms`, `/forms/…`, 안내서 `/forms/`). 양식 파일은 저장소의 `표준용역체계_양식/`을 이미지에 넣습니다(약 19MB). 종합보고의 **표준양식** 버튼은 그 주 종합본을 채운 「05-1 주간보고」 hwpx를 만듭니다(`/api/summaries/{id}/standard`, 관리자, `server/standard_forms.py`, 생성기는 kordoc `scripts/표준용역/hwpx_gen.py` 사본 `server/standard/`). 엑셀 개별 보고·전체 현황·프로젝트 전체 보고·기타 업무·제출 현황과 종합보고 엑셀이 통합 현황과 같은 남색·초록·주황·파랑을 씁니다. 데이터베이스 변경 없음. 배포 전 백업: `backups/before-2.5.0-20261130-105823.sqlite3`, 소스 `backups/source-before-2.5.0-20261130-105823.tar.gz`. 되돌릴 때는 이미지 태그를 `2.4.1-20261119`로.
+- `2.4.1-20261119`: 서버 전체 멈춤 수정. 2.4.0 교체 약 1분 뒤(11:32) 모든 요청이 멈춰 11:34에 2.3.2로 되돌렸습니다. 원인은 2.4.0이 아니라 업무자동화 연결 코드였습니다: PC 연결의 확인 요청(`/api/automation/worker/*`), `/automation/*`, 대화 스트림, Google 연결 요청이 처리 루프(async) 안에서 DB 잠금을 최대 15초씩 기다렸고, 그동안 DB를 쓰던 다른 요청도 루프가 풀려야 끝낼 수 있어 서로 막혔습니다. 내보내기처럼 DB를 0.2~0.9초 잡는 요청과 5초마다 오는 PC 연결 2대의 확인 요청이 겹치면 발생합니다. DB 작업을 모두 스레드로 옮겼습니다(`server/automation.py`, `automation_jobs.py`, `automation_oauth.py`). 회귀 테스트 `tests/test_event_loop.py`. 배포 전 백업은 2.4.0과 같고 교체 직전 백업을 하나 더 남겼습니다. 되돌릴 때는 이미지 태그를 `2.3.2-20261113`으로(이 경우 멈춤 결함도 돌아옵니다).
+- `2.4.0-20261119`: 통합 현황 내보내기. 보고서 화면의 **통합 현황 PDF**(관리자)가 16:9 PDF로 통합 현황(구성원별) · 프로젝트별 제출·업무 현황 · 프로젝트별 참여 일정을 만듭니다. 엑셀 통합 보고·두 양식 함께에도 같은 내용의 시트 3개(통합 현황, 프로젝트별 현황, 참여 일정)가 맨 앞에 들어갑니다. 내용은 `server/status_report.py`, PDF는 `server/status_pdf.py`, 엑셀은 `server/excel_status.py`. 이미지에 `reportlab`(requirements)과 한글 글꼴 `fonts-nanum`(Dockerfile의 apt)이 추가되어 빌드 때 인터넷이 필요합니다. 다른 글꼴은 `WEEKNOTE_PDF_FONT`·`WEEKNOTE_PDF_FONT_BOLD`로 지정합니다. 데이터베이스 변경 없음. 배포 전 백업: `backups/before-status-pdf-20261119-112142.sqlite3`, 소스 `backups/source-before-status-pdf-20261119-112142.tar.gz`. 되돌릴 때는 이미지 태그를 `2.3.2-20261113`으로.
+- `2.3.2-20261113`: Windows 연결 프로그램이 신형 스토어판 Claude Desktop의 설정 파일 `%LOCALAPPDATA%\Claude-Data\claude_<패키지 ID>\claude_desktop_config.json`에도 연결을 등록합니다. 이전 프로그램은 `%APPDATA%\Claude`와 `Packages\Claude_*\LocalCache\Roaming\Claude`에만 써서, 설치는 "등록 완료"인데 Claude Desktop의 설정 → 개발자 → 로컬 MCP 서버에는 아무것도 보이지 않았습니다(oh.hyjn PC에서 확인). `connectors/windows/Setup.cs`만 변경했고 서버 코드와 데이터베이스 변경은 없습니다. `GailabSetup.exe`는 서버에서 `mono:6.12` 이미지의 csc로 .NET Framework 4.8 참조 어셈블리(`/usr/lib/mono/4.8-api`)에 맞춰 빌드했습니다(Windows의 `scripts/build_windows.py`와 같은 소스·같은 tools.json). 개발 PC의 `Setup.cs`에도 같은 변경을 넣어야 다음 Windows 빌드에서 유지됩니다. 배포 전 백업: `backups/before-claude-data-path-20261113-175802.sqlite3`, 소스 `backups/source-before-claude-data-path-20261113-175802.tar.gz`. 되돌릴 때는 소스 백업의 `connectors/windows`를 풀고 이미지 태그를 `2.3.1-20261113`으로.
+- `2.3.1-20261113`: 삭제한 계정 번호를 새 가입자에게 다시 주지 않음(작업 기록이 번호로 사람을 가리킴). 되돌릴 때는 이미지 태그를 `2.3.0-20261113`으로.
+- `2.3.0-20261113`: 관리자 계정 삭제(직원 관리 → 계정 삭제, 아이디 입력 확인). 계정과 그 직원의 보고·수정 이력·연결·작성 요청·프로젝트 참여를 지우고 같은 아이디로 다시 가입할 수 있습니다. 확정된 종합보고 사본과 audit 기록은 남습니다. 같은 날 서버 작업으로 oh.hyjn 계정을 먼저 삭제했습니다(백업 `backups/before-delete-oh.hyjn-20261113-163029.sqlite3`). 데이터베이스 구조 변경 없음. 되돌릴 때는 이미지 태그를 `2.2.2-20261113`으로.
+- `2.2.2-20261113`: 내 정보의 등록한 연결에 해제·만료된 연결을 표시하지 않음. 통합 연결 프로그램을 새로 받으면 Desktop·Code 둘 다 한 번도 쓰이지 않은 이전 다운로드를 해제하고, 설치를 마친 PC는 그 PC에서 쓰던 이전 연결 키를 `/api/connector/retire`로 해제합니다(본인 연결만). 데이터베이스 구조 변경 없음. 되돌릴 때는 이미지 태그를 `2.2.1-20261113`으로.
+- `2.2.1-20261113`: Windows 연결 프로그램이 Claude가 켜져 있으면 멈추던 문제 수정. 실행 중인 Claude를 보여 주고 ‘Claude 종료 후 설정’으로 종료 → 등록 → Claude Desktop 다시 열기 → 연결 실행 확인까지 진행합니다. 지원용 `GailabSetup.exe --check-claude`(아무것도 바꾸지 않음). 데이터베이스 변경 없음. 되돌릴 때는 compose.yaml 이미지 태그를 `2.2.0-20261109`로 바꾸고 `docker compose up -d --wait`.
+
+- 2026-11-09 (이미지 변경 없음): 부팅 후 자동 복구 추가. `scripts/start_after_boot.sh`를 올리고 `administrator` crontab에 `@reboot` 줄을 등록했습니다. 자세한 내용은 "서버 재부팅"을 봅니다.
+- `2.2.0-20261109`: 대화로 쓰는 업무자동화(`work_*` 도구, 파일 여러 개 넣기). 데이터베이스 구조 변경은 없습니다. 배포 전 백업: `backups/before-work-tools-20261109-161934.sqlite3`, 소스 `backups/source-before-work-tools-20261109-161934.tar.gz`. 되돌릴 때는 `server/automation_tools.py`와 `connectors/plugin/skills/work`를 지우고 소스 백업을 푼 뒤(compose.yaml 이미지 태그가 `2.1.0-20261109`로 돌아옴) `docker compose up -d --wait`를 실행합니다. 직원은 내 정보에서 연결 프로그램을 한 번 다시 받아 실행해야 `work_` 도구가 보입니다. 이전 연결 프로그램도 주간보고 기능은 그대로 동작합니다.
+- `2.1.0-20261109`: 보고서 프로젝트 표시 ON/OFF, Codex 연결, ChatGPT 등 다른 AI 결과 불러오기. 배포 전 백업: `backups/before-visibility-codex-20261109-135309.sqlite3`, 소스 `backups/source-before-visibility-codex-20261109-135309.tar.gz`. 되돌릴 때는 소스 백업을 풀고 compose.yaml 이미지 태그를 `2.0.0-20261023`으로 되돌린 뒤 `docker compose up -d --wait`를 실행합니다(추가된 `project_visibility` 표는 이전 버전에서 무시됨).
+
+## 직원 접속 안내
+
+직원은 서버 주소에 접속합니다. Claude 연결 설정의 서버 주소도 위 회사 서버 주소로 변경합니다. 기존 연결 키를 유지하려면 이전한 데이터베이스를 사용해야 합니다. 보고 계정과 서버 SSH 계정은 별개입니다.
+
+이 배포는 사내 IP의 18765 포트만 게시하며 다른 서비스, 프록시, 방화벽 설정을 변경하지 않습니다. 로컬 PC에서 별도로 실행 중인 사이트는 이전 시점의 복사본이므로 배포 후 입력은 회사 서버 주소로 통일합니다.
