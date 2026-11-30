@@ -47,7 +47,7 @@ def test_connection_lists_work_tools_by_role(env):
     employee = {t['name']: t for t in connect(app, e).post('/api/connector/tools', json={}).json()['tools']}
     admin = {t['name'] for t in connect(app, a).post('/api/connector/tools', json={}).json()['tools']}
     assert {'work_list_projects', 'work_task_action', 'work_add_record', 'work_export_hwpx'} <= set(employee)
-    assert admin - set(employee) == {'work_review_change', 'work_team_contribution'}
+    assert admin - set(employee) == {'work_review_change', 'work_team_contribution', 'work_weekly_standard_hwpx'}
     action = employee['work_task_action']
     assert 'delete_task' in action['inputSchema']['properties']['action']['enum']
     assert 'add_task (작업 등록)' in action['description'] and '{actions}' not in action['description']
@@ -153,10 +153,11 @@ def test_documents_are_drafted_exported_and_downloaded(env):
     excel = ok(b, 'make_wbs_excel', project='문서')
     assert excel['file'].endswith('.xlsx') and excel['version']
     link = urlsplit(excel['download'])
-    assert link.netloc == '127.0.0.1' and e.get(link.path + '?' + link.query).content.startswith(b'PK')
-    # Opening the link without a web login explains what to do instead of showing a raw error.
-    anonymous = client(app).get(link.path + '?' + link.query)
-    assert anonymous.status_code == 401 and '로그인하러 가기' in anonymous.text and 'PK' not in anonymous.text
+    assert link.netloc == '127.0.0.1' and link.path.startswith('/dl/')
+    # A chat link is personal and signed: it opens without a web login, a changed letter breaks it.
+    assert client(app).get(link.path).content.startswith(b'PK')
+    broken = client(app).get(link.path[:-2] + ('AA' if not link.path.endswith('AA') else 'BB'))
+    assert broken.status_code == 404 and 'PK' not in broken.text
 
     if not shutil.which('node') or not (ROOT / 'automation/tools/kordoc/node_modules').is_dir():
         pytest.skip('한글 변환 도구(Kordoc)가 설치되지 않은 환경')

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자료 올리기 · 지아이랩 업무자동화</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f8;color:#1f2937;font:14px/1.6 "맑은 고딕","Malgun Gothic",system-ui,sans-serif}
+.card{max-width:620px;margin:56px auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:26px 28px}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:#6b7280;margin-bottom:16px}
+.drop{border:2px dashed #cbd5e1;border-radius:10px;padding:34px 12px;text-align:center;cursor:pointer}
+.drop.over{border-color:#2563eb;background:#eff6ff}
+.drop b{display:block;font-size:15px}
+ul{list-style:none;margin:12px 0 0;padding:0}
+li{display:flex;gap:8px;padding:6px 2px;border-bottom:1px solid #f1f5f9}
+li .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .s{color:#6b7280}li.ok .s{color:#16a34a}li.bad .s{color:#dc2626}
+.row{display:flex;gap:8px;align-items:center;margin-top:14px}
+.spacer{flex:1}
+button,select{font:inherit;border:1px solid #d1d5db;border-radius:6px;padding:6px 14px;background:#fff;cursor:pointer}
+button.main{background:#2563eb;border-color:#2563eb;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.msg{margin-top:12px;color:#374151}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>{{PROJECT}} · 자료 올리기</h1>
+  <div class="sub">Claude 대화에서 받은 본인 전용 링크입니다(1시간). 메일 .eml, 회의록·통화·카톡 기록, 과업지시서를 넣으면 프로젝트 자료로 등록되고 바뀐 일정은 검토 대기로 쌓입니다.</div>
+  <div class="drop" id="drop" tabindex="0"><b>여기에 파일을 끌어다 놓으세요</b>또는 눌러서 고르기 · .eml .txt .md .csv .docx .pdf .xlsx .xls .hwp .hwpx (파일당 20MB, 20개·합계 40MB)</div>
+  <input type="file" id="pick" multiple hidden accept=".eml,.txt,.md,.csv,.docx,.pdf,.xlsx,.xls,.hwp,.hwpx">
+  <ul id="list"></ul>
+  <div class="row">
+    <label>종류 <select id="kind"><option value="auto">자동 판단</option><option value="mail">메일</option><option value="meeting">회의록</option><option value="call">통화</option><option value="kakao">카톡</option><option value="sow">과업지시서</option></select></label>
+    <span class="spacer"></span><button class="main" id="send" disabled>등록하기</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+<script>
+(function(){
+'use strict';
+var TOKEN='{{TOKEN}}', OK=['eml','txt','md','csv','docx','pdf','xlsx','xls','hwp','hwpx'], MB=1048576, files=[];
+function el(id){return document.getElementById(id)}
+function ext(n){return (n.split('.').pop()||'').toLowerCase()}
+function draw(){
+  var list=el('list'); list.innerHTML=''; var total=0, good=0;
+  files.forEach(function(x){
+    if(!x.state){total+=x.file.size;x.error=OK.indexOf(ext(x.file.name))<0?'넣을 수 없는 형식':x.file.size>20*MB?'20MB 초과':total>40*MB?'합계 40MB 초과':''}
+    var li=document.createElement('li');li.className=x.state==='ok'?'ok':(x.error||x.state==='bad')?'bad':'';
+    var n=document.createElement('span');n.className='n';n.textContent=x.file.name;
+    var s=document.createElement('span');s.className='s';s.textContent=x.note||x.error||Math.max(1,Math.round(x.file.size/1024))+'KB';
+    li.appendChild(n);li.appendChild(s);list.appendChild(li); if(!x.state&&!x.error)good++;
+  });
+  el('send').disabled=!good;
+}
+function add(l){for(var i=0;i<l.length&&files.length<20;i++)files.push({file:l[i]});draw()}
+function b64(f){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1]||'')};r.onerror=function(){rej(r.error)};r.readAsDataURL(f)})}
+el('send').onclick=function(){
+  var ready=files.filter(function(x){return !x.state&&!x.error}); el('send').disabled=true; el('msg').textContent='보내는 중입니다…';
+  Promise.all(ready.map(function(x){return b64(x.file).then(function(d){return {name:x.file.name,data:d}})})).then(function(payload){
+    return fetch('/api/chat-upload/'+TOKEN,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'Weeknote'},body:JSON.stringify({files:payload,kind:el('kind').value})});
+  }).then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})}).then(function(x){
+    if(!x.ok){el('msg').textContent=x.j.detail||x.j.error||'등록하지 못했습니다.';ready.forEach(function(f){f.state='';});draw();return}
+    (x.j.results||[]).forEach(function(res,i){var f=ready[i];if(f){f.state=res.ok?'ok':'bad';f.note=res.ok?'등록됨':res.error}});
+    el('msg').textContent=x.j.added+'개 등록'+(x.j.failed?', '+x.j.failed+'개 실패':'')+'. Claude 대화로 돌아가 "방금 올린 자료 정리해 줘"라고 하세요.'; draw();
+  }).catch(function(){el('msg').textContent='서버에 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';ready.forEach(function(f){f.state='';});draw()});
+};
+var drop=el('drop');
+drop.onclick=function(){el('pick').click()};
+el('pick').onchange=function(e){add(e.target.files);e.target.value=''};
+['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over')})});
+['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over')})});
+drop.addEventListener('drop',function(e){if(e.dataTransfer)add(e.dataTransfer.files)});
+})();
+</script>
+</body>
+</html>

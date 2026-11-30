@@ -23,20 +23,25 @@ GUIDE='''업무자동화 대화 규칙
 3. 작업 등록·수정은 work_task_action으로 합니다. status가 missing이면 빠진 값만 한 번에 되묻고 추측해서 채우지 않습니다. needs_confirmation이면 preview와 warnings를 보여 준 뒤 사용자가 실행하라고 답했을 때만 confirmed=true로 다시 호출합니다.
 4. 작업 삭제, 변경 확정·반려, 제출본 확정은 되돌리기 어렵습니다. 사용자가 분명히 지시했을 때만 confirmed=true로 실행하고, 도구가 done을 돌려주기 전에는 했다고 말하지 않습니다.
 5. 문서 초안은 내용을 먼저 보여 주고 사용자가 등록하라고 하면 work_save_document로 저장합니다. 확정된 결정만 사실로 쓰고 근거 노트를 [[이름]]으로 남깁니다.
-6. 도구가 돌려준 download 주소는 바꾸지 말고 그대로 안내합니다. 회사 사이트에 로그인한 브라우저에서 열립니다.
-7. PC에 있는 파일은 work_add_files에 전체 경로를 넣어 여러 개를 한 번에 등록하고, 파일별 결과(성공·실패 이유)를 그대로 알려 줍니다. 사용자가 지정한 파일만 넣습니다. 대화에 첨부만 한 파일은 경로가 없으므로 내용을 work_add_record로 등록하거나 경로를 물어봅니다.
-8. 대화로 할 수 없는 일: 메일·GitHub·구글 드라이브·AI 키 같은 연결 설정, AI 모델 등록, 개발 구조 그림 보기, 프로젝트 삭제. 웹 화면(web 주소)에서 하도록 안내하고 방법은 work_get_manual로 찾습니다. 비밀번호나 API 키를 대화에 요청하지 않습니다.'''
+6. 파일 받기: 도구가 돌려준 download·hwpx 주소는 바꾸지 말고 [파일 이름](주소) 링크로 보여 줍니다. 로그인 없이 12시간 열리는 본인 전용 링크입니다. 사용자가 "내 PC에 저장해 줘"라고 하면 work_save_to_pc에 그 주소를 넣습니다. 표준용역체계 양식은 work_list_forms, 종합보고의 05-1 주간보고 한글 파일은 work_weekly_standard_hwpx로 찾습니다.
+7. 파일 넣기: PC에 있는 파일은 work_add_files에 전체 경로를 넣어 여러 개를 한 번에 등록하고, 파일별 결과(성공·실패 이유)를 그대로 알려 줍니다. 사용자가 지정한 파일만 넣습니다. 대화에 첨부만 해서 경로가 없는 파일은 work_attach_files를 불러 대화창에 끌어다 놓는 칸(지원하지 않는 앱에서는 올리기 링크)을 보여 줍니다. 짧은 글은 work_add_record로 등록해도 됩니다.
+8. 대화로 할 수 없는 일: 메일·GitHub·구글 드라이브·AI 키 같은 연결 설정, AI 모델 등록, 개발 구조 그림 보기, 프로젝트 삭제. 웹 화면(web 주소)에서 하도록 안내하고 방법은 work_get_manual로 찾습니다. 비밀번호나 API 키를 대화에 요청하지 않습니다.
+9. 일정·WBS·달력·간트를 물으면 work_show_calendar를 부릅니다. 대화창에 달력이 그려지는 앱이면 표를 다시 쓰지 말고 눈에 띄는 점(기한 초과, 이번 주 마감)만 2~3줄로 덧붙입니다. 그려지지 않는 앱이면 돌려받은 markdown을 고치지 말고 그대로 보여 줍니다.
+10. 보여 주는 형식: 결론을 첫 줄에 쓰고, 여러 건은 표로(10줄 넘으면 중요한 것부터 10줄과 "나머지 n건"), 기한 초과·검토 대기는 맨 위에 둡니다. 날짜는 MM-DD(요일)로 씁니다. 끝에 이어서 할 수 있는 일을 2~3개 제안합니다.'''
 
 TOOLS={}
 
 
 # local_files: 직원 PC의 파일 경로를 받는 인자 이름. 연결 프로그램이 그 경로의 파일을 읽어 {name,data}로 바꿔 보낸다.
-def tool(name,description,properties=None,required=(),write=False,admin=False,local_files=None):
+# ui: 대화창에 그릴 화면(MCP Apps 의 ui:// 자원). app_only: 그 화면만 부르는 도구라 Claude 에게는 알리지 않는다.
+# local_save: 받기 링크를 받는 인자 이름. 연결 프로그램이 그 링크의 파일을 직원 PC의 다운로드 폴더에 저장한다.
+def tool(name,description,properties=None,required=(),write=False,admin=False,local_files=None,ui=None,app_only=False,local_save=None):
     def register(handler):
+        meta={'ui':{'resourceUri':ui,**({'visibility':['app']} if app_only else {})}} if ui else None
         TOOLS[name]={'name':name,'description':('관리자 전용. ' if admin else '')+description,
             'inputSchema':{'type':'object','properties':properties or {},'required':list(required),'additionalProperties':False},
             'annotations':{'readOnlyHint':not write,'destructiveHint':False,'openWorldHint':False},
-            'handler':handler,'write':write,'admin':admin,'localFiles':local_files}
+            'handler':handler,'write':write,'admin':admin,'localFiles':local_files,'localSave':local_save,'_meta':meta}
         return handler
     return register
 
@@ -47,8 +52,8 @@ SENT_FILE={'type':'object','properties':{'name':{'type':'string','minLength':1,'
 
 
 class Context:
-    def __init__(self,runtime,user,base):
-        self.runtime,self.user,self.base=runtime,user,str(base).rstrip('/')
+    def __init__(self,runtime,user,base,services=None):
+        self.runtime,self.user,self.base,self.services=runtime,user,str(base).rstrip('/'),services or {}
 
     # 업무자동화 설정을 다시 읽고 한 번에 한 요청만 파일을 다루게 한다 (Automation.dispatch 와 같은 규칙).
     def locked(self,work):
@@ -77,8 +82,15 @@ class Context:
             raise HTTPException(404,state.get('error') or '프로젝트 기록이 아직 없습니다.')
         return state
 
+    # 대화에 내보내는 주소는 로그인 없이 열리는 본인 전용 서명 링크다 (server/chat_links.py). 서명 키가 없으면(시험) 로그인 주소를 준다.
+    def link(self,kind,target):
+        key=self.services.get('key')
+        if not key: return f"{self.base}/automation/download?{urlencode({'p':target.get('p',''),'rel':target.get('rel','')})}"
+        from .chat_links import sign
+        return f"{self.base}/{'up' if kind=='upload' else 'dl'}/{sign(key,self.user['id'],kind,target)}"
+
     def download(self,name,rel):
-        return f"{self.base}/automation/download?{urlencode({'p':name,'rel':rel})}"
+        return self.link('file',{'p':name,'rel':rel})
 
     def assistant(self,name,work):
         # 질문하기 대화창과 같은 기록 함수를 쓴다 (메모·초안의 형식을 한 곳에서 정한다).
@@ -396,7 +408,9 @@ def listing(runtime,user):
     for spec in TOOLS.values():
         if spec['admin'] and user['role']!='admin': continue
         item=copy.deepcopy(pick(spec,'name','description','inputSchema','annotations'))
+        if spec['_meta']: item['_meta']=copy.deepcopy(spec['_meta'])
         if spec['localFiles']: item['localFiles']=spec['localFiles']   # 연결 프로그램만 보고 Claude·Codex에는 알리지 않는 표시
+        if spec['localSave']: item['localSave']=spec['localSave']
         if spec['name']=='work_task_action':
             item['description']=item['description'].replace('{actions}',actions.describe())
             item['inputSchema']['properties']['action']['enum']=list(actions.ACTIONS)
@@ -410,7 +424,7 @@ def changed(name,result):
     return TOOLS[name]['write'] and not quiet
 
 
-def call(runtime,name,args,user,base):
+def call(runtime,name,args,user,base,services=None):
     spec=TOOLS.get(name)
     if not spec: raise HTTPException(404,'지원하지 않는 연결 기능입니다.')
     if spec['admin'] and user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있습니다.')
@@ -425,7 +439,7 @@ def call(runtime,name,args,user,base):
     try: validate(args,schema)
     except ValidationError as e: raise HTTPException(422,'도구에 넣은 값을 확인하세요: '+e.message) from None
     try:
-        result=spec['handler'](Context(runtime,user,base),args)
+        result=spec['handler'](Context(runtime,user,base,services),args)
     except SystemExit as e:   # 업무자동화는 사용자에게 보여 줄 오류를 SystemExit 으로 올린다
         raise HTTPException(400,str(e)) from None
     except KeyError as e:

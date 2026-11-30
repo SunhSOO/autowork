@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>프로젝트 자료 첨부</title>
+<style>
+:root{--bg:#fff;--fg:#1f2937;--sub:#6b7280;--line:#d1d5db;--soft:#f3f4f6;--acc:#2563eb;--acc-soft:#dbeafe;--bad:#dc2626;--ok:#16a34a}
+.dark{--bg:#1f1f1e;--fg:#e5e7eb;--sub:#9ca3af;--line:#4b4b48;--soft:#2a2a28;--acc:#60a5fa;--acc-soft:#1e3a5f;--bad:#f87171;--ok:#4ade80}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 "Pretendard","맑은 고딕","Malgun Gothic",system-ui,sans-serif}
+.wrap{padding:14px 16px}
+h1{font-size:15px;margin:0 0 2px}
+.sub{color:var(--sub);margin-bottom:10px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:22px 12px;text-align:center;cursor:pointer;transition:.15s}
+.drop.over{border-color:var(--acc);background:var(--acc-soft)}
+.drop b{display:block;font-size:14px;margin-bottom:4px}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+button,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 11px;cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+ul{list-style:none;margin:10px 0 0;padding:0}
+li{display:flex;gap:8px;padding:5px 2px;border-bottom:1px solid var(--soft)}
+li .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .s{color:var(--sub);white-space:nowrap}
+li.ok .s{color:var(--ok)}li.bad .s{color:var(--bad)}
+.msg{margin-top:8px;color:var(--sub)}
+.spacer{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">프로젝트 자료 첨부</h1>
+  <div class="sub" id="sub">파일을 넣으면 프로젝트 자료로 등록되고, 바뀐 일정·범위는 검토 대기로 쌓입니다.</div>
+  <div class="drop" id="drop" tabindex="0"><b>여기에 파일을 끌어다 놓으세요</b><span id="formats">또는 눌러서 파일 고르기</span></div>
+  <input type="file" id="pick" multiple hidden accept=".eml,.txt,.md,.csv,.docx,.pdf,.xlsx,.xls,.hwp,.hwpx">
+  <ul id="list"></ul>
+  <div class="row">
+    <label>종류 <select id="kind"><option value="auto">자동 판단</option><option value="mail">메일</option><option value="meeting">회의록</option><option value="call">통화</option><option value="kakao">카톡</option><option value="sow">과업지시서</option></select></label>
+    <span class="spacer"></span>
+    <button id="browser" hidden>브라우저에서 올리기</button>
+    <button class="main" id="send" disabled>등록하기</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+<script>
+// 지아이랩 업무자동화 · 대화창 첨부 칸 (MCP Apps 화면). 파일 내용은 대화 호스트를 거쳐 연결 프로그램 → 회사 서버로만 간다.
+(function(){
+'use strict';
+var OK=['eml','txt','md','csv','docx','pdf','xlsx','xls','hwp','hwpx'], MB=1048576;
+var D=null, files=[], nextId=1, pending={};
+function el(id){return document.getElementById(id)}
+function send(m){if(window.parent!==window)window.parent.postMessage(m,'*')}
+function rpc(method,params,ms){var id=nextId++;send({jsonrpc:'2.0',id:id,method:method,params:params||{}});return new Promise(function(res,rej){pending[id]={res:res,rej:rej};setTimeout(function(){if(pending[id]){delete pending[id];rej(new Error('응답이 늦습니다'))}},ms||15000)})}
+function notify(method,params){var m={jsonrpc:'2.0',method:method};if(params)m.params=params;send(m)}
+function ext(n){return (n.split('.').pop()||'').toLowerCase()}
+function problem(f,total){
+  if(OK.indexOf(ext(f.name))<0)return '이 형식은 넣을 수 없습니다';
+  if(f.size>20*MB)return '20MB 초과 — 브라우저에서 올리기를 쓰세요';
+  if(total>40*MB)return '합계 40MB 초과 — 나눠서 넣으세요';
+  return '';
+}
+function draw(){
+  var list=el('list'); list.innerHTML=''; var total=0, good=0;
+  files.forEach(function(x){
+    if(!x.state){total+=x.file.size;x.error=problem(x.file,total);}
+    var li=document.createElement('li'); li.className=x.state==='ok'?'ok':(x.error||x.state==='bad')?'bad':'';
+    var n=document.createElement('span');n.className='n';n.textContent=x.file.name;
+    var s=document.createElement('span');s.className='s';s.textContent=x.note||x.error||(Math.max(1,Math.round(x.file.size/1024))+'KB');
+    li.appendChild(n);li.appendChild(s);list.appendChild(li);
+    if(!x.state&&!x.error)good++;
+  });
+  el('send').disabled=!good||!D; size();
+}
+function add(list){
+  for(var i=0;i<list.length&&files.length<20;i++)files.push({file:list[i]});
+  if(list.length&&files.length>=20)el('msg').textContent='한 번에 20개까지 넣을 수 있습니다.';
+  draw();
+}
+function b64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1]||'')};r.onerror=function(){rej(r.error)};r.readAsDataURL(file)})}
+function parse(r){var t=(r&&r.content||[]).filter(function(c){return c.type==='text'})[0];try{return JSON.parse(t.text)}catch(e){return {error:t?t.text:'결과를 읽지 못했습니다.'}}}
+el('send').onclick=function(){
+  var ready=files.filter(function(x){return !x.state&&!x.error}); if(!ready.length||!D)return;
+  el('send').disabled=true; el('msg').textContent='보내는 중입니다… (파일이 크면 1~2분 걸립니다)';
+  Promise.all(ready.map(function(x){return b64(x.file).then(function(data){return {name:x.file.name,data:data}})})).then(function(payload){
+    return rpc('tools/call',{name:'work_attach_upload',arguments:{project:D.project,kind:el('kind').value,files:payload}},180000);
+  }).then(function(r){
+    var out=parse(r);
+    if(r&&r.isError||out.error&&!out.results){ready.forEach(function(x){x.state='bad';x.note=out.error||'등록하지 못했습니다'});el('msg').textContent=out.error||'등록하지 못했습니다.';draw();return}
+    (out.results||[]).forEach(function(res,i){var x=ready[i];if(!x)return;x.state=res.ok?'ok':'bad';var n=Array.isArray(res.candidates)?res.candidates.length:0;x.note=res.ok?'등록됨'+(n?' · 변경 후보 '+n+'건(검토 대기)':''):res.error});
+    el('msg').textContent=out.added+'개 등록'+(out.failed?', '+out.failed+'개 실패':'')+'. 대화에서 "방금 넣은 자료 정리해 줘"라고 하면 이어서 볼 수 있습니다.';
+    draw();
+    var lines=(out.results||[]).map(function(x){return '- '+x.file+': '+(x.ok?'등록 ('+(x.source||'')+')':'실패 — '+x.error)});
+    rpc('ui/update-model-context',{content:[{type:'text',text:'사용자가 첨부 칸으로 '+D.project+' 프로젝트에 파일을 넣었습니다.\n'+lines.join('\n')}]}).catch(function(){});
+  }).catch(function(e){
+    el('msg').textContent='대화창에서 보내지 못했습니다'+(D&&D.upload?'. 「브라우저에서 올리기」를 눌러 주세요.':'.');
+    ready.forEach(function(x){x.state='';});draw();
+  });
+};
+var drop=el('drop');
+drop.onclick=function(){el('pick').click()};
+drop.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();el('pick').click()}};
+el('pick').onchange=function(e){add(e.target.files);e.target.value=''};
+['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over')})});
+['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over')})});
+drop.addEventListener('drop',function(e){if(e.dataTransfer)add(e.dataTransfer.files)});
+el('browser').onclick=function(){if(D&&D.upload)rpc('ui/open-link',{url:D.upload}).catch(function(){window.open(D.upload,'_blank','noopener')})};
+var last=0;function size(){var h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(Math.abs(h-last)>2){last=h;notify('ui/notifications/size-changed',{width:Math.ceil(document.documentElement.scrollWidth),height:h})}}
+function theme(c){if(c&&c.theme)document.documentElement.classList.toggle('dark',c.theme==='dark')}
+function show(data){
+  if(!data||!data.project)return; D=data;
+  el('title').textContent=data.project+' · 자료 첨부';
+  if(data.kind)el('kind').value=data.kind;
+  el('formats').textContent='또는 눌러서 고르기 · '+(data.formats||'');
+  el('browser').hidden=!data.upload; draw();
+}
+window.addEventListener('message',function(ev){
+  if(ev.source!==window.parent)return; var m=ev.data; if(!m||m.jsonrpc!=='2.0')return;
+  if(m.id!==undefined&&!m.method){var p=pending[m.id];if(p){delete pending[m.id];m.error?p.rej(m.error):p.res(m.result)}return}
+  if(m.method==='ui/notifications/tool-result'){var r=m.params||{};show(r.structuredContent&&r.structuredContent.project?r.structuredContent:parse(r))}
+  else if(m.method==='ui/notifications/host-context-changed')theme(m.params);
+  else if(m.method==='ui/resource-teardown'||m.method==='ping'){if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,result:{}})}
+});
+if(window.ResizeObserver)new ResizeObserver(size).observe(document.body);
+window.gailabShow=show;
+rpc('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'gailab-attach',version:'1.0.0'},appCapabilities:{}})
+  .then(function(r){theme(r&&r.hostContext);notify('ui/notifications/initialized')}).catch(function(){});
+draw();
+})();
+</script>
+</body>
+</html>

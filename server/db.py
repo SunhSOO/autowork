@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS id_counters(entity TEXT PRIMARY KEY, last_id INTEGER 
 CREATE TABLE IF NOT EXISTS recovery_requests(user_id INTEGER PRIMARY KEY REFERENCES users, requested TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS automation_workers(user_id INTEGER PRIMARY KEY REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER);
 CREATE TABLE IF NOT EXISTS project_visibility(user_id INTEGER REFERENCES users, project_id INTEGER REFERENCES projects, week TEXT NOT NULL, visible INTEGER NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(user_id,project_id,week));
+CREATE TABLE IF NOT EXISTS app_secrets(name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS automation_jobs(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project TEXT, message TEXT, session TEXT, resume INTEGER, status TEXT, connection_id INTEGER, created REAL, events TEXT DEFAULT '[]', system_prompt TEXT);
 '''
 

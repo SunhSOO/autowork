@@ -277,6 +277,59 @@ partial class Setup {
     static object ToolResult(object data,bool error) {
         return new { isError=error,content=new[]{new { type="text",text=error ? Convert.ToString(data) : Json.Serialize(data) }} };
     }
+    // 대화창에 화면을 그리는 도구(MCP Apps)는 화면이 바로 쓰도록 같은 결과를 structuredContent로도 준다.
+    static object UiResult(object data) {
+        var result=new Dictionary<string,object>{{"isError",false},{"content",new[]{new { type="text",text=Json.Serialize(data) }}}};
+        if(data is Dictionary<string,object>) result["structuredContent"]=data;
+        return result;
+    }
+    // 서버가 localSave로 표시한 도구: 받기 링크의 파일을 이 PC의 다운로드 폴더에 저장한다.
+    // 다른 사이트의 파일을 받게 만들 수 없도록 보고 서버의 /dl/ 링크만 받는다.
+    static object SaveToPc(string server,object link) {
+        Uri baseUri,uri;
+        if(!Uri.TryCreate(server,UriKind.Absolute,out baseUri)) throw new Exception("서버 주소가 올바르지 않습니다.");
+        if(!Uri.TryCreate(Convert.ToString(link),UriKind.Absolute,out uri)) throw new Exception("도구가 돌려준 받기 링크를 그대로 넣어 주세요.");
+        if(Uri.Compare(uri,baseUri,UriComponents.SchemeAndServer,UriFormat.Unescaped,StringComparison.OrdinalIgnoreCase)!=0 || !uri.AbsolutePath.StartsWith("/dl/"))
+            throw new Exception("회사 보고 서버의 받기 링크만 PC에 저장할 수 있습니다.");
+        var req=(HttpWebRequest)WebRequest.Create(uri); req.Method="GET"; req.AllowAutoRedirect=false; req.Timeout=120000; req.ReadWriteTimeout=120000;
+        byte[] data; string disposition;
+        try {
+            using(var res=(HttpWebResponse)req.GetResponse()) {
+                if((int)res.StatusCode!=200) throw new Exception("파일을 받지 못했습니다.");
+                disposition=res.Headers["Content-Disposition"] ?? "";
+                using(var stream=res.GetResponseStream()) using(var copy=new MemoryStream()) { stream.CopyTo(copy); data=copy.ToArray(); }
+            }
+        } catch(WebException ex) {
+            string reason="파일을 받지 못했습니다.";
+            var response=ex.Response as HttpWebResponse;
+            if(response!=null) try {
+                using(var reader=new StreamReader(response.GetResponseStream(),Utf8)) {
+                    var m=System.Text.RegularExpressions.Regex.Match(reader.ReadToEnd(),"<p>([^<]+)</p>");
+                    if(m.Success) reason=WebUtility.HtmlDecode(m.Groups[1].Value);
+                }
+            } catch { }
+            throw new Exception(reason);
+        }
+        string name="받은 파일";
+        var star=System.Text.RegularExpressions.Regex.Match(disposition,@"filename\*=UTF-8''([^;]+)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var plain=System.Text.RegularExpressions.Regex.Match(disposition,"filename=\"?([^\";]+)\"?",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if(star.Success) name=Uri.UnescapeDataString(star.Groups[1].Value); else if(plain.Success) name=plain.Groups[1].Value;
+        foreach(var c in Path.GetInvalidFileNameChars()) name=name.Replace(c,' ');
+        name=name.Trim().TrimStart('.'); if(name=="") name="받은 파일";
+        string folder=Environment.GetEnvironmentVariable("GAILAB_DOWNLOAD_DIR");   // 시험용. 평소에는 비어 있어 본인 다운로드 폴더를 쓴다.
+        if(String.IsNullOrEmpty(folder)) folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads");
+        Directory.CreateDirectory(folder);
+        string stem=Path.GetFileNameWithoutExtension(name), ext=Path.GetExtension(name);
+        for(int i=0;i<100;i++) {
+            string target=Path.Combine(folder,i==0 ? name : stem+" ("+i+")"+ext);
+            if(File.Exists(target)) continue;
+            try {
+                using(var file=new FileStream(target,FileMode.CreateNew,FileAccess.Write)) file.Write(data,0,data.Length);
+                return new Dictionary<string,object>{{"saved",target},{"size",data.Length},{"message","다운로드 폴더에 저장했습니다: "+target}};
+            } catch(IOException) { if(!File.Exists(target)) throw new Exception("다운로드 폴더에 저장하지 못했습니다."); }
+        }
+        throw new Exception("같은 이름의 파일이 너무 많습니다. 다운로드 폴더를 정리해 주세요.");
+    }
     // 서버가 localFiles로 표시한 인자는 이 PC의 파일 경로 목록이다. 파일을 읽어 {name,data}로 바꿔 보내고, 읽지 못한 파일은 {name,error}로 알린다.
     // 대화가 엉뚱한 파일(키·설정 파일 등)을 보내게 만들 수 없도록 문서 형식만 읽고 개수와 크기를 제한한다.
     static readonly HashSet<string> Docs=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".eml",".txt",".md",".csv",".docx",".pdf",".xlsx",".xls",".hwp",".hwpx"};
@@ -323,6 +376,13 @@ partial class Setup {
         // 주간보고 도구와 겹치지 않게 work_ 이름만 받고, 서버에 닿지 못하면 다음 목록 요청 때 다시 묻는다.
         bool asked=job!=null;
         var local=new Dictionary<string,string>();   // 도구 이름 → 이 PC의 파일 경로를 받는 인자 이름 (Claude에는 알리지 않는다)
+        var save=new Dictionary<string,string>();    // 도구 이름 → 받기 링크를 받는 인자 이름 (이 PC의 다운로드 폴더에 저장)
+        var screens=new HashSet<string>();           // 대화창에 화면을 그리는 도구 (MCP Apps)
+        object[] resources=null;                     // 그 화면들(ui://). 서버가 내려주므로 화면을 고쳐도 다시 설치하지 않는다.
+        Func<object[]> ui=()=> {
+            if(resources==null && job==null) try { resources=(object[])Obj(Api(S(config,"url"),S(config,"token"),"/api/connector/ui",new {},8000))["resources"]; } catch { }
+            return resources ?? new object[0];
+        };
         Action extend=()=> {
             if(asked) return;
             try {
@@ -331,6 +391,8 @@ partial class Setup {
                     var tool=Obj(item); string toolName=S(tool,"name"); object field;
                     if(!WorkTool.IsMatch(toolName)) continue;
                     if(tool.TryGetValue("localFiles",out field)) { if(field is string) local[toolName]=(string)field; tool.Remove("localFiles"); }
+                    if(tool.TryGetValue("localSave",out field)) { if(field is string) save[toolName]=(string)field; tool.Remove("localSave"); }
+                    if(tool.TryGetValue("_meta",out field) && field is Dictionary<string,object> && Obj(field).ContainsKey("ui")) screens.Add(toolName);
                     added.Add(tool);
                 }
                 tools=tools.Concat(added).ToArray(); asked=true;
@@ -348,9 +410,19 @@ partial class Setup {
                 if(method=="initialize") {
                     string version=par!=null && par.ContainsKey("protocolVersion") ? S(par,"protocolVersion") : "2025-03-26";
                     if(!new[]{"2024-11-05","2025-03-26","2025-06-18"}.Contains(version)) version="2025-03-26";
-                    result=new {protocolVersion=version,capabilities=new {tools=new {}},serverInfo=new {name=ServerName,version="2.2.0"},instructions="지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹의 작성 요청 번호는 get_writing_request로 확인하세요. 본인 프로젝트와 가이드라인을 읽고 근거가 있는 업무만 초안으로 저장합니다. 최종 제출은 직원이 내용을 확인하고 명시적으로 지시한 뒤 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요."};
+                    result=new {protocolVersion=version,capabilities=new {tools=new {},resources=new {}},serverInfo=new {name=ServerName,version="2.6.0"},instructions="지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹의 작성 요청 번호는 get_writing_request로 확인하세요. 본인 프로젝트와 가이드라인을 읽고 근거가 있는 업무만 초안으로 저장합니다. 최종 제출은 직원이 내용을 확인하고 명시적으로 지시한 뒤 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요."};
                 } else if(method=="ping") result=new {};
                 else if(method=="tools/list") { extend(); result=new {tools=tools}; }
+                else if(method=="resources/list") {
+                    result=new {resources=ui().Select(r=>Obj(r).Where(kv=>kv.Key!="text").ToDictionary(kv=>kv.Key,kv=>kv.Value)).ToArray()};
+                }
+                else if(method=="resources/templates/list") result=new {resourceTemplates=new object[0]};
+                else if(method=="resources/read") {
+                    string uri=par!=null && par.ContainsKey("uri") ? S(par,"uri") : "";
+                    var found=ui().Select(Obj).FirstOrDefault(r=>S(r,"uri")==uri);
+                    if(found==null) { output.WriteLine(Json.Serialize(new {jsonrpc="2.0",id=req["id"],error=new {code=-32002,message="Resource not found"}})); continue; }
+                    result=new {contents=new[]{found}};
+                }
                 else if(method=="tools/call") {
                     string name=par!=null && par.ContainsKey("name") ? S(par,"name") : "";
                     bool work=job==null && WorkTool.IsMatch(name);
@@ -360,6 +432,12 @@ partial class Setup {
                         if(work) {
                             extend(); string field; var values=arguments as Dictionary<string,object>;
                             if(local.TryGetValue(name,out field) && values!=null && values.ContainsKey(field)) values[field]=ReadFiles(values[field]);
+                            if(save.TryGetValue(name,out field)) {
+                                output.WriteLine(Json.Serialize(new {jsonrpc="2.0",id=req["id"],result=ToolResult(SaveToPc(S(config,"url"),values!=null && values.ContainsKey(field) ? values[field] : null),false)})); continue;
+                            }
+                            if(screens.Contains(name)) {
+                                output.WriteLine(Json.Serialize(new {jsonrpc="2.0",id=req["id"],result=UiResult(Api(S(config,"url"),S(config,"token"),"/api/mcp/"+name,arguments,180000))})); continue;
+                            }
                         }
                         // 문서 변환·GitHub 조회는 오래 걸릴 수 있어 업무자동화 도구는 더 기다린다.
                         result=ToolResult(job==null ? Api(S(config,"url"),S(config,"token"),"/api/mcp/"+name,arguments,work?120000:15000) : Api(S(config,"url"),S(config,"token"),"/api/automation/worker/call",new { id=job,name=name,arguments=arguments }),false);

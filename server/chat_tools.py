@@ -1,0 +1,186 @@
+"""대화창에서 쓰는 도구: 문서 받기(양식·05-1 주간보고·PC에 저장), 대화창 첨부, 일정 달력·WBS 간트.
+
+달력과 첨부 칸은 MCP Apps(ui:// 화면)로 대화창 안에 그린다. 화면을 그리지 못하는 앱(Codex 등)을 위해
+같은 결과에 markdown(달력 표·글자 간트)을 함께 돌려준다. 화면 파일은 connectors/ui/ 에 있고 서버가 연결 프로그램에 내려준다.
+"""
+import calendar as cal
+import re
+from datetime import date, timedelta
+from pathlib import Path
+
+from fastapi import HTTPException
+
+from .automation_tools import PROJECT, SENT_FILE, add_files, pick, tool
+
+UI_DIR = Path(__file__).resolve().parent.parent / 'connectors' / 'ui'
+UI = {'ui://gailab/calendar': ('calendar.html', '일정 달력·WBS 간트'), 'ui://gailab/attach': ('attach.html', '프로젝트 자료 첨부')}
+WEEKDAYS = '월화수목금토일'
+STATUS = {'todo': '시작 전', 'in_progress': '진행 중', 'done': '완료'}
+
+
+def ui_resources():
+    """연결 프로그램이 resources/list·read 로 그대로 넘길 화면 목록."""
+    out = []
+    for uri, (file, name) in UI.items():
+        out.append({'uri': uri, 'name': name, 'mimeType': 'text/html;profile=mcp-app', 'text': (UI_DIR / file).read_text(encoding='utf-8'),
+                    '_meta': {'ui': {'prefersBorder': True, 'csp': {'connectDomains': [], 'resourceDomains': []}}}})
+    return out
+
+
+# ---------------- 문서 받기 ----------------
+@tool('work_list_forms', '표준용역체계 양식(86종)을 단계·이름으로 찾고 받기 링크(한글 hwpx·hwp, PDF, 엑셀)를 돌려줍니다. '
+      'query 없이 부르면 단계 목록과 단계별 양식 수만 돌려줍니다.',
+      {'query': {'type': 'string', 'description': '양식 이름·번호·용도의 일부. 예: 착수계, 05-1, 검수'},
+       'stage': {'type': 'string', 'description': '단계 번호(00~08, 90, 99) 또는 이름. 예: 03, 착수'},
+       'limit': {'type': 'integer', 'minimum': 1, 'maximum': 40, 'description': '기본 15'}})
+def list_forms(ctx, a):
+    from .standard_forms import catalog
+    data = catalog(); forms = data['forms']; query = (a.get('query') or '').strip(); stage = (a.get('stage') or '').strip()
+    if stage: forms = [f for f in forms if stage in (f['stage'], f['stage_name']) or (stage in f['stage_name'])]
+    if query:
+        words = query.lower().split()
+        forms = [f for f in forms if all(w in (f['code'] + ' ' + f['title'] + ' ' + f['use']).lower() for w in words)]
+    if not query and not stage:
+        counts = {}
+        for f in forms: counts[f['stage']] = counts.get(f['stage'], 0) + 1
+        return {'stages': [{'stage': k, 'name': v, 'forms': counts.get(k, 0)} for k, v in data['stages'].items()], 'total': len(forms),
+                'message': '찾을 양식 이름이나 단계를 query·stage에 넣어 다시 부르세요.'}
+    limit = a.get('limit') or 15
+    shown = [{**pick(f, 'code', 'title', 'stage_name', 'use'), 'extra': f['extra'] or None,
+              'download': {kind: ctx.link('form', {'rel': rel}) for kind, rel in f['files'].items() if kind != 'md'}} for f in forms[:limit]]
+    return {'total': len(forms), 'forms': shown, **({'more': len(forms) - limit} if len(forms) > limit else {})}
+
+
+@tool('work_weekly_standard_hwpx', '주간보고 종합본을 표준용역체계 「05-1 주간보고」 한글(hwpx) 양식으로 만들어 받기 링크를 돌려줍니다. '
+      'project는 주간보고 프로젝트 이름(list_projects)이고, week를 비우면 가장 최근 종합본을 씁니다.',
+      {'project': {'type': 'string', 'description': '주간보고 프로젝트 이름(일부도 됨)'},
+       'week': {'type': 'string', 'format': 'date', 'description': '보고 주차의 월요일 YYYY-MM-DD (비우면 최근)'}}, ['project'], admin=True)
+def weekly_standard_hwpx(ctx, a):
+    from .db import connection
+    wanted = a['project'].strip()
+    with connection(ctx.services['db_path']) as c:
+        rows = [dict(r) for r in c.execute('SELECT id,name FROM projects')]
+        hits = [r for r in rows if r['name'] == wanted] or [r for r in rows if wanted and wanted.lower() in r['name'].lower()]
+        if len(hits) != 1:
+            raise HTTPException(404, ('주간보고 프로젝트 이름이 여러 개와 맞습니다: ' if hits else '주간보고 프로젝트를 찾을 수 없습니다. 있는 프로젝트: ') + ', '.join(r['name'] for r in (hits or rows)))
+        query, args = 'SELECT id,week,number,state,updated FROM summaries WHERE project_id=?', [hits[0]['id']]
+        if a.get('week'): query += ' AND week=?'; args.append(a['week'])
+        s = c.execute(query + " ORDER BY week DESC, state='final' DESC, number DESC LIMIT 1", args).fetchone()
+    if not s: raise HTTPException(404, '이 프로젝트(주차)의 종합본이 없습니다. 먼저 종합보고를 만드세요 (create_summary).')
+    friday = date.fromisoformat(s['week']) + timedelta(days=4)
+    return {'project': hits[0]['name'], 'week': s['week'], 'number': s['number'], 'state': '확정' if s['state'] == 'final' else '초안',
+            'file': f"{hits[0]['name']}-05-WKR_{friday:%Y%m%d}{'' if s['state'] == 'final' else '_초안'}.hwpx", 'download': ctx.link('weekly', {'sid': s['id']})}
+
+
+@tool('work_save_to_pc', '다른 도구가 돌려준 받기 링크(download 주소)의 파일을 이 PC의 다운로드 폴더에 저장하고 저장한 경로를 돌려줍니다. '
+      '사용자가 PC에 저장해 달라고 할 때만 씁니다.',
+      {'url': {'type': 'string', 'description': '도구가 돌려준 download 주소 그대로'}}, ['url'], local_save='url')
+def save_to_pc(ctx, a):
+    # 새 연결 프로그램은 이 요청을 서버로 보내지 않고 직접 파일을 받아 저장한다. 여기까지 왔다면 예전 연결 프로그램이다.
+    raise HTTPException(400, '지금 연결 프로그램은 PC에 바로 저장하지 못합니다. 링크를 눌러 받거나, 웹의 내 정보에서 최신 연결 프로그램을 다시 받아 설치하세요.')
+
+
+# ---------------- 대화창 첨부 ----------------
+ATTACH_FORMATS = '.eml .txt .md .csv .docx .pdf .xlsx .xls .hwp .hwpx (파일당 20MB, 한 번에 20개·합계 40MB)'
+
+
+@tool('work_attach_files', '대화창에 파일을 끌어다 놓는 첨부 칸을 띄웁니다(대화에 첨부했지만 PC 경로를 모르는 파일용). '
+      '칸을 그리지 못하는 앱에서는 돌려준 upload 링크(1시간)를 안내하세요. 넣은 파일은 프로젝트 자료로 등록되고 변경 후보는 검토 대기로 쌓입니다.',
+      {'project': PROJECT, 'kind': {'type': 'string', 'enum': ['auto', 'mail', 'meeting', 'call', 'kakao', 'sow'], 'description': '기본 auto'}},
+      ['project'], ui='ui://gailab/attach')
+def attach_files(ctx, a):
+    name = ctx.project(a)
+    if ctx.get('api/projects').get('readonly'): raise HTTPException(400, '지금은 자료를 넣을 수 없습니다(조회 전용).')
+    return {'project': name, 'kind': a.get('kind') or 'auto', 'formats': ATTACH_FORMATS, 'upload': ctx.link('upload', {'p': name}),
+            'message': f'{name} 프로젝트에 넣을 파일을 첨부 칸에 끌어다 놓거나, upload 링크를 브라우저로 열어 올리세요.'}
+
+
+@tool('work_attach_upload', '대화창 첨부 칸이 파일 내용을 보낼 때 쓰는 도구입니다. 직접 부르지 마세요.',
+      {'project': PROJECT, 'files': {'type': 'array', 'minItems': 1, 'maxItems': 20, 'items': SENT_FILE},
+       'kind': {'type': 'string', 'enum': ['auto', 'mail', 'meeting', 'call', 'kakao', 'sow']},
+       'date': {'type': 'string', 'format': 'date'}}, ['project', 'files'], write=True, ui='ui://gailab/attach', app_only=True)
+def attach_upload(ctx, a):
+    if any(isinstance(f.get('data'), str) and len(f['data']) > 28_000_000 for f in a['files']):
+        raise HTTPException(413, '20MB가 넘는 파일은 웹의 자료 넣기에서 올려 주세요.')
+    return add_files(ctx, a)
+
+
+# ---------------- 일정 달력 · WBS 간트 ----------------
+def _day(text):
+    try: return date.fromisoformat(str(text)[:10]) if text else None
+    except ValueError: return None
+
+
+def _md(d):
+    return f'{d:%m-%d}({WEEKDAYS[d.weekday()]})'
+
+
+def calendar_rows(state, owner=None):
+    tree = {r['id']: r for r in state['wbs']['rows'] if r.get('id')}
+    out = []
+    for t in state['tasks']:
+        if owner and owner not in (t['owner'] or ''): continue
+        node = tree.get(t['id'], {})
+        out.append({**pick(t, 'id', 'name', 'owner', 'start', 'due', 'progress', 'late'), 'status': STATUS.get(t['status'], t['status_raw'] or t['status']),
+                    'done': t['status'] == 'done', 'number': node.get('number') or '', 'level': node.get('level') or 1, 'parent': node.get('parent'),
+                    'has_children': bool(node.get('has_kids')), 'github_url': t.get('github_url')})
+    return out
+
+
+def month_markdown(tasks, year, month, today):
+    """달력을 그리지 못하는 앱용: 한 달 달력 표 + 글자 간트."""
+    first = date(year, month, 1); last = date(year, month, cal.monthrange(year, month)[1])
+    marks = {}
+    for t in tasks:
+        s, d = _day(t['start']), _day(t['due'])
+        if s and first <= s <= last: marks.setdefault(s, []).append('▶' + t['name'][:10])
+        if d and first <= d <= last: marks.setdefault(d, []).append(('✔' if t['done'] else '⚠' if t['late'] else '■') + t['name'][:10])
+    lines = [f'**{year}년 {month}월 일정** (▶ 시작 · ■ 마감 · ⚠ 기한 초과 · ✔ 완료)', '', '| ' + ' | '.join(WEEKDAYS) + ' |', '|' + '---|' * 7]
+    for week in cal.Calendar().monthdatescalendar(year, month):
+        cells = []
+        for d in week:
+            if d.month != month: cells.append(' '); continue
+            day = f'**{d.day}**' if d == today else str(d.day)
+            items = marks.get(d, [])
+            cells.append(day + (' ' + ' · '.join(items[:3]) + (f' 외 {len(items) - 3}' if len(items) > 3 else '') if items else ''))
+        lines.append('| ' + ' | '.join(c.replace('|', '/') for c in cells) + ' |')
+    active = [t for t in tasks if _day(t['start']) and _day(t['due']) and _day(t['start']) <= last and _day(t['due']) >= first]
+    if active:
+        days = (last - first).days + 1
+        width = max(len(t['number'] or t['id']) for t in active[:30])
+        lines += ['', f'WBS 간트 ({first:%m-%d} ~ {last:%m-%d}, 한 칸 = 하루, █ 진행 · ░ 남음 · │ 오늘)', '```text']
+        for t in sorted(active, key=lambda t: (t['start'], t['id']))[:30]:
+            s, d = max(_day(t['start']), first), min(_day(t['due']), last)
+            filled = round(((d - s).days + 1) * (t['progress'] or 0) / 100)
+            bar = ''
+            for i in range(days):
+                x = first + timedelta(days=i)
+                bar += ('│' if x == today else '·') if not (s <= x <= d) else ('█' if (x - s).days < filled else '░')
+            label = (t['number'] or t['id']).ljust(width)
+            lines.append(f"{label} {bar} {t['progress'] or 0:>3}% {'  ' * (t['level'] - 1)}{t['name'][:24]}{' ⚠' if t['late'] else ''}")
+        lines.append('```')
+    return '\n'.join(lines)
+
+
+@tool('work_show_calendar', '프로젝트 일정을 대화창에 달력(월)과 WBS 간트로 보여 줍니다. 일정·마감·WBS·달력·간트·"이번 달 할 일" 질문에 씁니다. '
+      '대화창에 그림이 뜨지 않는 앱이면 돌려준 markdown을 그대로 보여 주세요.',
+      {'project': PROJECT, 'month': {'type': 'string', 'pattern': r'^\d{4}-\d{2}$', 'description': '보여 줄 달 YYYY-MM (비우면 이번 달)'},
+       'owner': {'type': 'string', 'description': '담당자 이름(일부)으로 좁히기'},
+       'view': {'type': 'string', 'enum': ['month', 'gantt'], 'description': '처음 보여 줄 화면 (기본 month)'}}, ['project'], ui='ui://gailab/calendar')
+def show_calendar(ctx, a):
+    name = ctx.project(a); s = ctx.state(name); today = _day(s['today']) or date.today()
+    year, month = (int(x) for x in (a.get('month') or f'{today:%Y-%m}').split('-'))
+    if not 1 <= month <= 12: raise HTTPException(422, 'month는 YYYY-MM 형식으로 넣어 주세요.')
+    tasks = calendar_rows(s, a.get('owner'))
+    first = date(year, month, 1); last = date(year, month, cal.monthrange(year, month)[1])
+    in_month = [t for t in tasks if (_day(t['start']) or date.max) <= last and (_day(t['due']) or date.min) >= first]
+    overdue = [t for t in tasks if t['late'] and not t['done']]
+    week_end = today + timedelta(days=6 - today.weekday())
+    this_week = [t for t in tasks if not t['done'] and _day(t['due']) and today <= _day(t['due']) <= week_end]
+    summary = (f"{name} {year}년 {month}월: 이 달에 걸친 작업 {len(in_month)}건, 기한 초과 {len(overdue)}건, 이번 주 마감 {len(this_week)}건"
+               + (f" (담당 {a['owner']})" if a.get('owner') else ''))
+    return {'project': name, 'title': s['title'], 'today': s['today'], 'month': f'{year:04d}-{month:02d}', 'view': a.get('view') or 'month',
+            'owner': a.get('owner'), 'summary': summary, 'tasks': tasks,
+            'overdue': [f"{t['id']} {t['name']} (마감 {_md(_day(t['due']))})" for t in overdue if _day(t['due'])][:10],
+            'due_this_week': [f"{t['id']} {t['name']} (마감 {_md(_day(t['due']))})" for t in this_week][:10],
+            'web': ctx.base + '/automation/', 'markdown': month_markdown(tasks, year, month, today)}

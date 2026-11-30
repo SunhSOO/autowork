@@ -8,7 +8,8 @@ from pathlib import Path
 from collections import defaultdict,deque
 from urllib.parse import urlsplit,quote
 from fastapi import FastAPI,Request,Response,HTTPException,Depends
-from fastapi.responses import FileResponse,JSONResponse
+from fastapi.responses import FileResponse,JSONResponse,HTMLResponse
+from html import escape
 from fastapi.staticfiles import StaticFiles
 from .db import initialize,connection,next_id
 from .security import authenticate,admin,public_user,hasher,check_password,new_session,revoke,digest
@@ -18,12 +19,13 @@ from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
-from . import automation_tools
+from . import automation_tools, chat_tools, chat_links
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
     db_path=Path(db_path or os.environ.get('WEEKNOTE_DB',ROOT/'data'/'weeknote.sqlite3'))
     initialize(db_path)
+    with connection(db_path) as c: link_key=chat_links.secret(c)
     app=FastAPI(title='지아이랩 주간보고',docs_url=None,redoc_url=None,openapi_url=None)
     attempts=defaultdict(deque)
     @app.middleware('http')
@@ -33,7 +35,7 @@ def create_app(db_path=None):
             if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않습니다.'},status_code=403)
             if not request.headers.get('authorization','').startswith('Bearer ') and request.headers.get('x-requested-with')!='Weeknote': return JSONResponse({'detail':'올바른 보고 사이트에서 요청해 주세요.'},status_code=403)
             size=request.headers.get('content-length','0')
-            limit=150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path=='/api/mcp/work_add_files' else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
+            limit=150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
             if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 큽니다.'},status_code=413)
         if request.url.path in ['/api/login','/api/signup','/api/setup','/api/recovery/username','/api/recovery/password'] and request.method=='POST':
             key=(request.client.host,request.url.path); q=attempts[key]; t=time.time()
@@ -415,9 +417,59 @@ def create_app(db_path=None):
     @app.post('/api/mcp/work_{name}')
     def work_tool(name:str,body:dict,request:Request):
         u=connected(request); tool='work_'+name
-        result=automation_tools.call(app.state.automation,tool,body,u,os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url))
+        result=automation_tools.call(app.state.automation,tool,body,u,public_url(request),{'key':link_key,'db_path':db_path})
         if automation_tools.changed(tool,result):
             with connection(db_path) as c: audit(c,u,'automation_action','mcp:'+tool)
+        return result
+    # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
+    @app.post('/api/connector/ui')
+    def connector_ui(request:Request):
+        connected(request); return {'resources':chat_tools.ui_resources()}
+    def public_url(request): return (os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url)).rstrip('/')
+    # 대화에서 받은 서명 링크: 로그인 없이 열리되, 열 때마다 그 직원의 계정·권한을 다시 확인한다.
+    def link_user(c,data):
+        row=c.execute('SELECT * FROM users WHERE id=?',(data['u'],)).fetchone()
+        if not row or not row['active']: raise HTTPException(403,'이 링크를 만든 계정을 쓸 수 없습니다.')
+        return dict(row)
+    @app.get('/dl/{token}')
+    def chat_download(token:str):
+        try:
+            data=chat_links.verify(link_key,token); t=data['t']
+            with connection(db_path) as c:
+                u=link_user(c,data)
+                if data['k']=='weekly':
+                    s=summary_for(c,int(t['sid']),u); name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',s['project_snapshot']['name'])[:80]
+                    content,friday=weekly_hwpx(s); audit(c,u,'standard_form_exported',t['sid'])
+                    filename=f"{name}-05-WKR_{friday:%Y%m%d}{'_초안' if s['state']!='final' else ''}.hwpx"
+                    return Response(content,media_type='application/hwp+zip',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(filename)})
+            if data['k']=='form':
+                path=form_path(t['rel'])
+                return FileResponse(path,filename=path.name,headers={'Content-Security-Policy':"sandbox; default-src 'none'"})
+            if data['k']=='file':
+                result=app.state.automation.dispatch('GET','download',{'p':t['p'],'rel':t['rel']},{},u)
+                if isinstance(result,Response): return result
+            raise HTTPException(404,'링크가 올바르지 않습니다.')
+        except HTTPException as e:
+            return chat_links.page('파일을 받을 수 없습니다',e.detail if isinstance(e.detail,str) else '파일을 찾을 수 없습니다.',e.status_code)
+        except (SystemExit,ValueError,KeyError) as e:
+            return chat_links.page('파일을 받을 수 없습니다',str(e) or '파일을 찾을 수 없습니다.',400)
+    @app.get('/up/{token}')
+    def chat_upload_page(token:str):
+        try:
+            data=chat_links.verify(link_key,token,'upload')
+            with connection(db_path) as c: link_user(c,data)
+        except HTTPException as e:
+            return chat_links.page('자료를 올릴 수 없습니다',e.detail,e.status_code)
+        html=(ROOT/'connectors/ui/upload.html').read_text(encoding='utf-8').replace('{{PROJECT}}',escape(data['t']['p'])).replace('{{TOKEN}}',escape(token))
+        return HTMLResponse(html,headers={'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Cache-Control':'no-store'})
+    @app.post('/api/chat-upload/{token}')
+    def chat_upload(token:str,body:dict,request:Request):
+        data=chat_links.verify(link_key,token,'upload')
+        with connection(db_path) as c: u=link_user(c,data)
+        args={'project':data['t']['p'],'files':body.get('files'),**{k:body[k] for k in ('kind','date') if body.get(k)}}
+        result=automation_tools.call(app.state.automation,'work_attach_upload',args,u,public_url(request),{'key':link_key,'db_path':db_path})
+        if result.get('added'):
+            with connection(db_path) as c: audit(c,u,'automation_action','chat-upload')
         return result
     @app.post('/api/mcp/{tool}')
     def mcp(tool:str,body:dict,request:Request,u=Depends(user),c=Depends(db)):
