@@ -44,7 +44,7 @@ def create_app(db_path=None):
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['Referrer-Policy']='same-origin'
         if 'Content-Security-Policy' not in response.headers:
-            response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
         if request.url.path.startswith('/api/'): response.headers['Cache-Control']='no-store'
         if request.url.path=='/': response.headers['Cache-Control']='no-cache'
         return response

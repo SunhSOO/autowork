@@ -17,6 +17,9 @@ const btn=(text,act,cls='',attrs='')=>`<button type="button" class="btn ${cls}" 
 function setDirty(){if(!S.dirty){S.dirty=true;const state=$('.save-state');if(state)state.innerHTML='<span class="unsaved-dot"></span>저장하지 않은 변경사항'}}
 function leave(){return !S.dirty||confirm('저장하지 않은 내용이 있습니다. 이동할까요?')}
 window.addEventListener('beforeunload',e=>{if(S.dirty){e.preventDefault();e.returnValue=''}});
+// 업무자동화 화면 안(주간보고 메뉴)에서 열리면 왼쪽 메뉴·윗줄을 숨기고, 바깥 메뉴가 지금 화면을 알 수 있게 알린다.
+const QS=new URLSearchParams(location.search),EMBED=QS.has('embed')&&window.top!==window,CLASSIC=QS.has('classic');
+if(EMBED)document.documentElement.classList.add('embedded');
 const navigation=createNavigation({win:window,render:restoreRoute,canLeave:leave,onError:e=>toast(e.message),onBusy:busy=>{$('#app').inert=busy;}});
 function shell(content){
  const admin=S.user.role==='admin';
@@ -29,12 +32,12 @@ function shell(content){
  <button class="navitem ${S.view==='account'?'active':''}" data-action="nav-account">${icon('user')}내 정보 · Claude 연결</button></nav>
  <div class="profile"><div class="profile-text"><strong>${esc(S.user.name)}</strong><br><small>${esc(S.user.team||'팀 미지정')} · ${S.user.rank?esc(S.user.rank)+' · ':''}${esc(S.user.position||'직책 미지정')}</small></div><button class="iconbtn" data-action="logout" aria-label="로그아웃">${icon('exit')}</button></div></aside>
  <div class="main"><header class="topbar"><div class="crumb"><button class="iconbtn mobile-toggle" data-action="menu" aria-label="메뉴">${icon('menu')}</button><strong>${esc(({projects:'프로젝트',project:S.project?.name,summary:'프로젝트 종합보고',users:'직원 관리',forms:'표준용역체계 양식',account:'내 정보 · Claude 연결',reporting:admin?'보고서':'내 보고서'})[S.view]||'')}</strong></div><span class="small muted">${esc(S.user.name)}${admin?' · 관리자':''}</span></header><main class="content">${!S.user.team||!S.user.position?`<div class="notice profile-notice">보고를 작성하려면 소속 팀과 직책을 입력해 주세요. ${btn('내 정보 입력','nav-account','small')}</div>`:''}${content}</main></div></div>`;
- navigation.sync(routeFor(S));
+ navigation.sync(routeFor(S));if(EMBED)window.parent.postMessage({weeknoteView:S.view},location.origin);
  requestAnimationFrame(growEditor);
 }
 function header(kicker,title,description,actions=''){return `<div class="page-head"><div><h1>${title}</h1>${description?`<p class="subhead">${description}</p>`:''}</div><div class="actions">${actions}</div></div>`}
 function stat(label,value,unit,ico){return `<div class="stat"><div class="stat-icon">${icon(ico)}</div><div><div class="label">${label}</div><div class="value">${value}<span>${unit}</span></div></div></div>`}
-async function boot(){try{const me=await api('/me');S.user=me.user;S.week=S.week||me.week;if(!S.user)return auth(me.setup_required?'setup':'login');if(S.user.must_change)return await account(true);await restoreRoute(location.hash)}catch(e){$('#app').innerHTML=`<div class="boot">연결을 확인해 주세요<span>${esc(e.message)}</span>${btn('다시 시도','reload','primary')}</div>`}}
+async function boot(){try{const me=await api('/me');S.user=me.user;S.week=S.week||me.week;if(!S.user)return auth(me.setup_required?'setup':'login');if(S.user.must_change)return await account(true);if(!EMBED&&!CLASSIC){const h=location.hash;location.replace('/automation/'+(h&&!['#','#/','#/projects'].includes(h)?'?wk='+encodeURIComponent(h):''));return}await restoreRoute(location.hash)}catch(e){$('#app').innerHTML=`<div class="boot">연결을 확인해 주세요<span>${esc(e.message)}</span>${btn('다시 시도','reload','primary')}</div>`}}
 async function restoreRoute(hash){
  if(!S.user)return auth('login');
  if(S.user.must_change)return await account(true);
