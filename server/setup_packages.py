@@ -6,6 +6,19 @@ import struct
 from urllib.parse import urlsplit
 from fastapi import HTTPException
 
+# 지금 배포하는 연결 프로그램 버전. connectors/bridge.mjs·windows/Setup.cs 의 serverInfo 버전과 같아야 한다(시험이 확인한다).
+# 연결 프로그램은 요청마다 X-Gailab-Connector 머리글로 자기 버전을 알리고, 이보다 낮거나 알리지 않으면(예전 프로그램) 다시 설치하라고 안내한다.
+CONNECTOR_VERSION='2.6.0'
+
+
+def version_tuple(text):
+    try: return tuple(int(x) for x in str(text).split('.'))[:3] if text else ()
+    except ValueError: return ()
+
+
+def connector_outdated(version):
+    return version_tuple(version)<version_tuple(CONNECTOR_VERSION)
+
 
 def windows_installer(root, server_url, username, desktop, code):
     parsed=urlsplit(server_url)

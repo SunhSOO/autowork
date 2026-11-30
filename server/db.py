@@ -30,6 +30,7 @@ def initialize(path):
         c.executescript(SCHEMA)
         # Additive, idempotent migration: never assign an invented team to existing users.
         for table, columns in {
+            'connections': {'client_version': 'TEXT'},
             'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''"},
             'reports': {'author_snapshot': 'TEXT'},
             'report_versions': {'author_snapshot': 'TEXT'},

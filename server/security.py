@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 import time
 from argon2 import PasswordHasher
@@ -27,7 +28,10 @@ def authenticate(c,request, allow_reset=False):
         row=c.execute('SELECT * FROM users WHERE id=?',(conn['user_id'],)).fetchone() if conn else None
         if conn and row and row['active']:
             from .reports import now
-            c.execute('UPDATE connections SET last_seen=? WHERE id=?',(now(),conn['id']))
+            # 연결 프로그램이 알려 준 자기 버전(예전 프로그램은 보내지 않는다). 다시 설치 안내에 쓴다.
+            version=request.headers.get('x-gailab-connector','')
+            version=version if re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}',version) else None
+            c.execute('UPDATE connections SET last_seen=?,client_version=? WHERE id=?',(now(),version,conn['id']))
     else:
         token=request.cookies.get('weeknote_session','')
         row=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>?',(digest(token),time.time())).fetchone()

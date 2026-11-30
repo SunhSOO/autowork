@@ -17,6 +17,8 @@ const definitions=[
  ['save_summary','관리자 전용. create_summary가 반환한 근거 제출본만 사용하여 종합 내용을 저장합니다. 각 업무의 author에 작성자를 표시하고 없는 사실을 추가하지 마세요.',{summary_id:{type:'integer'},version:{type:'integer'},sections:section},['summary_id','version','sections']],
 ];
 const tools=definitions.map(([name,description,properties,required])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},annotations:{readOnlyHint:['get_writing_request','whoami','list_projects','get_guidelines','get_my_report','get_project_reports'].includes(name),destructiveHint:false,openWorldHint:false}}));
+// 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
+const VERSION='2.6.0';
 const send=obj=>process.stdout.write(JSON.stringify(obj)+'\n');
 // 본인 연결 키로 보고 서버에 요청한다. 주소와 키는 설치할 때 정해진 값만 쓴다.
 async function post(path,body,ms){
@@ -24,7 +26,7 @@ async function post(path,body,ms){
  if(!['http:','https:'].includes(base.protocol)||base.username||base.password||base.search||base.hash)throw Error('보고 서버 주소를 확인해 주세요.');
  const token=process.env.WEEKNOTE_TOKEN;
  if(!token)throw Error('본인 페이지에서 개인 연결 키를 발급해 확장 설정에 등록해 주세요.');
- const res=await fetch(new URL(path,base),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(ms)});
+ const res=await fetch(new URL(path,base),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'X-Gailab-Connector':VERSION},body:JSON.stringify(body),signal:AbortSignal.timeout(ms)});
  const data=await res.json().catch(()=>null);
  if(!res.ok)throw Error(typeof data?.detail==='string'?data.detail:`보고 서버가 요청을 처리하지 못했습니다. (HTTP ${res.status})`);
  return data;
@@ -88,7 +90,7 @@ async function readFiles(list){
 async function run(req){
  if(req.id===undefined)return;
  const respond=result=>send({jsonrpc:'2.0',id:req.id,result});
- if(req.method==='initialize')return respond({protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(req.params?.protocolVersion)?req.params.protocolVersion:'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'weeknote',version:'2.6.0'},instructions:'지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹 요청 번호가 있으면 get_writing_request로 본인 요청을 확인하고 반환된 workflow를 따르세요. 이전 대화 검색은 호스트 Claude의 기능을 사용하며 도구가 없으면 관련 기록을 사용자에게 요청하세요. 먼저 whoami와 list_projects를 확인하고 프로젝트의 가이드라인을 읽으세요. 직원이 제공하거나 허용한 자료만 사용하며, 최종 제출은 직원의 명시적인 지시를 받은 후 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요.'});
+ if(req.method==='initialize')return respond({protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(req.params?.protocolVersion)?req.params.protocolVersion:'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'weeknote',version:VERSION},instructions:'지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹 요청 번호가 있으면 get_writing_request로 본인 요청을 확인하고 반환된 workflow를 따르세요. 이전 대화 검색은 호스트 Claude의 기능을 사용하며 도구가 없으면 관련 기록을 사용자에게 요청하세요. 먼저 whoami와 list_projects를 확인하고 프로젝트의 가이드라인을 읽으세요. 직원이 제공하거나 허용한 자료만 사용하며, 최종 제출은 직원의 명시적인 지시를 받은 후 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요.'});
  if(req.method==='ping')return respond({});
  if(req.method==='tools/list')return respond({tools:await allTools()});
  if(req.method==='resources/list')return respond({resources:(await uiResources()).map(({text,...r})=>r)});

@@ -169,6 +169,8 @@ def check_bridge(command, env_vars, tmp_path, c):
     assert Path(one['saved']).read_bytes().startswith(b'PK') and Path(one['saved']).parent == downloads
     assert out[3]['result']['isError'] and '회사 보고 서버' in out[3]['result']['content'][0]['text']
     assert out[4]['result']['isError'] and '링크' in out[4]['result']['content'][0]['text']
+    # 새 연결 프로그램은 자기 버전을 알려서 다시 설치 안내에 나오지 않는다.
+    assert c.get('/api/connector-status').json()['outdated'] == []
 
 
 @pytest.fixture
@@ -207,3 +209,31 @@ def test_windows_bridge_passes_screens_and_saves_downloads(live, tmp_path):
     p = run_install(exe, root); assert p.returncode == 0, p.stdout + p.stderr
     entry = json.loads((root / 'Home/.claude.json').read_text(encoding='utf-8-sig'))['mcpServers']['gailab-weekly-report']
     check_bridge([entry['command'], *entry['args']], {}, tmp_path, live)
+
+
+def test_old_connectors_are_found_and_told_to_reinstall(env):
+    app, a, e, f, p, ids = env
+    from server.setup_packages import CONNECTOR_VERSION
+    for source in ('connectors/bridge.mjs', 'connectors/windows/Setup.cs'):
+        assert f"'{CONNECTOR_VERSION}'" in (ROOT / source).read_text(encoding='utf-8').replace('"', "'"), source
+    assert e.get('/api/connector-status').json()['outdated'] == []          # 아직 쓴 연결이 없으면 안내하지 않는다
+    old, new = connect(app, e), connect(app, e)
+    new.headers['X-Gailab-Connector'] = CONNECTOR_VERSION
+    listed = ok(old, 'list_projects')
+    assert '예전 버전' in listed['connector_update'] and '/automation/' in listed['connector_update']
+    assert 'connector_update' in old.post('/api/mcp/whoami', json={}).json()
+    assert 'connector_update' not in ok(new, 'list_projects') and 'connector_update' not in new.post('/api/mcp/whoami', json={}).json()
+    status = e.get('/api/connector-status').json()
+    assert status['latest'] == CONNECTOR_VERSION and len(status['outdated']) == 1 and status['outdated'][0]['client_version'] is None
+    assert status['changes'] and f.get('/api/connector-status').json()['outdated'] == []   # 다른 직원 연결은 보이지 않는다
+    old.headers['X-Gailab-Connector'] = '2.5.9'
+    ok(old, 'list_projects')
+    assert e.get('/api/connector-status').json()['outdated'][0]['client_version'] == '2.5.9'
+    old.headers['X-Gailab-Connector'] = '<script>'
+    ok(old, 'list_projects')
+    assert e.get('/api/connector-status').json()['outdated'][0]['client_version'] is None
+    # 해제한 연결은 안내에서 빠진다
+    e.delete('/api/connections/' + str(status['outdated'][0]['id']))
+    assert e.get('/api/connector-status').json()['outdated'] == []
+    assert client(app).get('/api/connector-status').status_code == 401
+    assert '/static/connector-update.js' in e.get('/automation/').text and '/static/connector-update.js' in e.get('/').text

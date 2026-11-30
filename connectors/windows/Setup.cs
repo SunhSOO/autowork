@@ -21,6 +21,8 @@ partial class Setup {
     static JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue };   // 여러 파일(합계 40MB)을 한 번에 보낼 수 있어야 한다
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
+    // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
+    const string Version = "2.6.0";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
@@ -41,7 +43,7 @@ partial class Setup {
         if(!Uri.TryCreate(url,UriKind.Absolute,out uri) || (uri.Scheme!="http" && uri.Scheme!="https") || uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="") throw new Exception("서버 주소가 올바르지 않습니다.");
         var req=(HttpWebRequest)WebRequest.Create(new Uri(uri,route));
         req.Method="POST"; req.AllowAutoRedirect=false; req.Timeout=timeout; req.ReadWriteTimeout=timeout;
-        req.ContentType="application/json"; req.Headers["Authorization"]="Bearer "+token;
+        req.ContentType="application/json"; req.Headers["Authorization"]="Bearer "+token; req.Headers["X-Gailab-Connector"]=Version;
         byte[] body=Utf8.GetBytes(Json.Serialize(args)); req.ContentLength=body.Length;
         try {
             using(var stream=req.GetRequestStream()) stream.Write(body,0,body.Length);
@@ -410,7 +412,7 @@ partial class Setup {
                 if(method=="initialize") {
                     string version=par!=null && par.ContainsKey("protocolVersion") ? S(par,"protocolVersion") : "2025-03-26";
                     if(!new[]{"2024-11-05","2025-03-26","2025-06-18"}.Contains(version)) version="2025-03-26";
-                    result=new {protocolVersion=version,capabilities=new {tools=new {},resources=new {}},serverInfo=new {name=ServerName,version="2.6.0"},instructions="지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹의 작성 요청 번호는 get_writing_request로 확인하세요. 본인 프로젝트와 가이드라인을 읽고 근거가 있는 업무만 초안으로 저장합니다. 최종 제출은 직원이 내용을 확인하고 명시적으로 지시한 뒤 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요."};
+                    result=new {protocolVersion=version,capabilities=new {tools=new {},resources=new {}},serverInfo=new {name=ServerName,version=Version},instructions="지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹의 작성 요청 번호는 get_writing_request로 확인하세요. 본인 프로젝트와 가이드라인을 읽고 근거가 있는 업무만 초안으로 저장합니다. 최종 제출은 직원이 내용을 확인하고 명시적으로 지시한 뒤 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요."};
                 } else if(method=="ping") result=new {};
                 else if(method=="tools/list") { extend(); result=new {tools=tools}; }
                 else if(method=="resources/list") {

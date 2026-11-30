@@ -17,7 +17,7 @@ from .reports import *
 from .excel import export_workbook
 from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
-from .setup_packages import personal_package, windows_installer
+from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
 from . import automation_tools, chat_tools, chat_links
 
@@ -418,9 +418,22 @@ def create_app(db_path=None):
     def work_tool(name:str,body:dict,request:Request):
         u=connected(request); tool='work_'+name
         result=automation_tools.call(app.state.automation,tool,body,u,public_url(request),{'key':link_key,'db_path':db_path})
+        if tool=='work_list_projects' and isinstance(result,dict): result.update(update_notice(request))
         if automation_tools.changed(tool,result):
             with connection(db_path) as c: audit(c,u,'automation_action','mcp:'+tool)
         return result
+    # 예전 연결 프로그램으로 대화하는 직원에게 Claude가 다시 설치하라고 알려 주도록 결과에 붙이는 안내.
+    def update_notice(request):
+        if not connector_outdated(request.headers.get('x-gailab-connector')): return {}
+        return {'connector_update':f'이 PC의 연결 프로그램이 예전 버전입니다(최신 {CONNECTOR_VERSION}). 대화창 일정 달력·파일 첨부 칸·PC에 저장이 보이지 않습니다. '
+                f'사용자에게 먼저 알리고, 회사 사이트({public_url(request)}/automation/)에 로그인하면 뜨는 안내에서 「새 연결 프로그램 받기」를 눌러 실행하라고 안내하세요. 다시 설치하면 이전 연결이 새것으로 바뀝니다.'}
+    # 웹에 로그인한 직원의 연결 중 예전 연결 프로그램을 쓰는 것. 화면이 팝업으로 다시 설치를 안내한다.
+    @app.get('/api/connector-status')
+    def connector_status(u=Depends(user),c=Depends(db)):
+        rows=c.execute('SELECT id,app,label,last_seen,client_version FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
+        outdated=[{**dict(r),'windows':r['label'].startswith('Windows 통합 연결')} for r in rows if connector_outdated(r['client_version'])]
+        return {'latest':CONNECTOR_VERSION,'outdated':outdated,
+                'changes':['대화창에 일정 달력·WBS 간트가 그려집니다','대화창에 파일을 끌어다 놓아 프로젝트 자료로 넣습니다','“PC에 저장해 줘”로 문서를 다운로드 폴더에 받습니다']}
     # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
     @app.post('/api/connector/ui')
     def connector_ui(request:Request):
@@ -474,7 +487,7 @@ def create_app(db_path=None):
     @app.post('/api/mcp/{tool}')
     def mcp(tool:str,body:dict,request:Request,u=Depends(user),c=Depends(db)):
         if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요합니다.')
-        if tool=='whoami': return {'user':public_user(u),'week':current_week(),'message':'보고 계정 연결 확인 완료'}
+        if tool=='whoami': return {'user':public_user(u),'week':current_week(),'message':'보고 계정 연결 확인 완료',**update_notice(request)}
         if tool=='get_writing_request': return request_context(c,body.get('request_id'),u)
         if tool=='list_projects': return projects(u,c)
         if tool=='get_guidelines':

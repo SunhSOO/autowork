@@ -27,3 +27,11 @@
 
 예전 연결 프로그램에서도 링크·markdown 달력은 그대로 된다. 대화창 달력·첨부 칸·PC 저장은 새 연결 프로그램을 설치해야 보인다.
 실제 Claude 앱에서 화면이 뜨는지는 아직 확인하지 못했다. 시험용 호스트(ui/initialize → tool-result → tools/call)로만 확인했다.
+
+## 예전 연결 프로그램 다시 설치 안내
+- 연결 프로그램은 요청마다 `X-Gailab-Connector: <버전>`을 보낸다. 서버는 연결마다 `connections.client_version`에 남긴다(예전 프로그램은 비어 있음).
+- 지금 버전은 `server/setup_packages.py`의 `CONNECTOR_VERSION`. 연결 프로그램 두 곳의 버전과 같아야 한다(시험이 확인).
+- 웹(업무자동화·주간보고)에 로그인하면 `static/connector-update.js`가 `/api/connector-status`를 보고, 쓴 적 있는 예전 연결이 있으면 팝업을 띄운다.
+  「새 연결 프로그램 받기」는 바로 Windows 설치 파일을 받는다. 다시 설치하면 그 PC의 이전 연결이 새것으로 바뀌고 이전 키는 해제된다. 「나중에」는 그날만 숨긴다.
+- 대화에서도 `whoami`·`work_list_projects` 결과에 `connector_update` 안내가 붙어 Claude가 알려 준다.
+- 버전을 올릴 때: 세 곳의 버전을 함께 올리고, 서버에서 Windows 설치 파일을 다시 빌드한다.

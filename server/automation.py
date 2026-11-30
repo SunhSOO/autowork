@@ -72,7 +72,7 @@ class Automation:
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
         text=text.replace('지아이랩 프로젝트 업무관리','지아이랩 업무자동화').replace('프로젝트 업무관리','업무자동화').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다','아래 버튼에서 연결 프로그램을 받아 실행하세요')
         script=(SOURCE/'integration.js').read_text(encoding='utf-8') if (SOURCE/'integration.js').exists() else ''
-        return text.replace('</body>',f'<script>{script}</script></body>')
+        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.6.0"></script></body>')
 
     def attachment_links(self,w,p,note):
         converted=[]
