@@ -123,7 +123,8 @@ let OFFICE_URL='';
   const label=document.createElement('div');label.className='nav-lbl nav-sec';label.textContent='🤖 에이전트';
   const b=document.createElement('button');b.dataset.office='1';b.title='코딩 에이전트가 GitHub 이슈를 받아 작업하는 3D 사무실 (새 탭)';
   b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><span class="lb">에이전트 오피스</span>';
-  b.onclick=()=>window.open(OFFICE_URL,'_blank','noopener');
+  // 서버가 이 직원으로 오피스에 대신 로그인한 뒤 오피스로 보낸다 (오피스 로그인 화면을 다시 거치지 않는다).
+  b.onclick=()=>window.open('/api/agent-office/enter','_blank','noopener');
   sep?.before(label,b);
 })();
 const companyTasksView=V.tasks;

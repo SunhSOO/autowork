@@ -13,6 +13,10 @@ services:
       WEEKNOTE_PUBLIC_URL: http://192.168.0.115:18765
       # 에이전트 오피스 주소 (docs/integration/agent-office.md). 비우면 메뉴가 숨는다.
       WEEKNOTE_AGENT_OFFICE_URL: ""
+      # 오피스 공용 비밀번호: 직원이 메뉴를 누르면 서버가 대신 로그인한다(자동 로그인). 값은 서버의 .env 에만 둔다.
+      WEEKNOTE_AGENT_OFFICE_PASSWORD: ${WEEKNOTE_AGENT_OFFICE_PASSWORD:-}
+      # 서버에서 오피스로 가는 주소가 직원 브라우저 주소와 다를 때만 (예: http://agent-office:4600)
+      WEEKNOTE_AGENT_OFFICE_INTERNAL_URL: ${WEEKNOTE_AGENT_OFFICE_INTERNAL_URL:-}
     volumes:
       - report-data:/app/data
     read_only: true

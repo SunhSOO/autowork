@@ -21,6 +21,11 @@ GitHub 이슈를 받아 작업하고 PR을 올리는 3D 사무실이다. 저장�
 
 설정
 - `WEEKNOTE_AGENT_OFFICE_URL`: 오피스 주소(예: `http://192.168.0.115:4600`). 비우면 메뉴가 숨는다. `http://`·`https://`만 받는다.
+- 자동 로그인: `WEEKNOTE_AGENT_OFFICE_PASSWORD`(오피스 공용 비밀번호, 서버 `.env`에만)를 넣으면 메뉴가 `/api/agent-office/enter`를 거친다.
+  서버가 직원 이름으로 오피스 계정을 처음 한 번 만들고(초대 → 가입, 우리 관리자는 오피스 관리자), 그다음부터 그 계정으로 대신 로그인해 쿠키를 넣어 준다.
+  계정 비밀번호는 서버 비밀 키와 직원 번호로 만들어 저장하지 않는다(`server/office_signin.py`). 쿠키는 포트를 가리지 않으므로 오피스는 업무자동화와 **같은 주소, 다른 포트**에 있어야 한다.
+  주소가 다르거나 비밀번호가 없으면 오피스 로그인 화면으로 보낸다. 서버에서 오피스로 가는 주소가 다르면 `WEEKNOTE_AGENT_OFFICE_INTERNAL_URL`.
+  오피스 v0.1.211의 로그인·초대 방식(`/api/login`, `/api/join`, `/ws` accounts.invite)에 맞춘 것이라 오피스 버전을 올리면 다시 확인한다.
 - 프로젝트 저장소: 업무자동화 **연결 설정 → GitHub**에서 프로젝트마다 연결(예: `SunhSOO/autowork`).
 - GitHub 토큰: 같은 화면의 토큰에 **해당 저장소 Issues 쓰기** 권한이 있어야 한다(fine-grained token 권장).
 

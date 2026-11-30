@@ -19,7 +19,8 @@ from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
-from . import automation_tools, chat_tools, chat_links
+from . import automation_tools, chat_tools, chat_links, agent_office, office_signin
+from fastapi.responses import RedirectResponse
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
@@ -422,6 +423,21 @@ def create_app(db_path=None):
         if automation_tools.changed(tool,result):
             with connection(db_path) as c: audit(c,u,'automation_action','mcp:'+tool)
         return result
+    # 업무자동화 메뉴 「에이전트 오피스」: 이 직원으로 오피스에 대신 로그인하고 오피스로 보낸다 (server/office_signin.py).
+    # 오피스가 다른 주소에 있으면 쿠키를 건넬 수 없으므로 오피스 로그인 화면으로 그냥 보낸다.
+    @app.get('/api/agent-office/enter')
+    def office_enter(request:Request):
+        # 오피스 로그인은 몇 초 걸릴 수 있어 DB 트랜잭션을 잡은 채로 기다리지 않는다.
+        with connection(db_path) as c: u=authenticate(c,request)
+        url=agent_office.office_url()
+        if not url: return chat_links.page('에이전트 오피스가 없습니다','이 서버에는 에이전트 오피스 주소가 설정되지 않았습니다.',404)
+        if not office_signin.enabled() or urlsplit(url).hostname!=request.url.hostname: return RedirectResponse(url+'/',status_code=303)
+        try: name,value=office_signin.sign_in(u,link_key)
+        except office_signin.OfficeError as e: return chat_links.page('에이전트 오피스에 들어가지 못했습니다',str(e),502)
+        with connection(db_path) as c: audit(c,u,'agent_office_signin',office_signin.account_name(u))
+        response=RedirectResponse(url+'/',status_code=303)
+        response.set_cookie(name,value,max_age=14*86400,httponly=True,samesite='lax',path='/',secure=url.startswith('https://'))
+        return response
     # 예전 연결 프로그램으로 대화하는 직원에게 Claude가 다시 설치하라고 알려 주도록 결과에 붙이는 안내.
     def update_notice(request):
         if not connector_outdated(request.headers.get('x-gailab-connector')): return {}
