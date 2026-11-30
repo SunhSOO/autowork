@@ -44,6 +44,15 @@ GitHub 이슈를 받아 작업하고 PR을 올리는 3D 사무실이다. 저장�
   서버 GitHub 토큰은 회사 저장소만 접근하는 제한 토큰으로 준다.
 - 음성·화면 공유는 HTTPS가 있어야 한다(도메인 연결 후 Caddy/nginx `--trust-proxy`).
 - 하위 경로(`/office/`)는 지원하지 않아 별도 포트로 연다.
+- **업무자동화 안에 띄우기 (`deploy/agent-office/gateway.mjs`)**: 오피스는 다른 페이지 안에 뜨지 못하게(X-Frame-Options: DENY) 되어 있다.
+  오피스는 내부 포트(4601, `--trust-proxy`)로 띄우고 앞단을 공개 포트(4600)에 둔다. 앞단은
+  `GAILAB_FRAME_ANCESTORS`(업무자동화 주소)에서만 화면 안에 띄울 수 있게 하고, 오피스 CSS의 색·글꼴·굵은 테두리를 업무자동화 디자인으로 바꾸고
+  `office.css`를 덧붙인다. 웹소켓과 Host 머리글은 그대로 넘긴다. 오피스 코드는 고치지 않는다.
+  ```
+  agent-office --port 4601 --trust-proxy --no-open
+  GAILAB_GATEWAY_HOST=0.0.0.0 GAILAB_GATEWAY_PORT=4600 GAILAB_OFFICE_PORT=4601 GAILAB_FRAME_ANCESTORS="http://192.168.0.115:18765" node gateway.mjs
+  ```
+  업무자동화 화면은 `frame-src`에 오피스 주소를 더해 「에이전트 오피스」 메뉴에서 오피스를 화면 안(주간보고와 같은 자리)에 연다. 「새 창으로」 단추도 있다.
 
 ## 회사 서버 반영 전 정할 것
 1. 오피스 컨테이너 이미지(Node 22 + git + gh + Claude Code)와 볼륨 위치

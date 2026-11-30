@@ -113,19 +113,64 @@ api=async function(path,body){
 };
 
 // ---- 에이전트 오피스 (별도 프로그램, GitHub 저장소로 연결) ----
-// 서버에 주소(WEEKNOTE_AGENT_OFFICE_URL)가 있으면 왼쪽 메뉴에 「에이전트 오피스」를 보여 주고 새 탭으로 연다.
+// 서버에 주소(WEEKNOTE_AGENT_OFFICE_URL)가 있으면 왼쪽 메뉴에 「에이전트 오피스」를 보여 주고, 주간보고처럼 이 화면 안에 띄운다.
+// 오피스 앞단(deploy/agent-office/gateway.mjs)이 업무자동화 안에서만 띄울 수 있게 하고 디자인을 맞춘다.
+// 처음 열 때 /api/agent-office/enter 를 거쳐 서버가 이 직원으로 오피스에 대신 로그인한다(오피스 로그인 화면을 거치지 않는다).
 // 일정과 업무의 작업마다 「이슈로」 단추: 프로젝트 저장소에 GitHub 이슈를 만들어 오피스 이슈 게시판에 걸리게 한다.
-let OFFICE_URL='';
+let OFFICE_URL='',AOLOADED=false;
+(()=>{
+  const wrap=document.createElement('div');wrap.className='wkwrap';wrap.id='aoWrap';wrap.hidden=true;
+  wrap.innerHTML='<iframe id="aoFrame" title="에이전트 오피스" allow="microphone; camera; display-capture; clipboard-read; clipboard-write; fullscreen"></iframe>';
+  document.querySelector('#wkWrap')?.after(wrap);
+})();
+const companyGo=go;
+go=function(t,wk){
+  const office=t==='office';
+  $('#aoWrap').hidden=!office;
+  if(!office)return companyGo(t,wk);
+  $('#landing').classList.remove('show');
+  TAB='office';
+  document.querySelectorAll('#nav button[data-tab],#nav button[data-office]').forEach(b=>b.classList.toggle('on',!!b.dataset.office));
+  $('#main').hidden=true;$('#wkWrap').hidden=true;$('#nav').classList.remove('open');
+  if(!AOLOADED){AOLOADED=true;$('#aoFrame').src='/api/agent-office/enter';}
+  setTop();
+};
+const companySetTop=setTop;
+setTop=function(mode){
+  const day=$('#today')?.closest('label');if(day)day.style.display=TAB==='office'?'none':'';
+  if(TAB!=='office'){document.querySelector('#aoNew')?.remove();return companySetTop(mode);}
+  $('#tcrumb').innerHTML='<span>에이전트</span><span>›</span><strong>에이전트 오피스</strong>';
+  $('#tmode').textContent='코딩 에이전트가 GitHub 이슈를 받아 작업하는 사무실';$('#tmode').hidden=false;
+  if(!document.querySelector('#aoNew')){
+    const b=document.createElement('button');b.id='aoNew';b.className='btn sm';b.textContent='새 창으로';b.title='오피스를 브라우저 새 창에서 크게 열어요';
+    b.onclick=()=>window.open(OFFICE_URL+'/','_blank','noopener');$('#tmode').after(b);
+  }
+};
 (async()=>{
   try{const r=await fetch('/automation/api/agent-office');if(r.ok)OFFICE_URL=(await r.json()).url||'';}catch(e){}
   if(!OFFICE_URL||document.querySelector('#nav button[data-office]'))return;
   const sep=document.querySelector('#nav .nav-sep');
   const label=document.createElement('div');label.className='nav-lbl nav-sec';label.textContent='🤖 에이전트';
-  const b=document.createElement('button');b.dataset.office='1';b.title='코딩 에이전트가 GitHub 이슈를 받아 작업하는 3D 사무실 (새 탭)';
+  const b=document.createElement('button');b.dataset.office='1';b.title='코딩 에이전트가 GitHub 이슈를 받아 작업하는 3D 사무실';
   b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><span class="lb">에이전트 오피스</span>';
-  // 서버가 이 직원으로 오피스에 대신 로그인한 뒤 오피스로 보낸다 (오피스 로그인 화면을 다시 거치지 않는다).
-  b.onclick=()=>window.open('/api/agent-office/enter','_blank','noopener');
+  b.onclick=()=>go('office');
   sep?.before(label,b);
+})();
+// 왼쪽 아래: 로그아웃 단추가 메뉴 단추 모양(너비 100%)을 물려받아 이름이 한 글자씩 꺾이던 것을 막고, AI 표시를 알아보기 쉽게 쓴다.
+(()=>{
+  const st=document.createElement('style');
+  st.textContent='nav .profile .iconbtn{width:auto;flex:none;padding:6px;margin:0}nav .profile .pt b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;white-space:nowrap}'+
+    'nav .foot #modeHint{display:flex;align-items:center;gap:6px}nav .foot #modeHint i{width:7px;height:7px;border-radius:50%;background:#b7b3c2;flex:none}nav .foot #modeHint i.on{background:#23724f}'+
+    '.wkwrap#aoWrap iframe{background:#f7f7f9}';
+  document.head.appendChild(st);
+  const hint=document.querySelector('#modeHint');
+  if(hint)new MutationObserver(()=>{
+    const t=hint.textContent;if(!t.startsWith('AI ')||hint.dataset.done===t)return;
+    const rule=t==='AI 규칙 기반',name=t.slice(3);
+    hint.innerHTML=rule?'<i></i>자료 분석: 규칙으로 (AI 연결 안 됨)':`<i class="on"></i>자료 분석: ${esc(name)}`;
+    hint.title=rule?'메일·회의록에서 일정 변경 후보를 고를 때 정해진 규칙만 써요. 관리자가 연결 설정 → AI에서 Claude를 연결하면 더 정확해져요.':'메일·회의록에서 일정 변경 후보를 고를 때 이 AI를 써요.';
+    hint.dataset.done=hint.textContent;
+  }).observe(hint,{childList:true,characterData:true,subtree:true});
 })();
 const companyTasksView=V.tasks;
 if(companyTasksView)V.tasks=function(){

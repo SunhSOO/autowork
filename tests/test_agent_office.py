@@ -109,3 +109,15 @@ def test_office_websocket_frames_round_trip():
     frame = office_signin._ws_frame('{"t":"accounts.invite"}')
     assert frame[0] == 0x81 and frame[1] & 0x80   # 클라이언트 프레임은 마스크를 씌운다
     a.close(); b.close()
+
+
+def test_office_is_framed_inside_automation_only_for_its_address(env, monkeypatch):
+    app, a, e, *_ = env
+    monkeypatch.delenv('WEEKNOTE_AGENT_OFFICE_URL', raising=False)
+    assert "frame-src 'self' blob:;" in e.get('/automation/').headers['content-security-policy']
+    monkeypatch.setenv('WEEKNOTE_AGENT_OFFICE_URL', 'http://192.168.0.115:4600')
+    page = e.get('/automation/')
+    assert "frame-src 'self' blob: http://192.168.0.115:4600;" in page.headers['content-security-policy']
+    assert "go('office')" in page.text and 'aoFrame' in page.text and '/api/agent-office/enter' in page.text
+    monkeypatch.setenv('WEEKNOTE_AGENT_OFFICE_URL', "http://x:1; script-src *")   # 보안 규칙에 끼어들 글자는 받지 않는다
+    assert 'script-src *' not in e.get('/automation/').headers['content-security-policy']

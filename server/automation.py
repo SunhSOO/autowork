@@ -101,7 +101,10 @@ class Automation:
             return w.vault_sync_now(body)
         with w.LOCK:
             w.CFG.clear(); w.CFG.update(w.core.load_config(self.root/'config/config.yaml'))
-            if path=='': return HTMLResponse(self.html(),headers={'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"})
+            if path=='':
+                # 에이전트 오피스를 이 화면 안에 띄우므로 오피스 주소만 frame-src 에 더한다.
+                office=agent_office.office_url(); office=' '+office if office else ''
+                return HTMLResponse(self.html(),headers={'Content-Security-Policy':f"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:{office}; connect-src 'self'; frame-ancestors 'none'"})
             if path=='web/gailab-logo.svg': return FileResponse(SOURCE/'gailab_automation/server/web/gailab-logo.svg')
             if path=='download-eval-helper': return FileResponse(SOURCE/'scripts/eval_log.py',filename='eval_log.py')
             if path=='api/auth/status': return {'enabled':True,'reachable':True,'user':public_user(user),'integrated':True}

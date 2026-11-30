@@ -10,6 +10,7 @@
 이슈를 만들려면 연결 설정 → GitHub 토큰에 이슈 쓰기 권한이 있어야 한다.
 """
 import json
+import re
 import os
 import urllib.error
 import urllib.request
@@ -19,7 +20,8 @@ from fastapi import HTTPException
 
 def office_url():
     url = (os.environ.get('WEEKNOTE_AGENT_OFFICE_URL') or '').strip().rstrip('/')
-    return url if url.startswith(('http://', 'https://')) else ''
+    # 화면 보안 규칙(CSP frame-src)에도 들어가므로 주소에 쓸 수 없는 글자(공백·;·따옴표·쉼표)가 있으면 받지 않는다.
+    return url if re.fullmatch(r'https?://[^\s;\'",]+', url) else ''
 
 
 def github_post(path, data):
