@@ -11,6 +11,8 @@ services:
       WEEKNOTE_DB: /app/data/weeknote.sqlite3
       TZ: Asia/Seoul
       WEEKNOTE_PUBLIC_URL: http://192.168.0.115:18765
+      # 에이전트 오피스 주소 (docs/integration/agent-office.md). 비우면 메뉴가 숨는다.
+      WEEKNOTE_AGENT_OFFICE_URL: ""
     volumes:
       - report-data:/app/data
     read_only: true

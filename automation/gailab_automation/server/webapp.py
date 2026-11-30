@@ -255,7 +255,8 @@ def state(q: dict) -> dict:
                           "due": _s(m.get("due")), "status": m["status"], "status_raw": m.get("status_raw"),
                           "late": bool(due and due < today and m["status"] != "done"), "progress": round(core.task_progress(m) * 100),
                           "decision_ref": unlink(m["decision_ref"]) if m.get("decision_ref") else None,
-                          "github": bool(isinstance(m.get("github"), dict) and (m["github"].get("number") or m["github"].get("sha")))})
+                          "github": bool(isinstance(m.get("github"), dict) and (m["github"].get("number") or m["github"].get("sha"))),
+                          "github_url": _s((m.get("github") or {}).get("url")) if isinstance(m.get("github"), dict) else None})
     pending = [{"id": c, "topic": m["topic"], "title": m["title"], "old": _s(m.get("old")), "new": _s(m["new"]),
                 "hint": m.get("status_hint"), "reason": m.get("reason"),
                 "sources": [unlink(s) for s in m.get("sources", [])],

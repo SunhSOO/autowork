@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Redirect
 from .db import connection
 from .security import authenticate, public_user
 from .reports import now
+from . import agent_office
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install'}
@@ -104,6 +105,7 @@ class Automation:
             if path=='web/gailab-logo.svg': return FileResponse(SOURCE/'gailab_automation/server/web/gailab-logo.svg')
             if path=='download-eval-helper': return FileResponse(SOURCE/'scripts/eval_log.py',filename='eval_log.py')
             if path=='api/auth/status': return {'enabled':True,'reachable':True,'user':public_user(user),'integrated':True}
+            if path=='api/agent-office' and method=='GET': return {'url':agent_office.office_url()}
             if path=='api/projects': return {'projects':w.core.all_projects(w.CFG),'readonly':w.core.vault_readonly(w.CFG),'sync_on':bool(w.CFG.get('drive',{}).get('vault_sync'))}
             admin=user['role']=='admin'
             action=path.removeprefix('api/')
@@ -154,6 +156,10 @@ class Automation:
                 raise HTTPException(400,'서버 자동 분류는 규칙 또는 회사 API를 선택하세요. 개인 Claude는 질문하기에서 사용합니다.')
             if path in ('api/install','api/kordoc/install','api/codemap/install'):
                 return {'message':'서버에 포함된 도구를 사용합니다. 업데이트는 서버 배포 시 적용됩니다.'}
+            if path=='api/agent-office/issue':
+                if w.core.vault_readonly(w.CFG): raise HTTPException(403,'조회 전용에서는 이슈를 보낼 수 없습니다.')
+                p=self.project(w,body.get('p'))
+                return agent_office.send_issue(w,p,body.get('id'),user['name'],w._today(body.get('today')))
             if path=='api/contrib': return w.contrib_view(body)
             if path=='api/github/candidates':
                 p=self.project(w,body.get('p'))

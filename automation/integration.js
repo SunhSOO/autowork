@@ -111,3 +111,34 @@ api=async function(path,body){
   }
   return result;
 };
+
+// ---- 에이전트 오피스 (별도 프로그램, GitHub 저장소로 연결) ----
+// 서버에 주소(WEEKNOTE_AGENT_OFFICE_URL)가 있으면 왼쪽 메뉴에 「에이전트 오피스」를 보여 주고 새 탭으로 연다.
+// 일정과 업무의 작업마다 「이슈로」 단추: 프로젝트 저장소에 GitHub 이슈를 만들어 오피스 이슈 게시판에 걸리게 한다.
+let OFFICE_URL='';
+(async()=>{
+  try{const r=await fetch('/automation/api/agent-office');if(r.ok)OFFICE_URL=(await r.json()).url||'';}catch(e){}
+  if(!OFFICE_URL||document.querySelector('#nav button[data-office]'))return;
+  const sep=document.querySelector('#nav .nav-sep');
+  const label=document.createElement('div');label.className='nav-lbl nav-sec';label.textContent='🤖 에이전트';
+  const b=document.createElement('button');b.dataset.office='1';b.title='코딩 에이전트가 GitHub 이슈를 받아 작업하는 3D 사무실 (새 탭)';
+  b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><span class="lb">에이전트 오피스</span>';
+  b.onclick=()=>window.open(OFFICE_URL,'_blank','noopener');
+  sep?.before(label,b);
+})();
+const companyTasksView=V.tasks;
+if(companyTasksView)V.tasks=function(){
+  const html=companyTasksView();
+  const byId=Object.fromEntries((S?.tasks||[]).map(t=>[t.id,t]));
+  return html.replace(/<button class="btn sm" title="이 작업을 지워요 \(되돌릴 수 없어요\)" onclick="deleteTask\(([^)]*)\)">삭제<\/button>/g,(all,arg)=>{
+    let id='';try{id=JSON.parse(arg.replace(/&quot;/g,'"').replace(/^'|'$/g,'"'));}catch(e){return all;}
+    const t=byId[id];
+    const issue=t?.github_url?`<a class="btn sm" href="${esc(t.github_url)}" target="_blank" rel="noopener" title="연결된 GitHub 이슈·PR 열기">GitHub ↗</a>`
+      :t?.github?'':`<button class="btn sm" title="이 작업을 프로젝트 저장소의 GitHub 이슈로 만들어 에이전트 오피스 이슈 게시판에 걸어요" onclick="sendIssue(${arg})">이슈로</button>`;
+    return issue+all;
+  });
+};
+async function sendIssue(id){
+  if(!confirm(`${id} 작업을 GitHub 이슈로 만들까요?\n프로젝트에 연결한 저장소에 이슈가 생기고, 에이전트 오피스의 이슈 게시판에 걸립니다.`))return;
+  try{const r=await api("/automation/api/agent-office/issue",{id});toast(r.message);await load();}catch(e){}   // 실패 안내는 api()가 띄운다
+}
