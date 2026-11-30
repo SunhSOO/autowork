@@ -68,13 +68,16 @@ class Jobs:
             # 대화는 한 번에 하나. 에이전트가 맡은 일을 하는 중이면 그 일이 끝난 뒤 바로 이어서 답한다.
             if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running') AND agent_task_id IS NULL",(user['id'],)).fetchone():
                 raise HTTPException(409,'이전 질문을 처리하고 있습니다. 완료 후 다시 질문하세요.')
+            engine=agents.lead_engine(c,user)
+            if not agents.worker_engines(c,user['id']).get(engine):
+                raise HTTPException(409,f"내 PC에서 대표 에이전트의 AI({agents.ENGINES[engine]})를 쓸 수 없습니다. 「내 에이전트」에서 PC에 준비된 AI로 바꾸거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
             sid=body.get('session','')
-            resume=bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done'",
+            resume=engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done'",
                 (user['id'],project,sid,worker['connection_id'])).fetchone())
             if not resume: sid=str(uuid.uuid4())
             jid=uuid.uuid4().hex
-            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt))
+            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine))
         return {'id':jid,'session':sid}
 
     def tool(self,job,user,name=None,args=None):
@@ -159,16 +162,19 @@ def mount_jobs(app,db_path,runtime):
                 user,cid=jobs.identity(c,request,worker=True)
                 if action=='poll':
                     ready=body.get('ready') is True
-                    c.execute('INSERT INTO automation_workers VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,seen=excluded.seen,ready=excluded.ready',
-                        (user['id'],cid,time.time(),int(ready)))
+                    # 새 연결 프로그램은 이 PC에서 쓸 수 있는 AI(claude·codex·gemini)를 알려 준다. 예전 것은 Claude만.
+                    engines=agents.reported_engines(body.get('engines'),ready)
+                    c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,seen=excluded.seen,ready=excluded.ready,engines=excluded.engines',
+                        (user['id'],cid,time.time(),int(ready),json.dumps(engines)))
                     row=c.execute("SELECT * FROM automation_jobs WHERE user_id=? AND connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",
                         (user['id'],cid,time.time()-900)).fetchone() if ready else None
+                    if row and not engines.get(row['engine'] or 'claude'): row=None   # 이 PC에서 못 쓰는 AI의 대화는 넘기지 않는다
                     if row:
                         c.execute("UPDATE automation_jobs SET status='running' WHERE id=?",(row['id'],))
                     elif ready:
                         # 대화가 없으면 에이전트에게 맡긴 일을 하나 가져간다.
-                        agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid)
-                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt')} if row else None},None,user
+                        agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid,engines)
+                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine')} if row else None},None,user
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
                 if action=='event':
                     event=body.get('event')

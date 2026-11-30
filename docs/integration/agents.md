@@ -28,6 +28,22 @@
 - `work_agent_delegate`: 팀원에게 맡기기 / `work_agent_task`: 결과 보기
 - 대화 규칙 11번: 이 대화에서 Claude는 사용자의 대표 에이전트로 응대한다.
 
+## 에이전트마다 고르는 AI (Claude · Codex · Gemini)
+- 대표와 팀원마다 「AI」를 고른다(예시 팀은 만들 때 한 번에). 대표의 AI는 화면 대화창에도 쓰인다(Claude가 아니면 질문마다 새 대화).
+- 연결 프로그램(2.6.0, `connectors/windows/Worker.cs`)이 이 PC에서 쓸 수 있는 AI를 1분마다 확인해 서버에 알린다. 서버는 그 PC에서 준비된 AI의 일만 넘긴다.
+  예전 연결 프로그램은 알리지 않으므로 Claude 일만 받는다. 화면 위쪽에 ✔ Claude · ✕ Codex · ✕ Gemini 처럼 보인다.
+- 실행 방법 (모두 업무 도구 `gailab` 하나만, 요청은 표준 입력 UTF-8)
+  - Claude Code: `claude -p --strict-mcp-config --tools "" --allowedTools mcp__gailab` (기존)
+  - Codex: `codex exec --json --ignore-user-config --sandbox read-only --disable shell_tool/apps/browser_use/computer_use`,
+    `-c approval_policy="never"`, `-c mcp_servers.gailab.default_tools_approval_mode="approve"`, 지침은 `developer_instructions`, 결과는 `-o` 파일.
+    npm 껍데기(.cmd)를 거치지 않고 `node …/@openai/codex/bin/codex.js`로 실행한다.
+  - Gemini: 요청마다 만든 폴더에 `.gemini/settings.json`(gailab만 trust, 기본 도구는 허용 목록을 없는 이름 하나로 막고 제외 목록에도 넣음)과 `GEMINI.md`(지침),
+    `gemini --skip-trust --allowed-mcp-server-names gailab -o stream-json -p …`. 자동 승인(--yolo)은 쓰지 않는다.
+- **Gemini는 개인 Google 계정 로그인을 더 이상 받지 않는다**(2026-11 확인: "Gemini Code Assist for individuals" 종료, Antigravity로 안내).
+  `GEMINI_API_KEY`(또는 회사 Vertex 설정)가 PC 환경 변수에 있어야 「준비됨」이 된다. Gemini 실제 실행은 API 키가 없어 가짜 CLI로만 시험했다.
+- 2026-11-30 이 PC에서 실제 Codex로 맡긴 일을 처리해 확인했다(업무 도구 호출·한국어 요청·세 줄 형식 지킴).
+- 고친 버그: 연결 프로그램이 요청을 Windows 코드 페이지(CP949)로 보내 한글 요청·질문이 깨져 AI에게 가던 문제 → UTF-8로 보낸다.
+
 ## 데이터
-`agent_teams`, `agents`(lead=1 이 대표), `agent_tasks`(prompt는 화면에 내보내지 않음), `automation_jobs.agent_task_id`.
+`agent_teams`, `agents`(lead=1 이 대표, engine), `agent_tasks`(engine, prompt는 화면에 내보내지 않음), `automation_jobs`(agent_task_id, engine), `automation_workers.engines`.
 본인 것만 보고 고칠 수 있다.

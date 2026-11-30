@@ -456,6 +456,7 @@ partial class Setup {
         if(args.Length==3 && args[0]=="--automation-mcp") { try { return Bridge(args[1],args[2]); } catch { return 1; } }
         if(args.Length==2 && args[0]=="--worker") return Worker(args[1]);
         if(args.Length==3 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2]);
+        if(args.Length==4 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2],args[3]);
         if(args.Length==2 && args[0]=="--mcp") { try { return Bridge(args[1]); } catch { return 1; } }
         // 지원용: 아무것도 바꾸지 않고, 이 프로그램이 보는 Claude 프로세스와 다시 열 Claude Desktop 위치를 보여 준다.
         if(args.Length>=1 && args[0]=="--check-claude") {

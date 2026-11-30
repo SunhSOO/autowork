@@ -20,6 +20,9 @@ from .security import authenticate
 # 업무 도구 중 기록을 바꾸는 것. 「읽기만」 에이전트에게는 주지 않는다. propose_action(실행 카드)은 누를 사람이 없어 에이전트에게는 주지 않는다.
 WRITE_TOOLS = {'add_task_note', 'save_document_draft'}
 NO_AGENT_TOOLS = {'propose_action'}
+# 에이전트마다 고르는 AI. 맡긴 일은 그 직원 PC에 설치·로그인된 CLI로 처리된다(서버에는 어떤 AI 자격 증명도 없다).
+ENGINES = {'claude': 'Claude', 'codex': 'Codex', 'gemini': 'Gemini'}
+ENGINE_HELP = {'claude': 'Claude Code 설치·로그인', 'codex': 'Codex CLI 설치·로그인(codex login)', 'gemini': 'Gemini CLI + API 키(GEMINI_API_KEY) — 개인 Google 로그인은 Gemini CLI가 더 이상 받지 않음'}
 STATUS = {'waiting': '대기', 'running': '작업 중', 'done': '완료', 'error': '실패', 'canceled': '취소'}
 NAME_MAX, TEXT_MAX, REQUEST_MAX = 30, 2000, 8000
 
@@ -44,6 +47,30 @@ def _text(value, field, maximum, required=False):
     if required and not text: raise HTTPException(422, f'{field}을(를) 입력하세요.')
     if len(text) > maximum: raise HTTPException(422, f'{field}은(는) {maximum}자까지 쓸 수 있습니다.')
     return text
+
+
+def engine_value(value):
+    if value in (None, ''): return 'claude'
+    if value not in ENGINES: raise HTTPException(422, 'AI는 Claude·Codex·Gemini 중에서 고르세요.')
+    return value
+
+
+def reported_engines(value, ready):
+    """연결 프로그램이 알려 준 이 PC의 AI 준비 상태. 예전 프로그램은 알려 주지 않으므로 Claude 하나로 본다."""
+    if isinstance(value, dict): return {k: value.get(k) is True for k in ENGINES}
+    return {'claude': bool(ready), 'codex': False, 'gemini': False}
+
+
+def worker_engines(c, user_id):
+    row = c.execute('SELECT w.engines,w.ready FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.seen>? AND k.revoked=0 AND k.expires>?',
+                    (user_id, time.time() - 30, time.time())).fetchone()
+    if not row: return {k: False for k in ENGINES}
+    try: return reported_engines(json.loads(row['engines']) if row['engines'] else None, row['ready'])
+    except ValueError: return reported_engines(None, row['ready'])
+
+
+def lead_engine(c, user):
+    return ensure_lead(c, user).get('engine') or 'claude'
 
 
 def ensure_lead(c, user):
@@ -82,9 +109,9 @@ def tasks(c, user, limit=60, task_id=None):
 
 def overview(c, user):
     lead, teams = roster(c, user)
-    pc = c.execute('SELECT 1 FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND k.revoked=0 AND k.expires>?',
-                   (user['id'], time.time() - 30, time.time())).fetchone()
-    return {'lead': lead, 'teams': teams, 'tasks': tasks(c, user), 'pc_ready': bool(pc), 'presets': [{'key': k, **{x: v[x] for x in ('name', 'field', 'description')}, 'members': len(v['members'])} for k, v in PRESETS.items()],
+    engines = worker_engines(c, user['id'])
+    return {'lead': lead, 'teams': teams, 'tasks': tasks(c, user), 'pc_ready': any(engines.values()), 'pc_engines': engines,
+            'engines': [{'key': k, 'name': v, 'help': ENGINE_HELP[k]} for k, v in ENGINES.items()], 'presets': [{'key': k, **{x: v[x] for x in ('name', 'field', 'description')}, 'members': len(v['members'])} for k, v in PRESETS.items()],
             'status': STATUS}
 
 
@@ -94,7 +121,7 @@ def roster_text(lead, teams):
     for t in teams:
         lines.append(f"- {t['name']} ({t['field'] or '분야 없음'})" + (f": {t['description']}" if t['description'] else ''))
         for a in t['agents']:
-            lines.append(f"  - [{a['id']}] {a['name']} — {a['role'] or '역할 없음'} ({'기록까지' if a['can_write'] else '읽기만'})")
+            lines.append(f"  - [{a['id']}] {a['name']} — {a['role'] or '역할 없음'} ({'기록까지' if a['can_write'] else '읽기만'}, {ENGINES.get(a.get('engine') or 'claude')})")
     return '\n'.join(lines) or '(아직 팀이 없음 — 웹의 「내 에이전트」에서 팀을 만들 수 있다고 안내해)'
 
 
@@ -164,21 +191,24 @@ def add_task(db_path, runtime, user, body, origin='web', parent=None, prompt_loc
     with connection(db_path) as c:
         if c.execute("SELECT COUNT(*) FROM agent_tasks WHERE user_id=? AND status='waiting'", (user['id'],)).fetchone()[0] >= 30:
             raise HTTPException(429, '대기 중인 일이 30건입니다. 끝난 뒤에 더 맡기세요.')
-        tid = c.execute('INSERT INTO agent_tasks(user_id,agent_id,project,title,request,status,created,updated,origin,parent_id,prompt) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                        (user['id'], agent['id'], project, title, request, 'waiting', time.time(), time.time(), origin, parent, text)).lastrowid
+        tid = c.execute('INSERT INTO agent_tasks(user_id,agent_id,project,title,request,status,created,updated,origin,parent_id,prompt,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                        (user['id'], agent['id'], project, title, request, 'waiting', time.time(), time.time(), origin, parent, text, agent.get('engine') or 'claude')).lastrowid
         return tasks(c, user, task_id=tid)
 
 
 # ---------------- 실행기 연결 (server/automation_jobs.py 가 부른다) ----------------
-def next_job(c, user_id, connection_id):
+def next_job(c, user_id, connection_id, engines=None):
     """PC가 쉬고 있을 때 가장 오래 기다린 일을 실행 요청으로 바꾼다. 같은 DB 트랜잭션 안에서 부른다."""
     if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running') AND created>?", (user_id, time.time() - 900)).fetchone():
         return None
-    t = c.execute("SELECT * FROM agent_tasks WHERE user_id=? AND status='waiting' ORDER BY id LIMIT 1", (user_id,)).fetchone()
+    # 그 PC에서 쓸 수 있는 AI의 일만 가져간다. 다른 AI의 일은 그 AI가 준비된 PC가 켜질 때까지 기다린다.
+    usable = [k for k, ok in (engines or {'claude': True}).items() if ok and k in ENGINES]
+    if not usable: return None
+    t = c.execute(f"SELECT * FROM agent_tasks WHERE user_id=? AND status='waiting' AND engine IN ({','.join('?' * len(usable))}) ORDER BY id LIMIT 1", (user_id, *usable)).fetchone()
     if not t: return None
     jid = uuid.uuid4().hex
-    c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,agent_task_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-              (jid, user_id, t['project'], t['request'], str(uuid.uuid4()), 0, 'running', connection_id, time.time(), t['prompt'], t['id']))
+    c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,agent_task_id,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+              (jid, user_id, t['project'], t['request'], str(uuid.uuid4()), 0, 'running', connection_id, time.time(), t['prompt'], t['id'], t['engine'] or 'claude'))
     c.execute("UPDATE agent_tasks SET status='running',job_id=?,updated=? WHERE id=?", (jid, time.time(), t['id']))
     return c.execute('SELECT * FROM automation_jobs WHERE id=?', (jid,)).fetchone()
 
@@ -256,6 +286,7 @@ def mount_agents(app, db_path, runtime):
         if not partial or 'role' in body: out['role'] = _text(body.get('role'), '역할', TEXT_MAX)
         if not partial or 'instructions' in body: out['instructions'] = _text(body.get('instructions'), '지침', TEXT_MAX)
         if not partial or 'can_write' in body: out['can_write'] = 1 if body.get('can_write') is True else 0
+        if not partial or 'engine' in body: out['engine'] = engine_value(body.get('engine'))
         return out
 
     def own(c, table, rid, uid, what):
@@ -271,7 +302,8 @@ def mount_agents(app, db_path, runtime):
     def agents_lead(body: dict, u=Depends(user_dep)):
         with connection(db_path) as c:
             lead = ensure_lead(c, u)
-            c.execute('UPDATE agents SET name=?,instructions=? WHERE id=?', (_text(body.get('name'), '이름', NAME_MAX, True), _text(body.get('instructions'), '지침', TEXT_MAX), lead['id']))
+            c.execute('UPDATE agents SET name=?,instructions=?,engine=? WHERE id=?', (_text(body.get('name'), '이름', NAME_MAX, True), _text(body.get('instructions'), '지침', TEXT_MAX),
+                                                                                   engine_value(body.get('engine', lead.get('engine'))), lead['id']))
             return overview(c, u)
 
     @app.post('/api/agents/teams')
@@ -285,9 +317,10 @@ def mount_agents(app, db_path, runtime):
             if c.execute('SELECT COUNT(*) FROM agent_teams WHERE user_id=?', (u['id'],)).fetchone()[0] >= 20: raise HTTPException(429, '팀은 20개까지 만들 수 있습니다.')
             ensure_lead(c, u)
             tid = c.execute('INSERT INTO agent_teams(user_id,name,field,description,created) VALUES(?,?,?,?,?)', (u['id'], name, field, desc, time.time())).lastrowid
+            engine = engine_value(body.get('engine'))
             for m in (preset or {}).get('members', []):
-                c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,created) VALUES(?,?,0,?,?,?,?,?)',
-                          (u['id'], tid, m['name'], m['role'], m['instructions'], int(m['can_write']), time.time()))
+                c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,created) VALUES(?,?,0,?,?,?,?,?,?)',
+                          (u['id'], tid, m['name'], m['role'], m['instructions'], int(m['can_write']), engine, time.time()))
             audit(c, u, 'agent_team_created', name)
             return overview(c, u)
 
@@ -317,8 +350,8 @@ def mount_agents(app, db_path, runtime):
             own(c, 'agent_teams', body.get('team_id'), u['id'], '팀')
             if c.execute('SELECT COUNT(*) FROM agents WHERE team_id=?', (body.get('team_id'),)).fetchone()[0] >= 12: raise HTTPException(429, '한 팀에 에이전트는 12명까지입니다.')
             v = member_values(body)
-            c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,created) VALUES(?,?,0,?,?,?,?,?)',
-                      (u['id'], body['team_id'], v['name'], v['role'], v['instructions'], v['can_write'], time.time()))
+            c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,created) VALUES(?,?,0,?,?,?,?,?,?)',
+                      (u['id'], body['team_id'], v['name'], v['role'], v['instructions'], v['can_write'], v['engine'], time.time()))
             return overview(c, u)
 
     @app.put('/api/agents/members/{aid}')

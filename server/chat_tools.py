@@ -202,7 +202,9 @@ def agent_team(ctx, a):
     return {'lead': pick(lead, 'id', 'name', 'instructions'),
             'persona': f"이 대화에서 당신은 {ctx.user['name']}의 대표 에이전트 '{lead['name']}'입니다. 직접 답하거나 맞는 팀원에게 work_agent_delegate로 일을 나눠 맡기세요."
                        + (f" 대표 지침: {lead['instructions']}" if lead['instructions'] else ''),
-            'teams': [{**pick(t, 'id', 'name', 'field', 'description'), 'agents': [{**pick(x, 'id', 'name', 'role', 'open_tasks'), 'permission': '기록까지' if x['can_write'] else '읽기만'} for x in t['agents']]} for t in data['teams']],
+            'teams': [{**pick(t, 'id', 'name', 'field', 'description'), 'agents': [{**pick(x, 'id', 'name', 'role', 'open_tasks'), 'permission': '기록까지' if x['can_write'] else '읽기만',
+                                   'ai': agents.ENGINES.get(x.get('engine') or 'claude'), 'ai_ready_on_pc': data['pc_engines'].get(x.get('engine') or 'claude', False)} for x in t['agents']]} for t in data['teams']],
+            'pc_ai': {agents.ENGINES[k]: v for k, v in data['pc_engines'].items()},
             'recent_tasks': [{**pick(t, 'id', 'agent', 'title', 'project', 'status_label'), 'result': (t['result'] or '')[:300]} for t in data['tasks'][:10]],
             'web': ctx.base + '/automation/', 'message': '' if data['teams'] else '아직 팀이 없습니다. 웹의 「내 에이전트」에서 분야별 팀을 만들 수 있습니다.'}
 

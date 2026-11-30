@@ -81,6 +81,54 @@ partial class Setup {
                 choices.Add(Path.Combine(ext,@"resources\native-binary\claude.exe"));
         return choices.FirstOrDefault(File.Exists);
     }
+    // ---- 에이전트가 쓰는 AI: Claude Code · Codex · Gemini (직원이 에이전트마다 고른다) ----
+    // npm 으로 설치한 Codex·Gemini 는 .cmd 껍데기라, 인자를 cmd 가 다시 해석하지 않도록 node 로 실제 스크립트를 직접 실행한다.
+    class Engine { public string Exe; public string[] Prefix=new string[0]; public bool Ready; public string Note=""; }
+    static string FindNode() {
+        var choices=new List<string>();
+        foreach(var dir in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator))
+            if(!String.IsNullOrWhiteSpace(dir)) choices.Add(Path.Combine(dir.Trim('"'),"node.exe"));
+        choices.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"nodejs\node.exe"));
+        return choices.FirstOrDefault(File.Exists);
+    }
+    static Engine NodeEngine(string package,string script) {
+        string node=FindNode(), path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm","node_modules",package,script);
+        return node!=null && File.Exists(path) ? new Engine{Exe=node,Prefix=new[]{path}} : null;
+    }
+    static int RunQuiet(Engine e,string[] args,int ms) {
+        try {
+            using(var p=Process.Start(Command(e.Exe,e.Prefix.Concat(args)))) {
+                p.StandardInput.Close(); var o=p.StandardOutput.ReadToEndAsync(); var x=p.StandardError.ReadToEndAsync();
+                if(!p.WaitForExit(ms)) { p.Kill(); return -1; }
+                return p.ExitCode;
+            }
+        } catch { return -1; }
+    }
+    static Dictionary<string,Engine> Engines(string claude) {
+        var all=new Dictionary<string,Engine>();
+        all["claude"]=claude==null ? new Engine{Note="Claude Code 없음"} : new Engine{Exe=claude,Ready=LoggedIn(claude)};
+        var codex=NodeEngine(@"@openai\codex",@"bin\codex.js");
+        if(codex!=null) codex.Ready=RunQuiet(codex,new[]{"login","status"},15000)==0;
+        all["codex"]=codex ?? new Engine{Note="Codex CLI 없음"};
+        // 개인 Google 계정 로그인은 Gemini CLI 에서 더 이상 받지 않는다 → API 키나 회사(Vertex) 설정이 있어야 쓸 수 있다.
+        var gemini=NodeEngine(@"@google\gemini-cli",@"bundle\gemini.js");
+        if(gemini!=null) gemini.Ready=new[]{"GEMINI_API_KEY","GOOGLE_API_KEY","GOOGLE_GENAI_USE_VERTEXAI"}.Any(k=>!String.IsNullOrEmpty(Environment.GetEnvironmentVariable(k)) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable(k,EnvironmentVariableTarget.User)));
+        all["gemini"]=gemini ?? new Engine{Note="Gemini CLI 없음"};
+        return all;
+    }
+    static string Toml(string s) {
+        var b=new StringBuilder("\"");
+        foreach(char c in s) {
+            if(c=='\\') b.Append("\\\\"); else if(c=='"') b.Append("\\\""); else if(c=='\n') b.Append("\\n"); else if(c=='\r') b.Append("\\r"); else if(c=='\t') b.Append("\\t");
+            else if(c<0x20) b.Append("\\u"+((int)c).ToString("x4")); else b.Append(c);
+        }
+        return b.Append('"').ToString();
+    }
+    // 요청은 UTF-8로 보낸다. 창 없는 프로그램의 기본 입력 인코딩은 Windows 코드 페이지(CP949)라, 그대로 쓰면 한글 요청이 깨져 AI에게 간다.
+    static void WriteInput(Process proc,string text) {
+        var bytes=Utf8.GetBytes(text??"");
+        proc.StandardInput.BaseStream.Write(bytes,0,bytes.Length); proc.StandardInput.BaseStream.Flush(); proc.StandardInput.Close();
+    }
     static bool LoggedIn(string cli) {
         if(cli==null) return false;
         try {
@@ -104,13 +152,14 @@ partial class Setup {
             if(!held) return 0;
             try {
                 using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,WorkerKey+"-stop")) {
-                    DateTime checkedAt=DateTime.MinValue; string cli=null; bool ready=false;
+                    DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false;
                     while(!stop.WaitOne(0)) {
                         try {
-                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { cli=FindClaude(); ready=LoggedIn(cli); checkedAt=DateTime.UtcNow; }
+                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(FindClaude()); ready=engines.Values.Any(x=>x.Ready); checkedAt=DateTime.UtcNow; }
                             var config=Credential(credential);
-                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready }));
-                            if(reply["job"]!=null) RunJob(config,credential,cli,Obj(reply["job"]),stop);
+                            // 서버는 이 PC에서 준비된 AI(engines)에 맞는 일만 넘겨준다.
+                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready) }));
+                            if(reply["job"]!=null) RunJob(config,credential,engines,Obj(reply["job"]),stop);
                         } catch { /* Retry on network loss; never write credentials or prompt text to a log. */ }
                         if(stop.WaitOne(5000)) break;
                     }
@@ -120,83 +169,156 @@ partial class Setup {
         return 0;
     }
     // Isolated integration hook: one poll, caller-supplied fake CLI, no registry/startup changes.
-    static int WorkerOnce(string credential,string cli) {
+    static int WorkerOnce(string credential,string cli,string kind="claude") {
         try {
             var config=Credential(credential);
-            var reply=Obj(WorkerApi(config,"poll",new {ready=true}));
+            var engines=new Dictionary<string,Engine>{{kind,new Engine{Exe=cli,Ready=true}}};
+            var reply=Obj(WorkerApi(config,"poll",new {ready=true,engines=new Dictionary<string,object>{{kind,true}}}));
             if(reply["job"]!=null) using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset))
-                RunJob(config,credential,cli,Obj(reply["job"]),stop);
+                RunJob(config,credential,engines,Obj(reply["job"]),stop);
             return 0;
         } catch { return 1; }
     }
-    static void RunJob(Dictionary<string,object> config,string credential,string cli,Dictionary<string,object> job,EventWaitHandle stop) {
+    static void RunJob(Dictionary<string,object> config,string credential,Dictionary<string,Engine> engines,Dictionary<string,object> job,EventWaitHandle stop) {
         string id=S(job,"id"), sid=S(job,"session");
+        string kind=job.ContainsKey("engine") && job["engine"]!=null ? S(job,"engine") : "claude";
         Action<object> emit=e=>WorkerApi(config,"event",new {id=id,@event=e});
         string root=Path.Combine(Path.GetDirectoryName(credential),"jobs",Guid.NewGuid().ToString("N"));
         PrivateDir(root);
-        string conf=Path.Combine(root,"mcp.json"), prompt=Path.Combine(root,"prompt.txt");
-        File.WriteAllText(conf,Json.Serialize(new {mcpServers=new {gailab=new {command=Assembly.GetExecutingAssembly().Location,args=new[]{"--automation-mcp",credential,id}}}}),Utf8);
-        File.WriteAllText(prompt,S(job,"system_prompt"),Utf8);
-        var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
+        var made=new List<string>();   // 이 요청에 만든 파일만 지운다 (폴더째 지우는 일은 하지 않는다)
         Process proc=null;
         try {
             emit(new {t="session",id=sid});
+            Engine engine; engines.TryGetValue(kind,out engine);
+            string name=kind=="codex"?"Codex":kind=="gemini"?"Gemini":"Claude Code";
+            if(engine==null || engine.Exe==null || !engine.Ready)
+                throw new Exception("이 PC에서 "+name+"를 쓸 수 없습니다. "+(kind=="gemini"?"Gemini는 API 키(GEMINI_API_KEY)나 회사 Google Cloud 설정이 필요합니다.":name+" 설치와 로그인을 확인하세요."));
             string projectKey;
             using(var hash=SHA256.Create()) projectKey=BitConverter.ToString(hash.ComputeHash(Utf8.GetBytes(S(job,"project")))).Replace("-","");
             string workspace=Path.Combine(Path.GetDirectoryName(credential),"workspace",projectKey);
             PrivateDir(workspace);
-            var start=Command(cli,args); start.WorkingDirectory=workspace;
-            proc=Process.Start(start); var errors=proc.StandardError.ReadToEndAsync();
-            proc.StandardInput.Write(S(job,"message")); proc.StandardInput.Close();
+            string self=Assembly.GetExecutingAssembly().Location;
+            var mcpArgs=new[]{"--automation-mcp",credential,id};
+            Func<IEnumerable<string>,string,ProcessStartInfo> start=(args,dir)=>{ var s=Command(engine.Exe,engine.Prefix.Concat(args)); s.WorkingDirectory=dir; return s; };
             DateTime began=DateTime.UtcNow;
-            Dictionary<string,object> final=null; bool connected=false;
-            var text=new StringBuilder(); DateTime sent=DateTime.UtcNow;
-            while(true) {
+            Func<string> readLine=()=>{
                 var line=proc.StandardOutput.ReadLineAsync();
-                while(!line.Wait(500)) {
-                    if(stop.WaitOne(0) || (DateTime.UtcNow-began).TotalSeconds>600) throw new Exception("PC 연결이 중지되었거나 응답 시간이 초과되었습니다.");
+                while(!line.Wait(500)) if(stop.WaitOne(0) || (DateTime.UtcNow-began).TotalSeconds>600) throw new Exception("PC 연결이 중지되었거나 응답 시간이 초과되었습니다.");
+                return line.Result;
+            };
+            var text=new StringBuilder(); DateTime sent=DateTime.UtcNow;
+            Action flush=()=>{ if(text.Length>0){ emit(new {t="text",v=text.ToString()}); text.Clear(); sent=DateTime.UtcNow; } };
+            string result;
+            if(kind=="codex") {
+                // Codex: 내 설정(다른 MCP 서버 등)은 읽지 않고, 셸·브라우저·화면 조작 도구를 끄고, 업무 도구(gailab)만 붙인다.
+                // 업무 도구는 미리 승인한다(승인 정책 never 에서는 승인 없는 도구 호출이 거부된다). 어떤 도구를 쓸 수 있는지는 서버가 에이전트 권한으로 정한다.
+                string last=Path.Combine(root,"last.txt"); made.Add(last);
+                var args=new List<string>{"exec","--json","--skip-git-repo-check","--ephemeral","--ignore-user-config","--sandbox","read-only",
+                    "--disable","shell_tool","--disable","apps","--disable","browser_use","--disable","computer_use",
+                    "-c","approval_policy=\"never\"","-c","web_search=\"disabled\"",
+                    "-c","mcp_servers.gailab.command="+Toml(self),"-c","mcp_servers.gailab.default_tools_approval_mode=\"approve\"","-c","mcp_servers.gailab.args=["+String.Join(",",mcpArgs.Select(Toml))+"]",
+                    "-c","developer_instructions="+Toml(S(job,"system_prompt")),"-o",last,"-"};
+                proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
+                WriteInput(proc,S(job,"message"));
+                bool finished=false; string failure=null; string line;
+                while((line=readLine())!=null) {
+                    Dictionary<string,object> e; try { e=Read(line); } catch { continue; }
+                    string type=e.ContainsKey("type")?S(e,"type"):"";
+                    var item=e.ContainsKey("item")?e["item"] as Dictionary<string,object>:null;
+                    string itemType=item!=null && item.ContainsKey("type")?S(item,"type"):"";
+                    if(type=="item.started" && itemType=="mcp_tool_call") emit(new {t="tool",name=item.ContainsKey("tool")?S(item,"tool"):"",label="프로젝트 기록 확인"});
+                    if(type=="item.completed" && itemType=="agent_message" && item.ContainsKey("text")) { text.Append(S(item,"text")).Append("\n\n"); flush(); }
+                    if(type=="turn.completed") finished=true;
+                    if(type=="turn.failed" || type=="error") failure=e.ContainsKey("message")?S(e,"message"):"Codex 작업이 실패했습니다.";
                 }
-                if(line.Result==null) break;
-                Dictionary<string,object> e; try { e=Read(line.Result); } catch { continue; }
-                string type=e.ContainsKey("type")?S(e,"type"):"";
-                if(type=="system" && e.ContainsKey("subtype") && S(e,"subtype")=="init") {
-                    var servers=e.ContainsKey("mcp_servers")? e["mcp_servers"] as object[] : null;
-                    connected=servers!=null && servers.Any(s=>S(Obj(s),"name")=="gailab" && S(Obj(s),"status")=="connected");
-                    if(!connected) throw new Exception("업무 도구에 연결하지 못했습니다. 최신 연결 프로그램으로 다시 연결하세요.");
+                if(!proc.WaitForExit(5000)) throw new Exception("Codex 응답을 마무리하지 못했습니다.");
+                if(failure!=null || !finished || proc.ExitCode!=0) throw new Exception("Codex 작업을 완료하지 못했습니다. Codex 로그인(codex login)과 사용량을 확인하세요.");
+                result=File.Exists(last)?File.ReadAllText(last,Utf8):"";
+            } else if(kind=="gemini") {
+                // Gemini: 이 요청만의 폴더에 설정(.gemini/settings.json)과 지침(GEMINI.md)을 두고 실행한다.
+                // 기본 도구는 허용 목록을 없는 이름 하나로 막고, 제외 목록에도 넣고, 자동 승인을 하지 않는다. 업무 도구(gailab)만 신뢰한다.
+                string dir=Path.Combine(root,".gemini"); Directory.CreateDirectory(dir);
+                string settings=Path.Combine(dir,"settings.json"), memo=Path.Combine(root,"GEMINI.md"); made.Add(settings); made.Add(memo);
+                File.WriteAllText(settings,Json.Serialize(new Dictionary<string,object>{
+                    {"mcpServers",new Dictionary<string,object>{{"gailab",new Dictionary<string,object>{{"command",self},{"args",mcpArgs},{"trust",true}}}}},
+                    {"tools",new Dictionary<string,object>{{"core",new[]{"__gailab_none__"}},{"exclude",new[]{"run_shell_command","write_file","replace","read_file","read_many_files","list_directory","glob","search_file_content","grep_search","web_fetch","google_web_search","save_memory","write_todos"}}}}}),Utf8);
+                File.WriteAllText(memo,S(job,"system_prompt"),Utf8);
+                var args=new List<string>{"--skip-trust","--allowed-mcp-server-names","gailab","-o","stream-json","-p","위 지침에 따라 아래 요청을 처리해."};
+                var info=start(args,root);
+                foreach(var k in new[]{"GEMINI_API_KEY","GOOGLE_API_KEY","GOOGLE_GENAI_USE_VERTEXAI","GOOGLE_CLOUD_PROJECT","GOOGLE_CLOUD_LOCATION"}) {
+                    string v=Environment.GetEnvironmentVariable(k,EnvironmentVariableTarget.User);
+                    if(!String.IsNullOrEmpty(v) && String.IsNullOrEmpty(info.EnvironmentVariables[k])) info.EnvironmentVariables[k]=v;
                 }
-                if(type=="stream_event") {
-                    var ev=Obj(e["event"]);
-                    if(S(ev,"type")=="content_block_delta" && ev.ContainsKey("delta")) {
-                        var delta=Obj(ev["delta"]); if(S(delta,"type")=="text_delta") text.Append(S(delta,"text"));
+                proc=Process.Start(info); var errors=proc.StandardError.ReadToEndAsync();
+                WriteInput(proc,S(job,"message"));
+                var answer=new StringBuilder(); string status=null; string line;
+                while((line=readLine())!=null) {
+                    Dictionary<string,object> e; try { e=Read(line); } catch { continue; }
+                    string type=e.ContainsKey("type")?S(e,"type"):"";
+                    if(type=="message" && e.ContainsKey("role") && S(e,"role")=="assistant" && e.ContainsKey("content")) {
+                        string part=S(e,"content"); answer.Append(part); text.Append(part);
+                        if((DateTime.UtcNow-sent).TotalMilliseconds>400) flush();
                     }
-                    if(S(ev,"type")=="content_block_start" && ev.ContainsKey("content_block")) {
-                        var block=Obj(ev["content_block"]); if(S(block,"type")=="tool_use") emit(new {t="tool",name=S(block,"name"),label="프로젝트 기록 확인"});
-                    }
-                    if(text.Length>0 && (DateTime.UtcNow-sent).TotalMilliseconds>400) { emit(new {t="text",v=text.ToString()});text.Clear();sent=DateTime.UtcNow; }
+                    if(type=="tool_use") emit(new {t="tool",name=e.ContainsKey("tool_name")?S(e,"tool_name"):"",label="프로젝트 기록 확인"});
+                    if(type=="result") status=e.ContainsKey("status")?S(e,"status"):"success";
+                    if(type=="error") throw new Exception("Gemini 오류: "+(e.ContainsKey("message")?S(e,"message"):"알 수 없음"));
                 }
-                if(type=="user" && e.ContainsKey("message")) {
-                    var message=Obj(e["message"]); var blocks=message.ContainsKey("content")?message["content"] as object[]:null;
-                    if(blocks!=null) foreach(var raw in blocks) {
-                        var block=raw as Dictionary<string,object>;
-                        if(block==null || !block.ContainsKey("content"))continue;
-                        var parts=block["content"] as object[];
-                        string value=parts==null?Convert.ToString(block["content"]):String.Join("",parts.OfType<Dictionary<string,object>>().Where(p=>p.ContainsKey("text")).Select(p=>S(p,"text")));
-                        try { var proposal=Read(value); if(proposal.ContainsKey("status") && S(proposal,"status")=="ready" && proposal.ContainsKey("action"))emit(new {t="action",v=proposal}); } catch { }
+                flush();
+                if(!proc.WaitForExit(5000)) throw new Exception("Gemini 응답을 마무리하지 못했습니다.");
+                if(status!="success" || proc.ExitCode!=0) throw new Exception("Gemini 작업을 완료하지 못했습니다. Gemini API 키(GEMINI_API_KEY)와 사용량을 확인하세요.");
+                result=answer.ToString();
+            } else {
+                string conf=Path.Combine(root,"mcp.json"), prompt=Path.Combine(root,"prompt.txt"); made.Add(conf); made.Add(prompt);
+                File.WriteAllText(conf,Json.Serialize(new {mcpServers=new {gailab=new {command=self,args=mcpArgs}}}),Utf8);
+                File.WriteAllText(prompt,S(job,"system_prompt"),Utf8);
+                var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
+                proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
+                WriteInput(proc,S(job,"message"));
+                Dictionary<string,object> final=null; bool connected=false; string line;
+                while((line=readLine())!=null) {
+                    Dictionary<string,object> e; try { e=Read(line); } catch { continue; }
+                    string type=e.ContainsKey("type")?S(e,"type"):"";
+                    if(type=="system" && e.ContainsKey("subtype") && S(e,"subtype")=="init") {
+                        var servers=e.ContainsKey("mcp_servers")? e["mcp_servers"] as object[] : null;
+                        connected=servers!=null && servers.Any(s=>S(Obj(s),"name")=="gailab" && S(Obj(s),"status")=="connected");
+                        if(!connected) throw new Exception("업무 도구에 연결하지 못했습니다. 최신 연결 프로그램으로 다시 연결하세요.");
                     }
+                    if(type=="stream_event") {
+                        var ev=Obj(e["event"]);
+                        if(S(ev,"type")=="content_block_delta" && ev.ContainsKey("delta")) {
+                            var delta=Obj(ev["delta"]); if(S(delta,"type")=="text_delta") text.Append(S(delta,"text"));
+                        }
+                        if(S(ev,"type")=="content_block_start" && ev.ContainsKey("content_block")) {
+                            var block=Obj(ev["content_block"]); if(S(block,"type")=="tool_use") emit(new {t="tool",name=S(block,"name"),label="프로젝트 기록 확인"});
+                        }
+                        if(text.Length>0 && (DateTime.UtcNow-sent).TotalMilliseconds>400) flush();
+                    }
+                    if(type=="user" && e.ContainsKey("message")) {
+                        var message=Obj(e["message"]); var blocks=message.ContainsKey("content")?message["content"] as object[]:null;
+                        if(blocks!=null) foreach(var raw in blocks) {
+                            var block=raw as Dictionary<string,object>;
+                            if(block==null || !block.ContainsKey("content"))continue;
+                            var parts=block["content"] as object[];
+                            string value=parts==null?Convert.ToString(block["content"]):String.Join("",parts.OfType<Dictionary<string,object>>().Where(p=>p.ContainsKey("text")).Select(p=>S(p,"text")));
+                            try { var proposal=Read(value); if(proposal.ContainsKey("status") && S(proposal,"status")=="ready" && proposal.ContainsKey("action"))emit(new {t="action",v=proposal}); } catch { }
+                        }
+                    }
+                    if(type=="result") final=e;
                 }
-                if(type=="result") final=e;
+                flush();
+                if(!proc.WaitForExit(5000))throw new Exception("Claude 응답을 마무리하지 못했습니다.");
+                if(!connected || final==null || (final.ContainsKey("is_error") && Convert.ToBoolean(final["is_error"])) || proc.ExitCode!=0)
+                    throw new Exception("Claude 작업을 완료하지 못했습니다. Claude Code 로그인 상태를 확인한 뒤 새 대화로 다시 시도하세요.");
+                result=final.ContainsKey("result")?S(final,"result"):"";
             }
-            if(text.Length>0)emit(new {t="text",v=text.ToString()});
-            if(!proc.WaitForExit(5000))throw new Exception("Claude 응답을 마무리하지 못했습니다.");
-            if(!connected || final==null || (final.ContainsKey("is_error") && Convert.ToBoolean(final["is_error"])) || proc.ExitCode!=0)
-                throw new Exception("Claude 작업을 완료하지 못했습니다. Claude Code 로그인 상태를 확인한 뒤 새 대화로 다시 시도하세요.");
-            emit(new {t="done",text=final.ContainsKey("result")?S(final,"result"):""});
+            flush();
+            emit(new {t="done",text=result,engine=kind});
         } catch(Exception ex) {
             try { emit(new {t="error",v=ex.Message}); } catch { }
         } finally {
             if(proc!=null) { try { if(!proc.HasExited)proc.Kill(); } catch {} proc.Dispose(); }
-            // Delete only the two files created for this request, no recursive shell deletion.
-            if(File.Exists(conf))File.Delete(conf); if(File.Exists(prompt))File.Delete(prompt);
+            foreach(var f in made) if(File.Exists(f)) File.Delete(f);
+            string gem=Path.Combine(root,".gemini"); if(Directory.Exists(gem) && !Directory.EnumerateFileSystemEntries(gem).Any())Directory.Delete(gem);
             if(Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())Directory.Delete(root);
         }
     }

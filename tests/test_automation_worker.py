@@ -29,6 +29,7 @@ def test_worker_runs_isolated_cli_and_automation_bridge(installer,tmp_path):
 using System; using System.IO;
 class Fake { static void Main(string[] args) {
   int i=Array.IndexOf(args,"--tools"); if(i<0 || args[i+1]!="")Environment.Exit(3);
+  Console.InputEncoding=new System.Text.UTF8Encoding(false);   // 실제 CLI처럼 UTF-8로 읽는다 (예전 연결 프로그램은 CP949로 보내 한글이 깨졌다)
   if(Console.ReadLine()!="질문 공백과 한글")Environment.Exit(4);
   Console.WriteLine("{\"type\":\"system\",\"subtype\":\"init\",\"mcp_servers\":[{\"name\":\"gailab\",\"status\":\"connected\"}]}");
   Console.WriteLine("{\"type\":\"result\",\"is_error\":false,\"result\":\"finished\"}");
@@ -41,7 +42,7 @@ class Fake { static void Main(string[] args) {
     assert process.returncode==0
     finished=c.get('/api/automation/jobs/'+job['id']).json()
     assert finished['status']=='done',finished
-    assert finished['events'][-1]=={'t':'done','text':'finished'}
+    assert finished['events'][-1]=={'t':'done','text':'finished','engine':'claude'}
     assert not list(Path(credential).parent.glob('jobs/*/prompt.txt'))
     c.delete('/api/connections/'+str(data['codeId']))
     assert subprocess.run([command,'--test-worker-once',credential,str(fake)],capture_output=True,timeout=20).returncode==1
