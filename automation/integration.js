@@ -8,13 +8,40 @@ window.fetch=(input,options={})=>{
   }
   return companyFetch(input,options);
 };
-const originalGo=go;
-go=function(tab,action){
-  if(tab==='weekly'){
-    const route={'nav-projects':'projects','nav-reporting':'reporting','nav-users':'users','nav-account':'account'};
-    location.href='/#/'+(route[action]||'projects');return;
+// 주간보고는 업무자동화 왼쪽 메뉴의 하위 메뉴로, 회사 주간보고 화면을 이 안에 띄운다(자체 메뉴는 숨김).
+const WK_ROUTE={'nav-projects':'projects','nav-reporting':'reporting','nav-forms':'forms','nav-users':'users','nav-account':'account'};
+const WK_VIEW={projects:'nav-projects',project:'nav-projects',summary:'nav-projects',reporting:'nav-reporting',forms:'nav-forms',users:'nav-users',account:'nav-account'};
+WKNAME['nav-forms']='표준양식';
+(()=>{
+  const report=document.querySelector('#nav button[data-wk="nav-reporting"]');
+  if(!report||document.querySelector('#nav button[data-wk="nav-forms"]'))return;
+  const forms=report.cloneNode(true);forms.dataset.wk='nav-forms';forms.querySelector('.lb').removeAttribute('id');forms.querySelector('.lb').textContent='표준양식';
+  forms.querySelector('svg').innerHTML='<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
+  forms.onclick=()=>go('weekly','nav-forms');report.after(forms);
+})();
+let WKDEEP=false;
+wkNav=function(action){
+  if(WKDEEP){WKDEEP=false;return;}
+  const fr=$('#wkFrame');
+  if(!WKLOADED){WKLOADED=true;fr.onload=null;fr.src='/?embed=1#/'+(WK_ROUTE[action]||'projects');return;}
+  wkClick(action);
+};
+// 주간보고 화면 안에서 이동하면(예: 내 정보 입력 단추) 바깥 메뉴 강조와 제목을 맞춘다.
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==$('#wkFrame').contentWindow||!e.data?.weeknoteView)return;
+  const action=WK_VIEW[e.data.weeknoteView];if(!action||TAB!=='weekly')return;
+  WKVIEW=action;document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='weekly'&&b.dataset.wk===action));setTop();
+});
+// 주간보고 주소(#/project/7/report 등)로 들어오면 그 화면을 주간보고 메뉴 안에 바로 연다.
+const WK_START=new URLSearchParams(location.search).get('wk');
+const companyStartApp=startApp;
+startApp=async function(){
+  if(WK_START&&/^#\/[A-Za-z0-9\/?=&%._-]*$/.test(WK_START)){
+    history.replaceState(null,'','/automation/');
+    const view=(WK_START.match(/^#\/([a-z]+)/)||[])[1]||'projects';
+    $('#landing').classList.remove('show');WKLOADED=true;$('#wkFrame').src='/?embed=1'+WK_START;WKDEEP=true;go('weekly',WK_VIEW[view]||'nav-projects');return;
   }
-  return originalGo(tab,action);
+  return companyStartApp();
 };
 const companyApplyUser=applyUser;
 applyUser=function(){companyApplyUser();ADM.token=AUTH.user?.role==='admin'?'company-admin-session':'';};
@@ -23,7 +50,7 @@ const companyAiView=V.ai;
 if(companyAiView)V.ai=function(){return '<p><a href="/automation/download-eval-helper" download>평가 로그 작성 도우미 다운로드</a></p>'+companyAiView();};
 const companySettings=V.settings;
 V.settings=function(){
-  if(AUTH.user?.role!=='admin')return '<div class="card"><h2>연결 설정</h2><p>회사 공유 연결은 관리자가 설정합니다.</p><p><a href="/#/account">내 정보 · 개인 Claude 연결</a></p></div>';
+  if(AUTH.user?.role!=='admin')return '<div class="card"><h2>연결 설정</h2><p>회사 공유 연결은 관리자가 설정합니다.</p><p><a href="#" onclick="go(\'weekly\',\'nav-account\');return false">내 정보 · 개인 Claude 연결</a></p></div>';
   const box=document.createElement('div');box.innerHTML=companySettings();
   const weekly=box.querySelector('#wkUrl')?.closest('.card');weekly?.remove();
   const adminCard=box.querySelector('#adIds')?.closest('.card');
@@ -54,7 +81,7 @@ driveLogin=async function(){
 };
 chatSetupHtml=function(){
   if(chatReady())return '';
-  return '<div class="card"><b>내 PC의 Claude 연결이 필요합니다.</b><p>내 정보에서 최신 통합 연결 프로그램을 설치하고 Claude Code에 로그인하세요. 질문은 본인 PC의 Claude에서 처리됩니다.</p><a href="/#/account">내 정보 · Claude 연결</a></div>';
+  return '<div class="card"><b>내 PC의 Claude 연결이 필요합니다.</b><p>내 정보에서 최신 통합 연결 프로그램을 설치하고 Claude Code에 로그인하세요. 질문은 본인 PC의 Claude에서 처리됩니다.</p><a href="#" onclick="go(\'weekly\',\'nav-account\');return false">내 정보 · Claude 연결</a></div>';
 };
 async function companyPickFiles(mode){
   const input=document.createElement('input');input.type='file';

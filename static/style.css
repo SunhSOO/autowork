@@ -45,3 +45,6 @@
 .recovery-links{display:flex;gap:12px;justify-content:center;margin-top:16px}.auth-inner .recovery-links .btn{width:auto;padding:5px;font-size:13px}
 .hidden-project td{color:#a3adba;background:#fafbfc}.hidden-project td:first-child{color:inherit}
 .examples{margin:12px 0 0;padding-left:18px;font-size:13px;line-height:1.9;color:#52657a}
+
+/* 업무자동화 안에 띄울 때: 바깥 메뉴를 쓰므로 자체 메뉴·윗줄을 숨긴다 */
+.embedded .sidebar,.embedded .topbar{display:none!important}.embedded .main{margin-left:0!important}.embedded .content{padding:26px 32px 60px;max-width:none}
