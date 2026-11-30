@@ -71,7 +71,7 @@ class Automation:
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
         text=text.replace('지아이랩 프로젝트 업무관리','지아이랩 업무자동화').replace('프로젝트 업무관리','업무자동화').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다','아래 버튼에서 연결 프로그램을 받아 실행하세요')
-        script=(SOURCE/'integration.js').read_text(encoding='utf-8') if (SOURCE/'integration.js').exists() else ''
+        script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js') if (SOURCE/name).exists())
         return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.6.0"></script></body>')
 
     def attachment_links(self,w,p,note):
@@ -101,14 +101,10 @@ class Automation:
             return w.vault_sync_now(body)
         with w.LOCK:
             w.CFG.clear(); w.CFG.update(w.core.load_config(self.root/'config/config.yaml'))
-            if path=='':
-                # 에이전트 오피스를 이 화면 안에 띄우므로 오피스 주소만 frame-src 에 더한다.
-                office=agent_office.office_url(); office=' '+office if office else ''
-                return HTMLResponse(self.html(),headers={'Content-Security-Policy':f"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:{office}; connect-src 'self'; frame-ancestors 'none'"})
+            if path=='': return HTMLResponse(self.html(),headers={'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"})
             if path=='web/gailab-logo.svg': return FileResponse(SOURCE/'gailab_automation/server/web/gailab-logo.svg')
             if path=='download-eval-helper': return FileResponse(SOURCE/'scripts/eval_log.py',filename='eval_log.py')
             if path=='api/auth/status': return {'enabled':True,'reachable':True,'user':public_user(user),'integrated':True}
-            if path=='api/agent-office' and method=='GET': return {'url':agent_office.office_url()}
             if path=='api/projects': return {'projects':w.core.all_projects(w.CFG),'readonly':w.core.vault_readonly(w.CFG),'sync_on':bool(w.CFG.get('drive',{}).get('vault_sync'))}
             admin=user['role']=='admin'
             action=path.removeprefix('api/')
@@ -205,6 +201,8 @@ def mount_automation(app,db_path):
     app.state.automation=runtime
     from .automation_jobs import mount_jobs
     mount_jobs(app,db_path,runtime)
+    from .agents import mount_agents
+    mount_agents(app,db_path,runtime)
     from .automation_oauth import mount_oauth
     mount_oauth(app,db_path,runtime)
     original_lifespan=app.router.lifespan_context

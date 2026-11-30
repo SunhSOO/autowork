@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS id_counters(entity TEXT PRIMARY KEY, last_id INTEGER 
 CREATE TABLE IF NOT EXISTS recovery_requests(user_id INTEGER PRIMARY KEY REFERENCES users, requested TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS automation_workers(user_id INTEGER PRIMARY KEY REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER);
 CREATE TABLE IF NOT EXISTS project_visibility(user_id INTEGER REFERENCES users, project_id INTEGER REFERENCES projects, week TEXT NOT NULL, visible INTEGER NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(user_id,project_id,week));
+CREATE TABLE IF NOT EXISTS agent_teams(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, name TEXT NOT NULL, field TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, team_id INTEGER, lead INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', can_write INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_tasks(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, agent_id INTEGER, project TEXT, title TEXT, request TEXT, status TEXT NOT NULL, job_id TEXT, result TEXT, created REAL NOT NULL, updated REAL NOT NULL, origin TEXT, parent_id INTEGER, prompt TEXT);
 CREATE TABLE IF NOT EXISTS app_secrets(name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS automation_jobs(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project TEXT, message TEXT, session TEXT, resume INTEGER, status TEXT, connection_id INTEGER, created REAL, events TEXT DEFAULT '[]', system_prompt TEXT);
 '''
@@ -31,6 +34,7 @@ def initialize(path):
         # Additive, idempotent migration: never assign an invented team to existing users.
         for table, columns in {
             'connections': {'client_version': 'TEXT'},
+            'automation_jobs': {'agent_task_id': 'INTEGER'},
             'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''"},
             'reports': {'author_snapshot': 'TEXT'},
             'report_versions': {'author_snapshot': 'TEXT'},

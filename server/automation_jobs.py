@@ -10,6 +10,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from .db import connection
+from . import agents
 from .security import authenticate, digest
 
 
@@ -54,6 +55,8 @@ class Jobs:
             self.runtime.project(w,project)
             from gailab_automation.assistant.chat import system_prompt
             prompt=system_prompt(self.runtime.root,project,project,dt.date.today().isoformat(),user['name'])
+        # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
+        prompt+='\n'+agents.chat_block(self.db_path,user)
         with connection(self.db_path) as c:
             worker=c.execute('SELECT w.connection_id FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
                 'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
@@ -62,7 +65,8 @@ class Jobs:
             # Expire abandoned requests; never run two questions concurrently for one employee.
             c.execute("UPDATE automation_jobs SET status='error',events=? WHERE user_id=? AND status IN ('queued','running') AND created<?",
                 (json.dumps([{'t':'error','v':'PC 응답 시간이 초과되었습니다. 다시 질문하세요.'}],ensure_ascii=False),user['id'],time.time()-900))
-            if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running')",(user['id'],)).fetchone():
+            # 대화는 한 번에 하나. 에이전트가 맡은 일을 하는 중이면 그 일이 끝난 뒤 바로 이어서 답한다.
+            if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running') AND agent_task_id IS NULL",(user['id'],)).fetchone():
                 raise HTTPException(409,'이전 질문을 처리하고 있습니다. 완료 후 다시 질문하세요.')
             sid=body.get('session','')
             resume=bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done'",
@@ -80,14 +84,22 @@ class Jobs:
             self.runtime.project(w,job['project'])
             from gailab_automation.assistant import mcp_server as m
             m.CFG=w.CFG; m.LOCKED=job['project']
+            agent=None
+            if job.get('agent_task_id'):
+                with connection(self.db_path) as c:
+                    row=c.execute('SELECT a.* FROM agents a JOIN agent_tasks t ON t.agent_id=a.id WHERE t.id=?',(job['agent_task_id'],)).fetchone()
+                agent=dict(row) if row else {'lead':0,'can_write':0}
+            if name in {t['name'] for t in agents.LEAD_TOOLS} and (agent is None or agent['lead']):
+                return agents.lead_tool(self.db_path,self.runtime,job,user,name,args if isinstance(args,dict) else {})
             specs=asyncio.run(m.mcp.list_tools())
             schemas=[s.model_dump(by_alias=True,exclude_none=True) for s in specs]
             # MCP 1 and 2 serialize schema names differently.
             for s in schemas:
                 if 'input_schema' in s: s['inputSchema']=s.pop('input_schema')
                 s.pop('output_schema',None)
+            schemas=agents.tools_for(job,schemas,agent)
             if name is None: return {'tools':schemas}
-            spec=next((s for s in schemas if s['name']==name),None)
+            spec=next((s for s in schemas if s['name']==name and 'inputSchema' in s and s not in agents.LEAD_TOOLS),None)
             if spec is None: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
             if not isinstance(args,dict): raise HTTPException(400,'도구 인자를 확인하세요.')
             fn=getattr(m,name); params=inspect.signature(fn).parameters
@@ -153,6 +165,9 @@ def mount_jobs(app,db_path,runtime):
                         (user['id'],cid,time.time()-900)).fetchone() if ready else None
                     if row:
                         c.execute("UPDATE automation_jobs SET status='running' WHERE id=?",(row['id'],))
+                    elif ready:
+                        # 대화가 없으면 에이전트에게 맡긴 일을 하나 가져간다.
+                        agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid)
                     return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt')} if row else None},None,user
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
                 if action=='event':
@@ -164,6 +179,7 @@ def mount_jobs(app,db_path,runtime):
                     if len(encoded)>2_000_000 or len(events)>10000: raise HTTPException(413,'대화가 너무 깁니다.')
                     status=event['t'] if event['t'] in ('done','error') else 'running'
                     c.execute('UPDATE automation_jobs SET events=?,status=? WHERE id=?',(encoded,status,job['id']))
+                    if status in ('done','error'): agents.finish(c,job,events,status)
                     return {'ok':True},None,user
                 return None,job,user
         reply,job,user=await asyncio.to_thread(step)

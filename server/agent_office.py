@@ -1,27 +1,15 @@
-"""에이전트 오피스(AgentSystemLabs/agent-office) 연동.
+"""WBS 작업 → GitHub 이슈 (업무자동화 「일정과 업무」의 「이슈로」 단추).
 
-에이전트 오피스는 따로 돌아가는 프로그램이다(별도 컨테이너·포트). 두 시스템은 GitHub 저장소를 사이에 두고 이어진다.
-  1) 업무자동화 WBS 작업 → 「이슈로 보내기」 → 프로젝트에 연결한 저장소에 GitHub 이슈를 만든다.
-  2) 에이전트 오피스는 그 저장소 층의 이슈 게시판에 이슈를 걸고, 직원이 에이전트에게 맡기면 PR까지 만든다.
-  3) 업무자동화 「개발 구조」가 미병합 PR을 보여 주고, 병합되면 GitHub 후보로 돌아온다.
-만든 이슈는 작업 노트의 github(번호·주소)에 남겨 GitHub 후보에 같은 일이 다시 나오지 않게 한다.
-
-설정: 환경 변수 WEEKNOTE_AGENT_OFFICE_URL (예: http://192.168.0.115:4600). 비어 있으면 메뉴를 숨긴다.
+프로젝트에 연결한 저장소에 `[WBS-1.1] 작업명` 이슈를 만들고, 작업 노트의 github(번호·주소)에 남겨 GitHub 후보에 같은 일이 다시 나오지 않게 한다.
+PR 설명에 `Closes #번호`를 적으면 병합할 때 이슈가 닫히고 「개발 구조」에서 확인할 수 있다.
 이슈를 만들려면 연결 설정 → GitHub 토큰에 이슈 쓰기 권한이 있어야 한다.
 """
 import json
-import re
 import os
 import urllib.error
 import urllib.request
 
 from fastapi import HTTPException
-
-
-def office_url():
-    url = (os.environ.get('WEEKNOTE_AGENT_OFFICE_URL') or '').strip().rstrip('/')
-    # 화면 보안 규칙(CSP frame-src)에도 들어가므로 주소에 쓸 수 없는 글자(공백·;·따옴표·쉼표)가 있으면 받지 않는다.
-    return url if re.fullmatch(r'https?://[^\s;\'",]+', url) else ''
 
 
 def github_post(path, data):
@@ -68,4 +56,4 @@ def send_issue(w, p, tid, by, today, post=github_post):
     meta['github'], meta['link'] = {'number': number, 'url': url, 'kind': 'issue'}, url
     p.put('tasks', tid, meta, (body or '') + f'- {today} GitHub 이슈 #{number}로 보냄 by {by} ({url})\n')
     p.log(f'{link(tid)} GitHub 이슈 #{number}로 보냄 (by {by})', today)
-    return {'message': f'GitHub 이슈 #{number}를 만들었습니다. 에이전트 오피스의 이슈 게시판에서 에이전트에게 맡길 수 있습니다.', 'url': url, 'number': number}
+    return {'message': f'GitHub 이슈 #{number}를 만들었습니다.', 'url': url, 'number': number}

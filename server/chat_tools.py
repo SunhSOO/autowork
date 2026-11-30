@@ -184,3 +184,43 @@ def show_calendar(ctx, a):
             'overdue': [f"{t['id']} {t['name']} (마감 {_md(_day(t['due']))})" for t in overdue if _day(t['due'])][:10],
             'due_this_week': [f"{t['id']} {t['name']} (마감 {_md(_day(t['due']))})" for t in this_week][:10],
             'web': ctx.base + '/automation/', 'markdown': month_markdown(tasks, year, month, today)}
+
+
+# ---------------- 내 에이전트 (대표 에이전트 · 분야별 팀) ----------------
+def _agents_db(ctx):
+    from .db import connection
+    return connection(ctx.services['db_path'])
+
+
+@tool('work_agent_team', '내 대표 에이전트와 분야별 팀(팀원 에이전트, agent_id), 최근 맡긴 일의 상태를 봅니다. 이 대화에서 당신은 사용자의 대표 에이전트로 응대합니다 '
+      '(돌려준 lead.name·instructions를 따르세요). 팀원에게 일을 맡기려면 work_agent_delegate.')
+def agent_team(ctx, a):
+    from . import agents
+    with _agents_db(ctx) as c:
+        data = agents.overview(c, ctx.user)
+    lead = data['lead']
+    return {'lead': pick(lead, 'id', 'name', 'instructions'),
+            'persona': f"이 대화에서 당신은 {ctx.user['name']}의 대표 에이전트 '{lead['name']}'입니다. 직접 답하거나 맞는 팀원에게 work_agent_delegate로 일을 나눠 맡기세요."
+                       + (f" 대표 지침: {lead['instructions']}" if lead['instructions'] else ''),
+            'teams': [{**pick(t, 'id', 'name', 'field', 'description'), 'agents': [{**pick(x, 'id', 'name', 'role', 'open_tasks'), 'permission': '기록까지' if x['can_write'] else '읽기만'} for x in t['agents']]} for t in data['teams']],
+            'recent_tasks': [{**pick(t, 'id', 'agent', 'title', 'project', 'status_label'), 'result': (t['result'] or '')[:300]} for t in data['tasks'][:10]],
+            'web': ctx.base + '/automation/', 'message': '' if data['teams'] else '아직 팀이 없습니다. 웹의 「내 에이전트」에서 분야별 팀을 만들 수 있습니다.'}
+
+
+@tool('work_agent_delegate', '팀원 에이전트에게 일을 맡깁니다. 사용자 PC의 연결 프로그램(본인 Claude)이 차례로 처리하고, 결과는 work_agent_task로 봅니다. '
+      '팀원은 이 대화를 볼 수 없으니 request에 무엇을·어떤 형식으로·어떤 기준으로 할지 빠짐없이 쓰세요. 사용자가 맡기라고 했거나 팀원의 분야인 여러 단계 작업일 때 씁니다.',
+      {'project': PROJECT, 'agent_id': {'type': 'integer', 'description': 'work_agent_team의 팀원 agent id'},
+       'request': {'type': 'string', 'minLength': 1, 'maxLength': 8000}, 'title': {'type': 'string', 'maxLength': 80}}, ['project', 'agent_id', 'request'], write=True)
+def agent_delegate(ctx, a):
+    from . import agents
+    made = agents.add_task(ctx.services['db_path'], ctx.runtime, ctx.user, {**a, 'project': ctx.project(a)}, origin='chat')
+    return {'task': pick(made, 'id', 'agent', 'title', 'project', 'status_label'),
+            'message': f"'{made['agent']}'에게 맡겼습니다(#{made['id']}). 이 PC의 연결 프로그램이 켜져 있으면 차례로 처리됩니다. 결과는 work_agent_task로 확인하세요."}
+
+
+@tool('work_agent_task', '맡긴 일 하나의 상태와 전체 결과를 봅니다.', {'task_id': {'type': 'integer'}}, ['task_id'])
+def agent_task(ctx, a):
+    from . import agents
+    with _agents_db(ctx) as c:
+        t = agents.tasks(c, ctx.user, task_id=a['task_id'])
+    return pick(t, 'id', 'agent', 'title', 'project', 'status_label', 'request', 'result')
