@@ -50,8 +50,10 @@ GitHub 이슈를 받아 작업하고 PR을 올리는 3D 사무실이다. 저장�
   `office.css`를 덧붙인다. 웹소켓과 Host 머리글은 그대로 넘긴다. 오피스 코드는 고치지 않는다.
   ```
   agent-office --port 4601 --trust-proxy --no-open
-  GAILAB_GATEWAY_HOST=0.0.0.0 GAILAB_GATEWAY_PORT=4600 GAILAB_OFFICE_PORT=4601 GAILAB_FRAME_ANCESTORS="http://192.168.0.115:18765" node gateway.mjs
+  GAILAB_GATEWAY_HOST=0.0.0.0 GAILAB_GATEWAY_PORT=4600 GAILAB_OFFICE_PORT=4601 GAILAB_FRAME_ANCESTORS="http://192.168.0.115:18765" GAILAB_SIGNIN_URL="http://192.168.0.115:18765/api/agent-office/enter" node gateway.mjs
   ```
+  `GAILAB_SIGNIN_URL`이 있으면 오피스 주소로 바로 들어와도 오피스 로그인 화면(/login) 대신 업무자동화 자동 로그인으로 보낸다(회사 사이트에 로그인하지 않았으면 회사 로그인 화면).
+  자동 로그인이 실패해 1분 안에 다시 /login 으로 오면 오피스 로그인 화면을 그대로 보여 준다(`/login?manual=1`도 같다).
   업무자동화 화면은 `frame-src`에 오피스 주소를 더해 「에이전트 오피스」 메뉴에서 오피스를 화면 안(주간보고와 같은 자리)에 연다. 「새 창으로」 단추도 있다.
 
 ## 회사 서버 반영 전 정할 것

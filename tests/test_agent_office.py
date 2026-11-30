@@ -85,7 +85,8 @@ def test_office_menu_signs_the_employee_in_without_office_password(env, monkeypa
     a.get('/api/agent-office/enter', follow_redirects=False)
     (u1, n1, p1), (u2, n2, p2) = calls
     assert (u1, n1, u2, n2) == ('alice', 'alice', 'admin', '관리자') and p1 != p2 and len(p1) == 40
-    assert client(app).get('/api/agent-office/enter', follow_redirects=False).status_code == 401
+    anonymous = client(app).get('/api/agent-office/enter', follow_redirects=False)   # 회사 사이트 로그인 전이면 로그인 화면으로
+    assert anonymous.status_code == 303 and anonymous.headers['location'] == '/' and 'set-cookie' not in anonymous.headers
     # 오피스가 다른 주소에 있으면 쿠키를 건넬 수 없어 그냥 보낸다
     monkeypatch.setenv('WEEKNOTE_AGENT_OFFICE_URL', 'http://192.168.0.115:4600')
     assert 'set-cookie' not in e.get('/api/agent-office/enter', follow_redirects=False).headers

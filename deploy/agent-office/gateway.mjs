@@ -22,6 +22,9 @@ const OFFICE_PORT = Number(process.env.GAILAB_OFFICE_PORT || 4601);
 // 오피스를 화면 안에 띄울 수 있는 업무자동화 주소 (공백으로 여러 개). 비우면 아무 곳에서도 띄울 수 없다.
 const ANCESTORS = (process.env.GAILAB_FRAME_ANCESTORS || '').split(/\s+/).filter(x => /^https?:\/\/[^\s'";]+$/.test(x));
 const DESIGN = fs.readFileSync(path.join(HERE, 'office.css'));
+// 오피스 로그인 화면(/login) 대신 업무자동화의 자동 로그인으로 보낼 주소 (예: http://192.168.0.115:18765/api/agent-office/enter).
+// 자동 로그인이 실패해 다시 /login 으로 오면(1분 안) 오피스 로그인 화면을 그대로 보여 준다 — 서로 계속 보내는 일이 없게.
+const SIGNIN_URL = /^https?:\/\/[^\s'";]+$/.test(process.env.GAILAB_SIGNIN_URL || '') ? process.env.GAILAB_SIGNIN_URL : '';
 
 // 오피스 CSS를 업무자동화 디자인으로: 굵은 검은 테두리 → 얇은 회색, 그림자 → 옅게, 주황·크림색 → 보라·흰색, 둥근 글꼴 → 맑은 고딕.
 const CSS_RULES = [
@@ -55,6 +58,10 @@ const server = http.createServer((req, res) => {
   if (req.url === '/__gailab/office.css') {
     res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
     return res.end(DESIGN);
+  }
+  if (SIGNIN_URL && req.method === 'GET' && /^\/login(?:\?|$)/.test(req.url) && !/(?:^|;\s*)gl_tried=1/.test(req.headers.cookie || '') && !/[?&]manual=1/.test(req.url)) {
+    res.writeHead(302, { location: SIGNIN_URL, 'set-cookie': 'gl_tried=1; Max-Age=60; Path=/; HttpOnly; SameSite=Lax', 'cache-control': 'no-store' });
+    return res.end();
   }
   const up = http.request({ host: OFFICE_HOST, port: OFFICE_PORT, method: req.method, path: req.url, headers: forwardHeaders(req) }, office => {
     const type = String(office.headers['content-type'] || '');

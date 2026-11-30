@@ -25,7 +25,7 @@ test('gateway frames only for the automation site, restyles and passes websocket
   });
   await new Promise(r => office.listen(officePort, '127.0.0.1', r));
   const gateway = spawn(process.execPath, [path.join(ROOT, 'deploy/agent-office/gateway.mjs')], {
-    env: { ...process.env, GAILAB_GATEWAY_PORT: String(gatewayPort), GAILAB_OFFICE_PORT: String(officePort), GAILAB_FRAME_ANCESTORS: 'http://192.168.0.115:18765 bad;value' }, stdio: 'pipe' });
+    env: { ...process.env, GAILAB_GATEWAY_PORT: String(gatewayPort), GAILAB_OFFICE_PORT: String(officePort), GAILAB_FRAME_ANCESTORS: 'http://192.168.0.115:18765 bad;value', GAILAB_SIGNIN_URL: 'http://192.168.0.115:18765/api/agent-office/enter' }, stdio: 'pipe' });
   try {
     await new Promise((r, j) => { gateway.stdout.on('data', r); gateway.on('exit', j); });
     const base = `http://127.0.0.1:${gatewayPort}`;
@@ -41,6 +41,13 @@ test('gateway frames only for the automation site, restyles and passes websocket
     assert.match(await (await fetch(base + '/__gailab/office.css')).text(), /--accent:#57458a/);
     const moved = await fetch(base + '/login-needed', { redirect: 'manual' });
     assert.equal(moved.status, 302); assert.equal(moved.headers.get('location'), '/login'); assert.equal(moved.headers.get('x-frame-options'), null);
+    // 오피스 로그인 화면 대신 업무자동화 자동 로그인으로. 1분 안에 다시 오면(자동 로그인 실패) 오피스 로그인 화면 그대로.
+    const login = await fetch(base + '/login', { redirect: 'manual' });
+    assert.equal(login.status, 302); assert.equal(login.headers.get('location'), 'http://192.168.0.115:18765/api/agent-office/enter');
+    assert.match(login.headers.get('set-cookie'), /gl_tried=1; Max-Age=60/);
+    const again = await fetch(base + '/login', { redirect: 'manual', headers: { cookie: 'gl_tried=1' } });
+    assert.equal(again.status, 302); assert.equal(again.headers.get('location'), '/login');   // 가짜 오피스의 응답이 그대로 온다
+    assert.equal((await fetch(base + '/login?manual=1', { redirect: 'manual' })).headers.get('location'), '/login');
     assert.equal(seen[0].host, `127.0.0.1:${gatewayPort}`);          // Host 그대로 (오피스 쿠키 이름·같은 출처 검사)
     assert.equal(seen[0].enc, undefined); assert.ok(seen[0].xff);
     const echoed = await new Promise((resolve, reject) => {

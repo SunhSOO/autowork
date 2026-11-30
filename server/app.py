@@ -428,7 +428,11 @@ def create_app(db_path=None):
     @app.get('/api/agent-office/enter')
     def office_enter(request:Request):
         # 오피스 로그인은 몇 초 걸릴 수 있어 DB 트랜잭션을 잡은 채로 기다리지 않는다.
-        with connection(db_path) as c: u=authenticate(c,request)
+        try:
+            with connection(db_path) as c: u=authenticate(c,request)
+        except HTTPException:
+            # 오피스 주소로 바로 들어왔는데 회사 사이트에 로그인하지 않았으면 회사 로그인 화면으로 (로그인한 뒤 메뉴에서 열면 된다).
+            return RedirectResponse('/',status_code=303)
         url=agent_office.office_url()
         if not url: return chat_links.page('에이전트 오피스가 없습니다','이 서버에는 에이전트 오피스 주소가 설정되지 않았습니다.',404)
         if not office_signin.enabled() or urlsplit(url).hostname!=request.url.hostname: return RedirectResponse(url+'/',status_code=303)
