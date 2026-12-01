@@ -38,6 +38,7 @@ def test_sessions_list_open_continue_and_delete(env):
     # 첫 질문: Claude Sonnet. PC에 모델이 넘어간다.
     first, job = ask(e, w, '[시스템 알림] 카드 실행됨\n\n이번 주 현황 알려 줘', conversation=CID, engine='claude', model='sonnet')
     assert first['conversation'] == CID and job['model'] == 'sonnet' and job['engine'] == 'claude'
+    assert '[화면 이름](ilbom:화면)' in job['system_prompt'] and 'agents=에이전트 오피스' in job['system_prompt']   # 답에 화면 여는 단추를 넣게 한다
     done(w, job, '이번 주는 3건 마감입니다.')
     # 같은 대화를 Codex로 이어 물으면 Codex는 앞 대화를 기억하지 못하니 앞부분이 지시문에 붙는다.
     second, job2 = ask(e, w, '그중 제일 급한 건?', conversation=CID, engine='codex', session=first['session'])

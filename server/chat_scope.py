@@ -136,7 +136,11 @@ GUIDE = '''# 대화창에서 쓸 수 있는 모든 기능 (Claude·Codex 연결 
 - 주간보고: report_whoami(이번 주차), report_list_projects(주간보고 프로젝트 번호 — 업무 프로젝트 이름과 따로 있으니 꼭 여기서 확인), report_get_guidelines, report_get_my_report, report_save_my_report(초안 저장), report_submit_my_report(제출). 관리자: report_get_project_reports, report_create_summary, report_save_summary.
 - 내 팀: team_status, team_delegate, team_result.
 - confirmed=true가 필요한 도구(확정·반려·제출·삭제)는 먼저 confirmed 없이 불러 preview를 보여 주고, 사용자가 "실행해"처럼 분명히 답한 뒤에만 다시 불러. 도구가 done을 돌려주기 전에는 했다고 말하지 마. 주간보고 제출도 사용자가 내용을 확인하고 제출하라고 했을 때만.
-- 대화로 못 하는 일(메일·GitHub·구글 드라이브·AI 키 연결 설정, 프로젝트 삭제, 계정·권한)은 화면의 어느 메뉴에서 하는지 get_manual로 찾아 안내해. 비밀번호·API 키는 대화로 받지 마.'''
+- 대화로 못 하는 일(메일·GitHub·구글 드라이브·AI 키 연결 설정, 프로젝트 삭제, 계정·권한)은 화면의 어느 메뉴에서 하는지 get_manual로 찾아 안내해. 비밀번호·API 키는 대화로 받지 마.
+- 화면 열기: 사용자가 화면을 열어 달라거나 화면에서 할 일을 안내할 때는 답에 [화면 이름](ilbom:화면) 링크를 넣어. 누르면 그 화면이 바로 열려. "대화로 열 수 없다"고 하지 마.
+  화면: home=현황, tasks=일정과 업무, upload=자료 넣기, records=메일과 기록, docs=문서 작성, review=검토·확정, code=개발 구조, ai=AI 평가, contrib=팀 기여도,
+  agents=에이전트 오피스, weekly=주간보고 작성, reporting=보고서, forms=표준양식, account=내 정보·AI 연결, settings=연결 설정, projects=처음 화면(프로젝트 목록).
+  프로젝트 화면은 [일정과 업무](ilbom:tasks?p=프로젝트 이름)처럼 ?p=에 프로젝트 이름을 붙여(지금 대화의 프로젝트면 생략).'''
 
 # 원본 대화창 지시문 중 이제는 틀린 문장을 바꾼다(테스트가 남아 있지 않은지 확인한다).
 PROMPT_FIXES = [

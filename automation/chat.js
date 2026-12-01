@@ -1,6 +1,8 @@
-// ---- 대화창: 왼쪽 대화 목록(세션) + 오른쪽 대화, 입력칸 아래 AI·모델 고르기 ----
+// ---- 대화창 (Claude·ChatGPT처럼): 왼쪽 대화 목록 + 가운데 대화, 입력칸 안에 AI·모델 고르기 ----
 // 일봄의 모든 기능을 대화로 쓴다(server/chat_scope.py가 연결 대화와 같은 도구를 붙인다).
 // 대화 목록·다시 열기·지우기는 server/chat_sessions.py(/api/chat-sessions). 대화 하나 = CHAT.cid(대화 번호).
+// 답이 끝나면 쓴 도구에 맞는 화면 단추(「일정과 업무 열기」 등)를 붙이고, 답 속 [이름](ilbom:화면) 링크도 그 화면을 여는 단추로 바꾼다.
+// 답에는 스크롤을 두지 않는다(넓은 표만 그 표 안에서 옆으로 민다). 대화 전체만 한 번 스크롤된다.
 // [글, 바로 보내기]: 조회만 하는 예시는 바로 보내고, 기록·파일을 만들거나 바꾸는 예시는 입력칸에만 넣어 내용을 채워 보내게 한다.
 const CHAT_EXAMPLES=[
   ['현황·일정',[['이번 주 현황 요약해 줘',1],['이번 달 일정 달력 보여 줘',1],['기한 지난 작업 담당자별로 정리해 줘',1]]],
@@ -10,50 +12,112 @@ const CHAT_EXAMPLES=[
   ['주간보고',[['이번 주 내 주간보고 초안 써 줘',0],['내 주간보고 지금 상태 보여 줘',1]]],
   ['에이전트',[['내 팀 현황 알려 줘',1],['팀에 맡겨 줘: ',0]]],
 ];
+// 화면: [이름, 메뉴(tab), 주간보고 하위 메뉴(wk), 프로젝트 필요]
+const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['자료 넣기','upload','',1],records:['메일과 기록','records','',1],
+  docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],ai:['AI 평가','ai','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
+  agents:['에이전트 오피스','agents','',0],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
+  account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
+// 답에 쓴 도구(진행 표시 이름) → 이어서 볼 화면
+const CX_TOOL_SCREEN={'프로젝트 현황':'home','WBS 작업':'tasks','일정 달력':'tasks','작업 메모 기록':'tasks','실행 준비':'tasks','작업 바꾸기':'tasks','WBS 엑셀 만들기':'tasks',
+  '확정된 결정':'review','결정 이력':'review','검토 대기 후보':'review','변경 후보 확정·반려':'review','회의록·메일 기록':'records','원문 노트':'records','기록 넣기':'records',
+  '자료 올리기 링크':'upload','문서 목록':'docs','문서 초안 등록':'docs','보고서 초안 작성':'docs','한글 파일 만들기':'docs','제출본 확정':'docs',
+  'GitHub 후보':'code','GitHub 연결':'code','GitHub 후보 숨기기':'code','AI 평가':'ai','AI 평가 실행':'ai','팀 기여도':'contrib',
+  '내 팀':'agents','팀원에게 맡기기':'agents','맡긴 일 결과':'agents','표준양식':'forms','주간보고 한글 파일':'reporting',
+  '주간보고 주차':'weekly','주간보고 프로젝트':'weekly','주간보고 가이드라인':'weekly','내 주간보고':'weekly','주간보고 초안 저장':'weekly','주간보고 제출':'weekly',
+  '제출된 주간보고':'reporting','종합 초안 만들기':'reporting','종합보고 저장':'reporting','프로젝트 만들기':'projects','프로젝트 상태 바꾸기':'projects'};
 let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
 (()=>{
   const st=document.createElement('style');
-  st.textContent=`.cpanel{width:min(900px,calc(100vw - 32px))}.cpanel.wide{width:min(1260px,calc(100vw - 32px))}
+  st.textContent=`.cpanel{width:min(960px,calc(100vw - 32px))}
+  .cpanel.wide{position:fixed;inset:16px;width:auto;height:auto}
   #chatPanelBody{padding:0}
-  .cx{display:flex;flex:1;height:100%;min-height:0}
-  .cx-side{width:236px;flex:none;border-right:1px solid var(--ln);background:#faf9fc;display:flex;flex-direction:column;min-height:0}
+  .cx{display:flex;flex:1;height:100%;min-height:0;background:#fff}
+  .cx-side{width:248px;flex:none;border-right:1px solid #ebe9f0;background:#f8f7fa;display:flex;flex-direction:column;min-height:0}
   .cx.noside .cx-side{display:none}
-  .cx-side .top{padding:12px 12px 8px;display:flex;flex-direction:column;gap:8px;flex:none}
-  .cx-side .top .btn{width:100%;justify-content:center}
-  .cx-side input{width:100%;box-sizing:border-box;border:1px solid var(--ln2);border-radius:7px;padding:6px 9px;font:inherit;font-size:12.5px;background:#fff}
-  .cx-list{flex:1;overflow:auto;padding:0 8px 10px}
-  .cx-grp{font-size:11px;color:var(--mu);font-weight:700;margin:12px 6px 4px;letter-spacing:.4px}.cx-grp:first-child{margin-top:4px}
-  .cx-item{position:relative;padding:7px 28px 7px 9px;border-radius:7px;cursor:pointer;margin:1px 0}
-  .cx-item:hover{background:#efedf5}.cx-item.on{background:var(--ac-bg)}
+  .cx-side .top{padding:14px 12px 8px;display:flex;flex-direction:column;gap:8px;flex:none}
+  .cx-new{display:flex;align-items:center;gap:8px;width:100%;border:1px solid #e3e0ea;background:#fff;border-radius:10px;padding:8px 12px;font:inherit;font-size:13.5px;font-weight:600;color:#2b2838;cursor:pointer}
+  .cx-new:hover{border-color:var(--ac);color:var(--ac)}.cx-new:disabled{opacity:.5;cursor:default}
+  .cx-side input{width:100%;box-sizing:border-box;border:0;border-radius:8px;padding:7px 10px;font:inherit;font-size:12.5px;background:#eeecf2;outline:0}
+  .cx-side input:focus{background:#fff;box-shadow:0 0 0 1px var(--ac)}
+  .cx-list{flex:1;overflow-y:auto;padding:0 8px 12px}
+  .cx-grp{font-size:11px;color:#8a8597;font-weight:600;margin:14px 8px 4px}.cx-grp:first-child{margin-top:4px}
+  .cx-item{position:relative;padding:7px 28px 7px 10px;border-radius:8px;cursor:pointer;margin:1px 0}
+  .cx-item:hover{background:#efedf4}.cx-item.on{background:#e8e4f3}
   .cx-item .t{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#2b2838}
-  .cx-item.on .t{color:var(--ac);font-weight:600}
-  .cx-item .s{font-size:11px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-  .cx-item .del{position:absolute;right:4px;top:7px;border:0;background:none;color:#a19cae;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:5px;display:none}
-  .cx-item:hover .del{display:block}.cx-item .del:hover{background:#e3dfec;color:var(--wa)}
-  .cx-item .busy{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ac);margin-right:5px;vertical-align:1px;animation:agp 1s infinite alternate}
-  .cx-none{font-size:12.5px;color:var(--mu);padding:14px 8px;line-height:1.6}
-  .cx-main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 16px 14px;min-height:0}
-  .cx-main .cp-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
-  .cx-main .cp-head .who{flex:1;min-width:0}.cx-main .cp-head .who b{font-size:14.5px}
-  .cx-tog{border:1px solid var(--ln2);background:#fff;border-radius:7px;width:30px;height:30px;cursor:pointer;color:#5f5a70;flex:none;font-size:15px;line-height:1}
-  .cx-tog:hover{border-color:var(--ac);color:var(--ac)}
-  .cx-main .chat-log{flex:1;min-height:0;overflow:auto;padding:4px 2px}
-  .cx-box{border:1px solid var(--ln2);border-radius:12px;background:#fff;margin-top:10px;padding:8px 10px 8px}
-  .cx-box:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px var(--ac-bg)}
-  .cx-box textarea{width:100%;box-sizing:border-box;border:0;outline:0;resize:none;font:inherit;font-size:14px;min-height:46px;max-height:180px;padding:4px 2px;background:transparent}
-  .cx-bar{display:flex;align-items:center;gap:8px;margin-top:4px}
-  .cx-bar select{border:1px solid var(--ln2);border-radius:7px;padding:4px 8px;font:inherit;font-size:12.5px;background:#faf9fc;max-width:240px}
-  .cx-bar .hint{font-size:11.5px;color:var(--mu);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cx-item .s{font-size:11px;color:#8a8597;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .cx-item .del{position:absolute;right:5px;top:8px;border:0;background:none;color:#a19cae;cursor:pointer;font-size:12px;padding:3px 6px;border-radius:6px;display:none}
+  .cx-item:hover .del{display:block}.cx-item .del:hover{background:#e1dcea;color:var(--wa)}
+  .cx-item .busy,.cv-dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ac);animation:cxp 1s infinite alternate}
+  .cx-item .busy{margin-right:6px;vertical-align:1px}
+  .cx-none{font-size:12.5px;color:#8a8597;padding:14px 10px;line-height:1.7}
+  .cx-main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+  .cx-main .cp-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #f0eef4;margin:0}
+  .cx-main .cp-head .who{flex:1;min-width:0;line-height:1.3}.cx-main .cp-head .who b{font-size:14px;color:#2b2838}
+  .cx-main .cp-head .who .muted{font-size:12px}
+  .cx-tog{border:0;background:none;border-radius:8px;width:32px;height:32px;cursor:pointer;color:#6b6578;flex:none;font-size:16px}
+  .cx-tog:hover{background:#f1eff5}
+  .cx-main .chat-log{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0;display:block;max-height:none}
+  .cx-main #cpSetup{padding:0 16px}.cx-main #cpSetup:empty{display:none}.cx-main #cpSetup .card{margin:12px auto 0;max-width:760px}
+  .cv{max-width:780px;margin:0 auto;padding:22px 24px 8px}
+  .cv-u{display:flex;justify-content:flex-end;margin:6px 0 22px}
+  .cv-u .bub{background:#f1eff5;color:#1f1d2b;border-radius:18px;padding:10px 16px;max-width:78%;font-size:14.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
+  .cv-a{display:flex;gap:12px;margin:0 0 28px}
+  .cv-av{width:28px;height:28px;border-radius:50%;background:var(--ac);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none;margin-top:1px}
+  .cv-body{flex:1;min-width:0}
+  .cv-meta{font-size:12px;color:#8a8597;margin:4px 0 6px}
+  .cv-tools{font-size:12.5px;color:#6b6578;margin:0 0 8px}
+  .cv-tools summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#f5f4f8}
+  .cv-tools summary::-webkit-details-marker{display:none}.cv-tools summary:hover{background:#eeebf3}
+  .cv-tools ul{margin:6px 0 0;padding-left:20px;color:#8a8597}
+  .cv-now{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#6b6578;padding:3px 0}
+  .cv-dots{display:inline-flex;gap:4px}.cv-dots i:nth-child(2){animation-delay:.2s}.cv-dots i:nth-child(3){animation-delay:.4s}
+  @keyframes cxp{to{opacity:.2}}
+  .cv-md{font-size:14.5px;line-height:1.75;color:#1f1d2b;word-break:break-word}
+  .cv-md>div{margin:0}.cv-md .gap{height:10px}
+  .cv-md .ch{font-size:15.5px;font-weight:700;margin:18px 0 6px;color:#16141f}.cv-md .ch:first-child{margin-top:0}
+  .cv-md ul,.cv-md ol{margin:6px 0;padding-left:24px}.cv-md li{margin:4px 0}.cv-md li ul,.cv-md li ol{margin:2px 0}
+  .cv-md b{font-weight:700;color:#16141f}
+  .cv-md code{background:#f3f1f6;border-radius:5px;padding:1px 5px;font-size:13px}
+  .cv-md pre.cb{background:#1f1d2b;color:#f1eff8;border:0;border-radius:10px;padding:12px 14px;margin:10px 0;font-size:12.5px;line-height:1.55;overflow-x:auto;overflow-y:hidden;white-space:pre}
+  .cv-md .cq{border-left:3px solid #d9d3e8;background:none;border-radius:0;padding:2px 0 2px 12px;margin:8px 0;color:#4b4659}
+  .cv-md hr{border:0;border-top:1px solid #ebe9f0;margin:16px 0}
+  .cv-md .tw{overflow-x:auto;overflow-y:hidden;margin:10px 0;border:1px solid #e6e3ed;border-radius:10px}
+  .cv-md table.ct{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+  .cv-md table.ct th{background:#f8f7fa;font-weight:600;text-align:left;color:#4b4659}
+  .cv-md table.ct td,.cv-md table.ct th{padding:8px 12px;border-bottom:1px solid #eeecf2;white-space:nowrap}
+  .cv-md table.ct td{white-space:normal;min-width:60px}.cv-md table.ct tr:last-child td{border-bottom:0}
+  .cv-md a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}
+  .cv-md .pill.src{cursor:pointer}
+  .cv-go{display:inline-flex;align-items:center;gap:4px;border:1px solid #d9d3e8;background:#faf9fd;color:var(--ac);border-radius:999px;padding:1px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;vertical-align:1px;text-decoration:none}
+  .cv-go:hover{background:var(--ac);color:#fff;border-color:var(--ac)}
+  .cv-err{margin-top:8px;color:var(--wa);font-size:13px;background:#fdf3f2;border-radius:8px;padding:8px 12px}
+  .cv-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+  .cv-btn{border:0;background:none;color:#8a8597;font:inherit;font-size:12.5px;cursor:pointer;padding:4px 8px;border-radius:7px}
+  .cv-btn:hover{background:#f1eff5;color:#2b2838}
+  .cv-acts .sep{width:1px;height:14px;background:#e3e0ea;margin:0 4px}
+  .cv-body .acard{margin:10px 0}
+  .cv-empty{max-width:720px;margin:0 auto;padding:32px 24px 16px;text-align:center}
+  .cv-empty .big{width:44px;height:44px;border-radius:50%;background:var(--ac);color:#fff;display:grid;place-items:center;font-weight:700;margin:0 auto 14px;font-size:16px}
+  .cv-empty h2{font-size:22px;margin:0 0 6px;color:#16141f;font-weight:700}
+  .cv-empty p{margin:0 0 22px;color:#6b6578;font-size:13.5px}
+  .cv-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;text-align:left}
+  .cv-card{border:1px solid #e6e3ed;border-radius:12px;padding:12px 14px;background:#fff}
+  .cv-card b{display:block;font-size:12px;color:#8a8597;margin-bottom:6px;font-weight:600}
+  .cv-card button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:13px;color:#2b2838;padding:4px 6px;margin:0 -6px;border-radius:6px;cursor:pointer}
+  .cv-card button:hover{background:#f3f1f7;color:var(--ac)}
+  .cx-foot{padding:8px 16px 14px;flex:none}
+  .cx-box{max-width:780px;margin:0 auto;border:1px solid #e3e0ea;border-radius:22px;background:#fff;padding:10px 12px 8px 16px;box-shadow:0 2px 12px rgba(30,20,60,.06)}
+  .cx-box:focus-within{border-color:#cfc8e2;box-shadow:0 2px 16px rgba(30,20,60,.1)}
+  .cx-box textarea{width:100%;box-sizing:border-box;border:0;outline:0;resize:none;font:inherit;font-size:14.5px;line-height:1.6;min-height:26px;max-height:200px;padding:2px 0;background:transparent;overflow-y:auto}
+  .cx-bar{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .cx-bar select{border:0;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;background:#f3f1f6;color:#4b4659;max-width:240px;cursor:pointer;outline:0}
+  .cx-bar select:hover{background:#ebe8f1}
+  .cx-bar .hint{font-size:11.5px;color:#8a8597;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cx-bar .hint.warn{color:#a86b12}
-  .cx-main .msg.a{background:transparent;padding:4px 2px;max-width:100%}
-  .cx-main .msg.u{border-radius:14px 14px 4px 14px;max-width:80%}
-  .cx-main .msg.a table{font-size:12.5px}.cx-main .msg.a{overflow-x:auto}
-  .cx-copy{border:0;background:none;color:var(--mu);font-size:11.5px;cursor:pointer;padding:2px 0;margin-top:4px}.cx-copy:hover{color:var(--ac)}
-  .chat-ex{display:flex;flex-direction:column;gap:9px;margin-top:6px}.chat-ex .g{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .chat-ex .g b{font-size:11.5px;color:var(--mu);width:62px;flex:none}
-  .chat-ex button{border:1px solid var(--ln2);background:#fff;border-radius:14px;padding:3px 10px;font-size:12px;color:#4f4a61;cursor:pointer;text-align:left}
-  .chat-ex button:hover{border-color:var(--ac);color:var(--ac)}
-  @keyframes agp{to{opacity:.25}}`;
+  .cx-send{width:34px;height:34px;border-radius:50%;border:0;background:var(--ac);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none}
+  .cx-send svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .cx-send:disabled{background:#d9d5e2;cursor:default}
+  .cx-note{max-width:780px;margin:6px auto 0;text-align:center;font-size:11px;color:#a19cae}`;
   document.head.appendChild(st);
 })();
 // ---- 대화 번호·AI·모델 ----
@@ -62,6 +126,10 @@ function cxSel(){
   let v=null;try{v=JSON.parse(localStorage.getItem('gailab-chat-ai')||'null');}catch(e){}
   if(CHAT.ai)v=CHAT.ai;   // 다시 연 대화는 그 대화의 AI·모델로 잇는다(바꾸면 바뀐다)
   return v&&v.engine?v:(CXOPT?.default||{engine:'claude',model:''});
+}
+function cxAiName(s){
+  const e=CXOPT?.engines.find(x=>x.key===s?.engine),m=e?.models.find(x=>x.key===(s?.model||''));
+  return `${e?.name||s?.engine||'Claude'} · ${(m?.name||s?.model||'기본').split(' — ')[0]}`;
 }
 function chatExtra(){if(!CHAT.cid)CHAT.cid=cxNewId();const s=cxSel();return {conversation:CHAT.cid,engine:s.engine,model:s.model||''};}
 async function cxLoadOptions(){try{const r=await fetch('/api/chat-sessions/options');if(r.ok)CXOPT=await r.json();}catch(e){}cxDrawPicker();}
@@ -73,10 +141,38 @@ function cxDrawPicker(){
   const e=CXOPT.engines.find(x=>x.key===cur.engine),h=$('#cxHint');if(!h)return;
   if(!pcOn){h.className='hint';h.textContent='내 PC 연결이 켜지면 답해요';}
   else if(e&&!e.ready){h.className='hint warn';h.textContent=`${e.name}는 이 PC에서 준비가 안 됐어요: ${e.help}`;}
-  else if(!CXOPT.model_choice){h.className='hint';h.textContent=`모델 고르기는 연결 프로그램 ${CXOPT.model_connector}부터 돼요 (내 정보에서 다시 받기)`;}
-  else{h.className='hint';h.textContent='대화마다 AI·모델을 바꿀 수 있어요';}
+  else if(!CXOPT.model_choice){h.className='hint';h.textContent=`모델 고르기는 연결 프로그램 ${CXOPT.model_connector}부터 돼요`;}
+  else{h.className='hint';h.textContent='';}
 }
 function cxPick(v){const [engine,model]=v.split('|');const s={engine,model:model||''};CHAT.ai=s;try{localStorage.setItem('gailab-chat-ai',JSON.stringify(s));}catch(e){}cxDrawPicker();}
+// ---- 화면 열기 (답 아래 단추, 답 속 ilbom: 링크) ----
+function cxScreenOk(key){
+  const s=CX_SCREENS[key];if(!s)return false;
+  if(s[1]&&!document.querySelector(`#nav button[data-tab="${s[1]}"]${s[2]?`[data-wk="${s[2]}"]`:''}`)&&s[1]!=='agents')return false;   // 권한 없어 메뉴에 없는 화면
+  const b=s[1]&&document.querySelector(`#nav button[data-tab="${s[1]}"]${s[2]?`[data-wk="${s[2]}"]`:''}`);
+  if(b&&b.id==='wkUsers'&&b.hidden)return false;
+  return !s[3]||!!(CHAT.proj||$('#proj')?.value);
+}
+async function cxGo(key,proj){
+  const s=CX_SCREENS[key];if(!s)return;
+  if(key==='projects'){closeChat();return typeof showLanding==='function'?showLanding():null;}
+  if(s[3]){
+    const target=proj||CHAT.proj||$('#proj')?.value||'';
+    if(!target)return toast('어느 프로젝트인지 처음 화면에서 고르세요.',true);
+    if(target!==$('#proj')?.value||$('#landing')?.classList.contains('show')){if(await enterProject(target)===false)return toast(`'${target}' 프로젝트를 열지 못했어요.`,true);}
+  }
+  go(s[1],s[2]||undefined);
+  if(!$('#chatPanel')?.classList.contains('wide')&&window.innerWidth<1700)closeChat();   // 화면을 가리지 않게 닫는다(오른쪽 아래 단추로 다시 열면 대화가 그대로)
+}
+function cxGoBtn(key,label,proj){return `<button class="cv-go" onclick="cxGo('${key}'${proj?`,${JSON.stringify(proj).replace(/"/g,'&quot;')}`:''})">${esc(label||CX_SCREENS[key][0])} ↗</button>`;}
+// 답 글: [이름](ilbom:화면?p=프로젝트) → 화면 여는 단추. WBS-1.2 같은 작업 번호 → 일정과 업무로.
+function cxMd(text){
+  const links=[];
+  const src=(text||'').replace(/\[([^\]\n]+)\]\(ilbom:([a-z]+)(?:\?p=([^)\n]+))?\)/g,(all,label,key,p)=>{if(!CX_SCREENS[key])return label;links.push([key,label,p?decodeURIComponent(p.trim()):'']);return `@@CXGO${links.length-1}@@`;});
+  let html=chatMd(src);
+  html=html.replace(/@@CXGO(\d+)@@/g,(all,i)=>{const [k,l,p]=links[+i];return cxScreenOk(k)||p?cxGoBtn(k,l,p):esc(l);});
+  return html;
+}
 // ---- 대화 목록 ----
 async function cxLoadList(){
   try{const r=await fetch('/api/chat-sessions'+(CXQ?'?q='+encodeURIComponent(CXQ):''));if(r.ok)CXLIST=(await r.json()).sessions;}catch(e){}
@@ -84,20 +180,19 @@ async function cxLoadList(){
 }
 function cxDrawList(){
   const box=$('#cxList');if(!box)return;
-  if(!CXLIST.length){box.innerHTML=`<div class="cx-none">${CXQ?'찾는 대화가 없어요.':'아직 대화가 없어요.<br>오른쪽 아래 칸에 물어보면 여기에 쌓여요.'}</div>`;return;}
+  if(!CXLIST.length){box.innerHTML=`<div class="cx-none">${CXQ?'찾는 대화가 없어요.':'아직 대화가 없어요.<br>물어보면 여기에 쌓여요.'}</div>`;return;}
   const now=new Date(),day=d=>{const x=new Date(d*1000);return Math.floor((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(x.getFullYear(),x.getMonth(),x.getDate()))/86400000);};
   const grp=s=>{const d=day(s.last);return d<=0?'오늘':d===1?'어제':d<7?'지난 7일':'그 전';};
-  const hm=s=>{const x=new Date(s*1000);return day(s)<=0?`${String(x.getHours()).padStart(2,'0')}:${String(x.getMinutes()).padStart(2,'0')}`:`${x.getMonth()+1}-${x.getDate()}`;};
   let last='';box.innerHTML=CXLIST.map(s=>{const g=grp(s),head=g!==last?`<div class="cx-grp">${g}</div>`:'';last=g;
     return `${head}<div class="cx-item ${s.id===CHAT.cid?'on':''}" onclick="cxOpen('${esc(s.id)}')" title="${esc(s.title)}"><div class="t">${s.busy?'<i class="busy"></i>':''}${esc(s.title)}</div>
-      <div class="s">${esc(s.project||'모든 프로젝트')} · ${esc(s.ai)} · ${hm(s.last)}</div><button class="del" title="대화 지우기" onclick="event.stopPropagation();cxDelete('${esc(s.id)}')">✕</button></div>`;}).join('');
+      <div class="s">${esc(s.project||'모든 프로젝트')} · ${esc(s.ai)}</div><button class="del" title="대화 지우기" onclick="event.stopPropagation();cxDelete('${esc(s.id)}')">✕</button></div>`;}).join('');
 }
 let CXT=null;function cxSearch(v){CXQ=v.trim();clearTimeout(CXT);CXT=setTimeout(cxLoadList,250);}
 async function cxOpen(id){
   if(CHAT.busy)return toast('답하는 중에는 다른 대화를 열 수 없어요.',true);
   if(id===CHAT.cid)return;
   let d;try{const r=await fetch('/api/chat-sessions/'+encodeURIComponent(id));if(!r.ok)throw 0;d=await r.json();}catch(e){return toast('대화를 열지 못했어요.',true);}
-  const msgs=[];d.turns.forEach(t=>{msgs.push({role:'u',text:t.q});msgs.push({role:'a',text:t.a||'',tools:t.tools||[],err:t.status==='done'?'':(t.err||(t.status==='error'?'답을 받지 못했어요':''))});});
+  const msgs=[];d.turns.forEach(t=>{msgs.push({role:'u',text:t.q});msgs.push({role:'a',text:t.a||'',tools:t.tools||[],ai:{engine:t.engine,model:t.model},err:t.status==='done'?'':(t.err||(t.status==='error'?'답을 받지 못했어요':''))});});
   CHAT={sid:d.session||'',cid:d.id,proj:d.project||'',msgs,busy:false,note:'',ai:{engine:d.engine,model:d.model||''}};
   chatPanelRender();if(window.innerWidth<760)cxSide(false);
 }
@@ -112,52 +207,70 @@ function cxSide(show){
   $('#chatPanelBody .cx')?.classList.toggle('noside',!CXSIDE);
 }
 try{const v=localStorage.getItem('gailab-chat-side');CXSIDE=v===null?window.innerWidth>=760:v==='1';}catch(e){CXSIDE=true;}
-// ---- 패널 그리기 (원래 패널을 두 칸으로) ----
+// ---- 대화 그리기 ----
+const CX_SEND='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+function cxGrow(t){t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px';}
+chatHtml=function(){
+  const who=LEADNAME||'대표 에이전트',av=esc(who.slice(0,1));
+  if(!CHAT.msgs.length){
+    if(!chatReady())return '';   // 준비 전에는 위의 연결 안내만
+    const home=(CHAT.proj===undefined?chatContext():CHAT.proj)==='';
+    return `<div class="cv-empty"><div class="big">${av}</div><h2>무엇을 도와드릴까요?</h2>
+      <p>${esc(who)}가 일봄의 기록을 조회하고, 문서를 만들고, 팀에 일을 맡겨요. ${home?'바꾸는 일은 먼저 보여 드리고 “실행해”라고 하면 진행해요.':'작업 변경은 카드의 <b>실행</b>을, 확정·제출은 “실행해”라고 답해야 진행돼요.'}</p>
+      <div class="cv-cards">${CHAT_EXAMPLES.map(([g,xs])=>`<div class="cv-card"><b>${esc(g)}</b>${xs.map(([x,go])=>`<button onclick="chatExample(this)" title="${go?'누르면 바로 물어봐요':'입력칸에 넣어요. 내용을 채워 보내세요'}">${esc(x.trim())}${go?'':' …'}</button>`).join('')}</div>`).join('')}</div></div>`;
+  }
+  return `<div class="cv">${CHAT.msgs.map((m,mi)=>{
+    if(m.role==='u')return `<div class="cv-u"><div class="bub">${esc(m.text)}</div></div>`;
+    const tools=m.tools||[],live=m.busy&&!m.text;
+    const toolLine=live?`<div class="cv-now"><span class="cv-dots"><i></i><i></i><i></i></span>${tools.length?esc(tools[tools.length-1])+' 확인 중':'생각하는 중'}</div>`
+      :tools.length?`<details class="cv-tools"><summary>✓ 도구 ${tools.length}개 사용 · ${esc([...new Set(tools)].slice(0,3).join(', '))}${new Set(tools).size>3?' 외':''}</summary><ul>${tools.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:'';
+    const screens=m.busy?[]:[...new Set(tools.map(x=>CX_TOOL_SCREEN[x]).filter(Boolean))].filter(cxScreenOk).slice(0,4);
+    const prevQ=[...CHAT.msgs.slice(0,mi)].reverse().find(x=>x.role==='u')?.text||'';
+    const acts=m.busy?'':`<div class="cv-acts">${m.text?`<button class="cv-btn" onclick="cxCopy(${mi})">복사</button>`:''}${prevQ&&mi===CHAT.msgs.length-1?`<button class="cv-btn" onclick="cxRetry(${mi})">다시 묻기</button>`:''}
+      ${screens.length?`<span class="sep"></span>${screens.map(k=>cxGoBtn(k,CX_SCREENS[k][0]+' 열기')).join('')}`:''}</div>`;
+    return `<div class="cv-a"><div class="cv-av">${av}</div><div class="cv-body"><div class="cv-meta">${esc(who)} · ${esc(cxAiName(m.ai))}</div>${toolLine}
+      ${m.text?`<div class="cv-md">${cxMd(m.text)}</div>`:''}${(m.actions||[]).map((a,ai)=>actionCard(mi,ai,a)).join('')}${m.err?`<div class="cv-err">${esc(m.err)}</div>`:''}${acts}</div></div>`;
+  }).join('')}</div>`;
+};
+drawChat=function(){
+  $('#chatFab')?.classList.toggle('busy',CHAT.busy);   // 패널이 닫혀 있어도 답하는 중이면 단추에 점
+  const el=$('#chatLog');if(!el)return;const stick=el.scrollHeight-el.scrollTop-el.clientHeight<120;el.innerHTML=chatHtml();if(stick)el.scrollTop=el.scrollHeight;
+  cxSendState();
+};
+function cxSendState(){const b=$('#chatSend');if(b){b.disabled=CHAT.busy||!chatReady();b.title=CHAT.busy?'답하는 중…':'보내기 (Enter)';b.innerHTML=CX_SEND;}}
+function cxCopy(i){const m=CHAT.msgs[i];if(m)navigator.clipboard?.writeText(m.text).then(()=>toast('답을 복사했어요.'),()=>toast('복사하지 못했어요.',true));}
+function cxRetry(i){const q=[...CHAT.msgs.slice(0,i)].reverse().find(x=>x.role==='u')?.text;if(q)sendChat(q);}
 newChat=function(){if(CHAT.busy)return;CHAT={sid:'',cid:'',msgs:[],busy:false,note:''};chatPanelRender();setTimeout(()=>$('#chatQ')?.focus(),0);};
 chatPanelRender=function(){
   const keep=$('#chatQ')?.value||'';
   $('#chatPanelBody').innerHTML=`<div class="cx ${CXSIDE?'':'noside'}">
-    <aside class="cx-side"><div class="top"><button class="btn pri sm" onclick="newChat()" ${CHAT.busy?'disabled':''}>+ 새 대화</button>
+    <aside class="cx-side"><div class="top"><button class="cx-new" onclick="newChat()" ${CHAT.busy?'disabled':''}>＋ 새 대화</button>
       <input type="search" placeholder="대화 찾기" value="${esc(CXQ)}" oninput="cxSearch(this.value)"></div><div class="cx-list" id="cxList"></div></aside>
     <section class="cx-main"><div class="cp-head"><button class="cx-tog" onclick="cxSide()" title="대화 목록 보기·숨기기" aria-label="대화 목록">☰</button>
       <div class="who"><b>${esc(LEADNAME||'대표 에이전트')}</b><div class="muted" id="cpProj"></div></div>
-      <div class="row" style="gap:6px"><button class="btn sm" onclick="newChat()" ${CHAT.busy?'disabled':''} title="새 대화">새 대화</button><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
+      <div class="row" style="gap:6px"><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
       <div id="cpSetup"></div><div id="chatLog" class="chat-log">${chatHtml()}</div>
-      <div class="cx-box"><textarea id="chatQ" rows="2" onkeydown="chatKey(event)"></textarea>
+      <div class="cx-foot"><div class="cx-box"><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)"></textarea>
         <div class="cx-bar"><select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select><span class="hint" id="cxHint"></span>
-        <button class="btn pri sm" id="chatSend" onclick="sendChat()">${CHAT.busy?'답하는 중…':'보내기'}</button></div></div></section></div>`;
-  $('#chatQ').value=keep;chatPanelTop();cxDrawList();cxDrawPicker();
-  const el=$('#chatLog');if(el)el.scrollTop=el.scrollHeight;
+        <button class="cx-send" id="chatSend" onclick="sendChat()" aria-label="보내기">${CX_SEND}</button></div></div>
+        <div class="cx-note">AI 답은 틀릴 수 있어요. 바꾸는 일은 실행 전에 꼭 확인하세요.</div></div></section></div>`;
+  const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();
+  const el=$('#chatLog');if(el)el.scrollTop=CHAT.msgs.length?el.scrollHeight:0;   // 빈 대화는 맨 위(인사·예시)부터
   if(!CXOPT)cxLoadOptions();
 };
-// 대화 목록은 패널을 열 때와 답이 끝날 때 새로 읽는다.
+// 대화 목록은 패널을 열 때와 답이 끝날 때 새로 읽는다. 보낸 질문에는 그때 고른 AI·모델을 적어 둔다.
 const companyOpenChat=openChat;
 openChat=function(){companyOpenChat();cxLoadList();cxLoadOptions();};
 const companySendChat=sendChat;
 sendChat=async function(text){
-  const before=CHAT.msgs.length;const run=companySendChat(text);
-  if(CHAT.msgs.length>before)setTimeout(cxLoadList,600);   // 보내자마자 목록에 올린다
+  const before=CHAT.msgs.length,ai=cxSel();const run=companySendChat(text);
+  if(CHAT.msgs.length>before){CHAT.msgs[CHAT.msgs.length-1].ai={...ai};const q=$('#chatQ');if(q)cxGrow(q);drawChat();setTimeout(cxLoadList,600);}
   await run;cxLoadList();
 };
-const companyChatHtml=chatHtml;
-chatHtml=function(){
-  if(CHAT.msgs.length){
-    // 답마다 「복사」 단추를 붙인다.
-    const html=companyChatHtml(),box=document.createElement('div');box.innerHTML=html;
-    [...box.querySelectorAll('.msg.a')].forEach((el,i)=>{const m=CHAT.msgs.filter(x=>x.role==='a')[i];if(m&&m.text&&!m.busy)el.insertAdjacentHTML('beforeend',`<button class="cx-copy" onclick="cxCopy(${CHAT.msgs.indexOf(m)})">복사</button>`);});
-    return box.innerHTML;
-  }
-  if(!chatReady())return '';   // 준비 전에는 위의 연결 안내만 보인다(예시는 연결 뒤에)
-  const who=LEADNAME||'대표 에이전트',home=(CHAT.proj===undefined?chatContext():CHAT.proj)==='';
-  return `<div class="chat-empty"><p style="margin:0 0 6px"><b>${esc(who)}</b>에게 말로 시키세요. 일봄 화면에서 하는 일 대부분을 여기서 할 수 있어요.</p>
-    <p class="muted" style="margin:0 0 10px;font-size:12.5px">${home?'기록을 바꾸는 일은 바꿀 내용을 먼저 보여 드려요. “실행해”라고 답해야 진행돼요.':'작업 변경은 카드의 <b>실행</b>을, 확정·제출은 “실행해”라고 답해야 진행돼요.'}</p>
-    <div class="chat-ex">${CHAT_EXAMPLES.map(([g,xs])=>`<div class="g"><b>${esc(g)}</b>${xs.map(([x,go])=>`<button onclick="chatExample(this)" title="${go?'누르면 바로 물어봐요':'입력칸에 넣어요. 내용을 채워 보내세요'}">${esc(x.trim())}${go?'':' …'}</button>`).join('')}</div>`).join('')}</div></div>`;
-};
-function cxCopy(i){const m=CHAT.msgs[i];if(m)navigator.clipboard?.writeText(m.text).then(()=>toast('답을 복사했어요.'),()=>toast('복사하지 못했어요.',true));}
 function chatExample(b){
   const [text,go]=CHAT_EXAMPLES.flatMap(([,xs])=>xs).find(([x])=>b.textContent.startsWith(x.trim()))||[b.textContent,0];
   if(go)return sendChat(text);
-  const q=$('#chatQ');if(q){q.value=text.endsWith(' ')?text:text+'\n';q.focus();q.setSelectionRange(q.value.length,q.value.length);}
+  const q=$('#chatQ');if(q){q.value=text.endsWith(' ')?text:text+'\n';cxGrow(q);q.focus();q.setSelectionRange(q.value.length,q.value.length);}
 }
 const companyChatPanelTop=chatPanelTop;
 chatPanelTop=function(){
@@ -166,11 +279,12 @@ chatPanelTop=function(){
   const proj=CHAT.proj===undefined?chatContext():CHAT.proj;
   const name=proj&&(proj===S?.project?S?.title||proj:proj);
   const p=$('#cpProj');if(p)p.textContent=proj?`「${name}」 기준 · 다른 프로젝트·주간보고도 물어보세요`:'모든 프로젝트와 주간보고를 다뤄요';
-  const q=$('#chatQ');if(q&&chatReady())q.placeholder='무엇이든 말하세요. 예: 이번 달 일정 달력 보여 줘  (Enter 보내기 · Shift+Enter 줄바꿈)';
+  const q=$('#chatQ');if(q&&chatReady())q.placeholder='무엇이든 물어보세요  (Enter 보내기 · Shift+Enter 줄바꿈)';
+  cxSendState();
   const head=document.querySelector('#chatPanelBody .cp-head .row');
   if(head&&!head.querySelector('[data-wide]')){
     const b=document.createElement('button');b.className='btn sm';b.dataset.wide='1';
-    const panel=$('#chatPanel'),set=()=>{b.textContent=panel.classList.contains('wide')?'좁게':'넓게';b.title=panel.classList.contains('wide')?'대화창을 원래 크기로':'표·달력을 넓게 보기';};
+    const panel=$('#chatPanel'),set=()=>{b.textContent=panel.classList.contains('wide')?'작게':'크게';b.title=panel.classList.contains('wide')?'대화창을 원래 크기로':'대화창을 화면 가득';};
     b.onclick=()=>{panel.classList.toggle('wide');try{localStorage.setItem('gailab-chat-wide',panel.classList.contains('wide')?'1':'');}catch(e){}set();};
     set();head.prepend(b);
   }
@@ -178,12 +292,11 @@ chatPanelTop=function(){
 try{if(localStorage.getItem('gailab-chat-wide'))$('#chatPanel')?.classList.add('wide');}catch(e){}
 
 // ---- 처음 화면은 대화가 중심: 오른쪽 아래 대화창을 처음 화면 맨 위에 붙여 놓는다 ----
-// 같은 대화창(같은 대화)을 옮겨 붙이므로 처음 화면에서 시작한 대화를 프로젝트 안의 대화 버튼으로 이어 갈 수 있다.
+// 같은 대화창(같은 대화)을 옮겨 붙이므로 처음 화면에서 시작한 대화를 프로젝트 안의 대화 단추로 이어 갈 수 있다.
 (()=>{
   const st=document.createElement('style');
-  st.textContent=`body:has(#landing.show) #landing .cpanel{display:block;position:static;width:auto;height:min(620px,calc(100vh - 150px));box-shadow:none;border-radius:12px;margin:0 0 30px;z-index:auto}
+  st.textContent=`body:has(#landing.show) #landing .cpanel{display:block;position:static;inset:auto;width:auto;height:min(660px,calc(100vh - 140px));box-shadow:none;border-radius:14px;margin:0 0 30px;z-index:auto;overflow:hidden}
   #landing .cpanel .cp-head [data-wide],#landing .cpanel .cp-head [aria-label="닫기"]{display:none}
-  #landing .cpanel .msg.u{max-width:70%}
   #landing .lbody .page-head h1{font-size:20px}`;
   document.head.appendChild(st);
 })();
