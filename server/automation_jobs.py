@@ -46,23 +46,29 @@ class Jobs:
                 (uid,time.time()-30,time.time())).fetchone())
 
     def create(self,user,body):
-        project=body.get('project') or body.get('p')
+        # 프로젝트가 없으면 처음 화면 대화: 모든 프로젝트를 work_ 도구의 project 인자로 다룬다.
+        project=body.get('project') or body.get('p') or ''
+        if not isinstance(project,str): raise HTTPException(400,'프로젝트 이름을 확인하세요.')
         msg=body.get('message','')
         if not isinstance(msg,str) or not 0<len(msg.strip())<=32000:
             raise HTTPException(400,'질문은 1~32,000자로 입력하세요.')
-        w=self.runtime.activate()
-        with w.LOCK:
-            w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
-            self.runtime.project(w,project)
-            from gailab_automation.assistant.chat import system_prompt
-            prompt=system_prompt(self.runtime.root,project,project,dt.date.today().isoformat(),user['name'])
+        today=dt.date.today().isoformat()
+        if project:
+            w=self.runtime.activate()
+            with w.LOCK:
+                w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
+                self.runtime.project(w,project)
+                from gailab_automation.assistant.chat import system_prompt
+                prompt=chat_scope.prompt(system_prompt(self.runtime.root,project,project,today,user['name']))
+        else:
+            prompt=chat_scope.home_prompt(today,user['name'])
         # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
-        prompt=chat_scope.prompt(prompt)+'\n'+agents.chat_block(self.db_path,user)
+        prompt+='\n'+agents.chat_block(self.db_path,user)
         with connection(self.db_path) as c:
             worker=c.execute('SELECT w.connection_id FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
                 'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
                 (user['id'],time.time()-30,time.time())).fetchone()
-            if not worker: raise HTTPException(409,'내 PC 연결이 꺼져 있습니다. 최신 통합 연결 프로그램을 실행하고 Claude Code에 로그인하세요.')
+            if not worker: raise HTTPException(409,'내 PC 연결이 꺼져 있습니다. 연결 프로그램을 실행하고 대표 에이전트의 AI에 로그인하세요.')
             # Expire abandoned requests; never run two questions concurrently for one employee.
             c.execute("UPDATE automation_jobs SET status='error',events=? WHERE user_id=? AND status IN ('queued','running') AND created<?",
                 (json.dumps([{'t':'error','v':'PC 응답 시간이 초과되었습니다. 다시 질문하세요.'}],ensure_ascii=False),user['id'],time.time()-900))
@@ -87,12 +93,17 @@ class Jobs:
             with connection(self.db_path) as c:
                 row=c.execute('SELECT a.* FROM agents a JOIN agent_tasks t ON t.agent_id=a.id WHERE t.id=?',(job['agent_task_id'],)).fetchone()
             agent=dict(row) if row else {'lead':0,'can_write':0}
+        home=not job['project'] and agent is None   # 처음 화면 대화: 한 프로젝트에 묶인 기본 도구 없이
         # 연결 대화와 같은 업무·주간보고 도구(server/chat_scope.py). 이 도구들은 업무 앱 잠금을 스스로 잡으니 잠금 밖에서 부른다.
         if chat_scope.owns(name):
             state=self.app.state if self.app is not None else None
             return chat_scope.call(self.runtime,user,agent,name,args,base,
-                {'key':getattr(state,'link_key',''),'db_path':self.db_path},getattr(state,'weekly_call',None))
-        extra=chat_scope.tools(self.runtime,user,agent) if name is None else []
+                {'key':getattr(state,'link_key',''),'db_path':self.db_path},getattr(state,'weekly_call',None),home)
+        extra=chat_scope.tools(self.runtime,user,agent,home) if name is None else []
+        if home:
+            if name is None: return {'tools':extra+agents.lead_tools(home=True)}
+            if name not in {t['name'] for t in agents.LEAD_TOOLS}: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
+            return agents.lead_tool(self.db_path,self.runtime,job,user,name,args if isinstance(args,dict) else {})
         w=self.runtime.activate()
         with w.LOCK:
             w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
@@ -107,7 +118,7 @@ class Jobs:
             for s in schemas:
                 if 'input_schema' in s: s['inputSchema']=s.pop('input_schema')
                 s.pop('output_schema',None)
-            schemas=agents.tools_for(job,schemas,agent)
+            schemas=agents.tools_for(schemas,agent)
             if name is None: return {'tools':schemas+extra}
             spec=next((s for s in schemas if s['name']==name and 'inputSchema' in s and s not in agents.LEAD_TOOLS),None)
             if spec is None: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')

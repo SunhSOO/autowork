@@ -13,7 +13,7 @@ const definitions=[
  ['save_my_report','업무 기록을 검토해 각 업무의 dates를 먼저 기입하고 본인의 보고 초안을 임시 저장합니다. 직원은 웹에서 날짜를 수정할 수 있습니다. get_my_report의 최신 version과 get_guidelines의 guideline_version을 사용하세요. 초안 저장은 제출이 아닙니다.',{...common,version:{type:'integer'},guideline_version:{type:'integer'},sections:section},['project_id','week','version','guideline_version','sections']],
  ['submit_my_report','직원이 프로젝트, 주차와 최종 내용을 확인하고 제출을 명시적으로 지시한 경우에만 호출합니다. confirmed=true가 필요합니다. 재시도는 같은 request_key와 version을 사용하세요.',{...common,version:{type:'integer'},confirmed:{type:'boolean'},request_key:{type:'string',description:'이번 제출 요청의 고유 식별자. 재시도에는 같은 값을 사용.'}},['project_id','week','version','confirmed','request_key']],
  ['get_project_reports','관리자 전용. 프로젝트의 제출 원문과 제출 현황을 조회합니다. 미제출 초안 내용은 제공되지 않습니다.',common,['project_id','week']],
- ['create_summary','관리자 전용. 현재 제출본을 고정해 새 종합 초안을 만듭니다. 반환된 sources가 이번 종합본의 근거입니다.',common,['project_id','week']],
+ ['create_summary','관리자 전용. 현재 제출본을 고정해 새 종합보고 초안을 만듭니다. 반환된 sources가 이번 종합보고의 근거입니다.',common,['project_id','week']],
  ['save_summary','관리자 전용. create_summary가 반환한 근거 제출본만 사용하여 종합 내용을 저장합니다. 각 업무의 author에 작성자를 표시하고 없는 사실을 추가하지 마세요.',{summary_id:{type:'integer'},version:{type:'integer'},sections:section},['summary_id','version','sections']],
 ];
 const tools=definitions.map(([name,description,properties,required])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},annotations:{readOnlyHint:['get_writing_request','whoami','list_projects','get_guidelines','get_my_report','get_project_reports'].includes(name),destructiveHint:false,openWorldHint:false}}));
@@ -31,7 +31,7 @@ async function post(path,body,ms){
  if(!res.ok)throw Error(typeof data?.detail==='string'?data.detail:`보고 서버가 요청을 처리하지 못했습니다. (HTTP ${res.status})`);
  return data;
 }
-// 업무자동화 도구(work_*)는 서버가 알려 준다. 서버에 기능이 늘어도 연결을 다시 설치하지 않아도 된다.
+// 업무 도구(work_*)는 서버가 알려 준다. 서버에 기능이 늘어도 연결을 다시 설치하지 않아도 된다.
 // 주간보고 도구와 이름이 겹치지 않도록 work_ 로 시작하는 것만 받고, 서버에 닿지 못하면 다음 목록 요청 때 다시 묻는다.
 const WORK=/^work_[a-z0-9_]{1,60}$/;
 let work=null;
@@ -90,7 +90,7 @@ async function readFiles(list){
 async function run(req){
  if(req.id===undefined)return;
  const respond=result=>send({jsonrpc:'2.0',id:req.id,result});
- if(req.method==='initialize')return respond({protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(req.params?.protocolVersion)?req.params.protocolVersion:'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'weeknote',version:VERSION},instructions:'지아이랩 주간보고와 업무자동화 도구입니다. 주간보고: 웹 요청 번호가 있으면 get_writing_request로 본인 요청을 확인하고 반환된 workflow를 따르세요. 이전 대화 검색은 호스트 Claude의 기능을 사용하며 도구가 없으면 관련 기록을 사용자에게 요청하세요. 먼저 whoami와 list_projects를 확인하고 프로젝트의 가이드라인을 읽으세요. 직원이 제공하거나 허용한 자료만 사용하며, 최종 제출은 직원의 명시적인 지시를 받은 후 수행합니다. 업무자동화(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요.'});
+ if(req.method==='initialize')return respond({protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(req.params?.protocolVersion)?req.params.protocolVersion:'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'weeknote',version:VERSION},instructions:'일봄(지아이랩)의 주간보고와 업무 도구입니다. 주간보고: 웹 요청 번호가 있으면 get_writing_request로 본인 요청을 확인하고 반환된 workflow를 따르세요. 이전 대화 검색은 호스트 Claude의 기능을 사용하며 도구가 없으면 관련 기록을 사용자에게 요청하세요. 먼저 whoami와 list_projects를 확인하고 프로젝트의 가이드라인을 읽으세요. 직원이 제공하거나 허용한 자료만 사용하며, 최종 제출은 직원의 명시적인 지시를 받은 후 수행합니다. 업무(프로젝트 현황·WBS 작업·결정·회의록·문서): work_list_projects로 시작하고 반환된 guide를 따르세요.'});
  if(req.method==='ping')return respond({});
  if(req.method==='tools/list')return respond({tools:await allTools()});
  if(req.method==='resources/list')return respond({resources:(await uiResources()).map(({text,...r})=>r)});
@@ -113,7 +113,7 @@ async function run(req){
      // 대화창에 화면을 그리는 도구는 화면이 바로 쓰도록 같은 결과를 structuredContent로도 준다.
      if(spec?._meta?.ui?.resourceUri){const data=await post('/api/mcp/'+name,args,180000);return respond({content:[{type:'text',text:JSON.stringify(data)}],...(data&&typeof data==='object'&&!Array.isArray(data)?{structuredContent:data}:{})})}
    }
-   // 문서 변환·GitHub 조회는 오래 걸릴 수 있어 업무자동화 도구는 더 기다린다.
+   // 문서 변환·GitHub 조회는 오래 걸릴 수 있어 업무 도구는 더 기다린다.
    respond({content:[{type:'text',text:JSON.stringify(await post('/api/mcp/'+name,args,WORK.test(name)?120000:30000))}]});
  }catch(e){respond({isError:true,content:[{type:'text',text:e instanceof TypeError?'보고 서버 주소, 네트워크 연결 및 인증서 설정을 확인해 주세요.':e.name==='TimeoutError'?'보고 서버 응답이 늦어 기다리기를 멈췄습니다. 잠시 후 다시 시도해 주세요.':e.message}]});}
 }

@@ -1,11 +1,14 @@
 // ---- 에이전트 오피스: 대표 에이전트 하나 + 분야별로 직접 꾸리는 팀 (server/agents.py) ----
 // 왼쪽 메뉴 「에이전트 오피스」(현황 바로 아래). 맨 위 입력칸에 적고 「맡기기」 하면 대표(또는 고른 팀원)가 처리한다.
 // 대표 에이전트는 오른쪽 아래 대화창과 Claude 연결 대화에서도 응대하고 팀원에게 일을 나눠 맡긴다. 맡긴 일은 내 PC의 연결 프로그램이 차례로 처리한다.
-let AG=null,AGFILTER='all',AGTIMER=null,LEADNAME='',AGPROJ=[];
-async function ag(path,method='GET',body){
-  const r=await fetch('/api/agents'+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+let AG=null,AGFILTER='all',AGTIMER=null,AGTICK=0,LEADNAME='',AGPROJ=[];
+// quiet: 주기 확인처럼 사용자가 누르지 않은 요청은 실패해도 알림을 띄우지 않는다.
+async function ag(path,method='GET',body,quiet){
+  let r;
+  try{r=await fetch('/api/agents'+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
+  catch(e){if(!quiet)toast('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.',true);throw e;}
   let j={};try{j=await r.json();}catch(e){}
-  if(!r.ok){toast(typeof j.detail==='string'?j.detail:'처리하지 못했어요',true);throw new Error(j.detail);}
+  if(!r.ok){if(!quiet)toast(typeof j.detail==='string'?j.detail:'처리하지 못했어요',true);throw new Error(j.detail);}
   return j;
 }
 (()=>{
@@ -59,8 +62,11 @@ go=function(t,wk){
   $('#landing').classList.remove('show');TAB='agents';
   document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='agents'));
   $('#main').hidden=true;$('#wkWrap').hidden=true;$('#nav').classList.remove('open');
-  setTop();agLoad(true);clearInterval(AGTIMER);AGTIMER=setInterval(()=>{if(TAB==='agents'&&AG?.tasks?.some(x=>x.status==='waiting'||x.status==='running'))agLoad();},4000);
+  setTop();agLoad(true);clearInterval(AGTIMER);AGTICK=0;
+  // 처리 중인 일이 있으면 5초, 없어도 30초마다 확인한다(대화창에서 맡긴 일도 보이게). 화면을 가린 동안은 쉰다.
+  AGTIMER=setInterval(()=>{if(TAB!=='agents'||document.hidden)return;AGTICK++;if(agOpen()||AGTICK%6===0)agLoad();},5000);
 };
+const agOpen=()=>!!AG?.tasks?.some(x=>x.status==='waiting'||x.status==='running');
 const companySetTop=setTop;
 setTop=function(mode){
   const day=$('#today')?.closest('label');if(day)day.style.display=TAB==='agents'?'none':'';
@@ -75,13 +81,20 @@ setTop=function(mode){
   b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><span class="lb">에이전트 오피스</span><span class="cnt" id="agNavBadge" style="background:var(--ac)" hidden></span>';
   b.onclick=()=>go('agents');home.after(b);
 })();
+// fresh: 화면 전체를 다시 그린다. 주기 확인은 「맡긴 일」 표만 바꿔 입력 중인 칸·커서를 건드리지 않는다.
 async function agLoad(fresh){
-  try{AG=await ag('');}catch(e){return;}
+  const before=new Map((AG?.tasks||[]).map(x=>[x.id,x.status]));
+  try{AG=await ag('',undefined,undefined,!fresh);}
+  catch(e){if(TAB==='agents'&&(fresh||!$('#agTasks')))$('#agMain').innerHTML='<div class="ag-empty">에이전트 오피스를 불러오지 못했어요. <button class="btn sm" onclick="agLoad(true)">다시 시도</button></div>';return;}
   if(fresh||!AGPROJ.length){try{AGPROJ=(await (await fetch('/automation/api/projects')).json()).projects.map(p=>p.name);}catch(e){}}
   LEADNAME=AG.lead.name;agChatTitle();
   const open=AG.tasks.filter(x=>x.status==='waiting'||x.status==='running').length,nb=$('#agNavBadge');
   if(nb){nb.hidden=!open;nb.textContent=open;nb.title=`맡긴 일 ${open}건 처리 중`;}
-  if(TAB==='agents')agRender();
+  // 처리 중이던 일이 끝나면 알린다.
+  if(before.size){const ended=AG.tasks.filter(x=>['waiting','running'].includes(before.get(x.id))&&['done','error'].includes(x.status));
+    if(ended.length)toast(ended.length===1?`#${ended[0].id} ${ended[0].title} — ${ended[0].status==='done'?'끝났어요':'처리하지 못했어요'}`:`맡긴 일 ${ended.length}건이 끝났어요`,ended.some(x=>x.status==='error'));}
+  if(TAB!=='agents')return;
+  if(fresh||!$('#agTasks'))agRender();else agRenderTasks();
 }
 // 이 PC에서 쓸 수 있는 AI (연결 프로그램이 알려 준 것). 준비 안 된 AI의 일은 그 AI가 준비된 PC가 켜질 때까지 기다린다.
 const agEng=k=>(AG?.engines||[]).find(e=>e.key===k)||{key:k,name:k,help:''};
@@ -90,26 +103,35 @@ const agMembers=()=>AG.teams.flatMap(t=>t.agents.map(a=>({...a,team:t.name})));
 const agFind=id=>id===AG.lead.id?AG.lead:agMembers().find(x=>x.id===id);
 const agPc=()=>AG?.pc_ready
   ?`<span class="ag-pc on">● 내 PC 연결됨</span>${(AG.engines||[]).map(e=>`<span class="ag-eng ${agReady(e.key)?'on':''}" title="${esc(agReady(e.key)?'이 PC에서 쓸 수 있어요':'준비 필요: '+e.help)}">${agReady(e.key)?'✔':'✕'} ${esc(e.name)}</span>`).join('')}`
-  :'<span class="ag-pc" title="통합 연결 프로그램을 실행하면 이 PC에서 처리돼요">○ 내 PC 꺼짐 — 맡긴 일은 PC가 켜지면 처리돼요</span> <a href="#" onclick="go(\'weekly\',\'nav-account\');return false">연결하기</a>';
+  :'<span class="ag-pc" title="연결 프로그램을 실행하면 이 PC에서 처리돼요">○ 내 PC 꺼짐 — 맡긴 일은 PC가 켜지면 처리돼요</span> <a href="#" onclick="go(\'weekly\',\'nav-account\');return false">연결하기</a>';
 const agBadge=a=>{const k=a.engine||'claude';return `<span class="ag-eng sel ${agReady(k)?'on':'off'}" title="${esc(agReady(k)?'이 PC에서 처리돼요':'이 PC에서 아직 못 써요: '+agEng(k).help)}">${esc(agEng(k).name)}</span>`;};
 const agEngineField=v=>({name:'engine',label:'AI',type:'select',value:v||'claude',options:(AG.engines||[]).map(e=>[e.key,e.name+(agReady(e.key)?' — 이 PC에서 사용 가능':' — 준비 필요 ('+e.help+')')])});
 const AG_EXAMPLES=['이번 주 마감·기한 초과 작업을 위험 순으로 정리해 줘','오늘 회의록을 결정·할 일·담당으로 요약해 문서 초안으로 등록해 줘',
   '검토 대기 변경 후보마다 근거와 영향 받는 작업을 정리해 줘','이번 주 내 주간보고 초안을 써 줘','최종보고서 초안이 확정된 결정과 맞는지 검토해 줘'];
-function agRender(){
-  const L=AG.lead,teams=AG.teams,tk=AG.tasks.filter(x=>AGFILTER==='all'||x.status===AGFILTER);
+function agRenderTasks(){const el=$('#agTasks');if(el)el.innerHTML=agTasksHtml();}
+function agTasksHtml(){
+  const tk=AG.tasks.filter(x=>AGFILTER==='all'||x.status===AGFILTER);
   const when=s=>{const d=new Date(s*1000);return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
   const origin={web:'화면',chat:'대화',lead:'대표가 나눔'};
+  return `<div class="ag-sec"><h3>맡긴 일</h3><div class="ag-tabs">${[['all','전체'],['waiting','대기'],['running','작업 중'],['done','완료'],['error','실패']].map(([k,v])=>`<button class="${AGFILTER===k?'on':''}" onclick="AGFILTER='${k}';agRenderTasks()">${v} ${k==='all'?AG.tasks.length:AG.tasks.filter(x=>x.status===k).length}</button>`).join('')}</div></div>
+  ${tk.length?`<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>번호</th><th>에이전트</th><th>맡긴 일</th><th>프로젝트</th><th>상태</th><th>맡긴 곳</th><th>시각</th><th></th></tr></thead><tbody>
+    ${tk.map(x=>`<tr class="${x.result?'click':''}" ${x.result?`onclick="agResult(${x.id})" title="결과 보기"`:''}><td>#${x.id}</td><td>${esc(x.agent)}</td><td>${esc(x.title)}</td><td>${esc(x.project||'')}</td><td><span class="ag-st ${x.status}">${esc(x.status_label)}</span></td><td>${origin[x.origin]||''}</td><td>${when(x.updated)}</td>
+      <td style="white-space:nowrap" onclick="event.stopPropagation()">${x.result?`<button class="btn sm" onclick="agResult(${x.id})">결과 보기</button>`:''}${x.status==='waiting'?` <button class="btn sm warn" onclick="agCancel(${x.id})">취소</button>`:''}${x.status==='running'?` <button class="btn sm warn" onclick="agCancel(${x.id},true)">중지</button>`:''}${x.status==='error'||x.status==='canceled'?` <button class="btn sm" onclick="agRetry(${x.id})">다시 맡기기</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
+    :'<div class="ag-empty">맡긴 일이 없어요. 맨 위 칸에 적고 <b>맡기기</b>를 누르거나, 대화창에서 대표에게 “○○팀에 맡겨 줘”라고 말해 보세요.</div>'}`;
+}
+function agRender(){
+  const L=AG.lead,teams=AG.teams;
   const keep={req:$('#agReq')?.value||'',who:$('#agWho')?.value||'',proj:$('#agProj')?.value||''};
   const cur=keep.proj||(AGPROJ.includes($('#proj')?.value)?$('#proj').value:AGPROJ[0]||'');
   $('#agMain').innerHTML=`<div class="ag-head"><div><h2>에이전트 오피스</h2>
     <p class="sub">대표 에이전트에게 적어 맡기면 직접 하거나 맞는 팀원에게 나눠 맡겨요. 처리는 내 PC의 AI가 하고, 결과는 아래 「맡긴 일」에 남아요.</p></div>
     <div class="ag-pcline">${agPc()}</div></div>
   <div class="card ag-quick"><div class="top"><div class="ag-av">${esc(L.name.slice(0,1))}</div>
-    <div class="who"><b style="font-size:15px">${esc(L.name)}</b> <span class="badge purple">대표</span> ${agBadge(L)}
+    <div class="who"><b style="font-size:15px">${esc(L.name)}</b> ${/대표/.test(L.name)?'':'<span class="badge purple">대표</span> '}${agBadge(L)}
       <div class="muted" style="font-size:12.5px;margin-top:2px">${L.instructions?esc(L.instructions):'오른쪽 아래 대화창에서도 이 대표가 응대해요.'}</div></div>
     <button class="btn sm" onclick="agLeadEdit()">대표 설정</button></div>
     <textarea id="agReq" placeholder="무엇을 맡길까요? 예: 이번 주 마감 위험을 정리하고 주간보고 초안까지 써 줘  (Ctrl+Enter 맡기기)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();agQuick();}">${esc(keep.req)}</textarea>
-    <div class="ft"><label>누구에게 <select class="sm" id="agWho"><option value="${L.id}">${esc(L.name)} (대표 · 알아서 나눠 맡김)</option>
+    <div class="ft"><label>누구에게 <select class="sm" id="agWho"><option value="${L.id}">${esc(L.name)} (${/대표/.test(L.name)?'':'대표 · '}알아서 나눠 맡김)</option>
       ${teams.filter(t=>t.agents.length).map(t=>`<optgroup label="${esc(t.name)}">${t.agents.map(a=>`<option value="${a.id}" ${String(a.id)===keep.who?'selected':''}>${esc(a.name)} — ${esc(a.role||'')}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>프로젝트 <select class="sm" id="agProj">${AGPROJ.map(p=>`<option ${p===cur?'selected':''}>${esc(p)}</option>`).join('')||'<option value="">(프로젝트 없음)</option>'}</select></label>
       <span class="sp"></span><button class="btn sm" onclick="agQuickChat()" title="오른쪽 대화창에서 대표와 주고받으며 처리해요">대화로 하기</button><button class="btn sm pri" onclick="agQuick()">맡기기</button></div>
@@ -125,11 +147,7 @@ function agRender(){
     :`<div class="card"><b>추천 팀으로 시작하기</b> <span class="muted" style="font-size:12.5px">누르면 팀원과 역할이 채워진 팀이 생겨요. 이름·역할은 나중에 마음대로 고쳐요.</span>
       <div class="ag-presets" style="margin-top:12px">${agPresetCards()}</div>
       <div style="margin-top:10px"><button class="btn sm" onclick="agTeamEdit()">빈 팀 직접 만들기</button></div></div>`}
-  <div class="ag-sec"><h3>맡긴 일</h3><div class="ag-tabs">${[['all','전체'],['waiting','대기'],['running','작업 중'],['done','완료'],['error','실패']].map(([k,v])=>`<button class="${AGFILTER===k?'on':''}" onclick="AGFILTER='${k}';agRender()">${v} ${k==='all'?AG.tasks.length:AG.tasks.filter(x=>x.status===k).length}</button>`).join('')}</div></div>
-  ${tk.length?`<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>번호</th><th>에이전트</th><th>맡긴 일</th><th>프로젝트</th><th>상태</th><th>맡긴 곳</th><th>시각</th><th></th></tr></thead><tbody>
-    ${tk.map(x=>`<tr class="${x.result?'click':''}" ${x.result?`onclick="agResult(${x.id})" title="결과 보기"`:''}><td>#${x.id}</td><td>${esc(x.agent)}</td><td>${esc(x.title)}</td><td>${esc(x.project||'')}</td><td><span class="ag-st ${x.status}">${esc(x.status_label)}</span></td><td>${origin[x.origin]||''}</td><td>${when(x.updated)}</td>
-      <td style="white-space:nowrap" onclick="event.stopPropagation()">${x.result?`<button class="btn sm" onclick="agResult(${x.id})">결과 보기</button>`:''}${x.status==='waiting'?` <button class="btn sm warn" onclick="agCancel(${x.id})">취소</button>`:''}${x.status==='error'||x.status==='canceled'?` <button class="btn sm" onclick="agRetry(${x.id})">다시 맡기기</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
-    :'<div class="ag-empty">맡긴 일이 없어요. 맨 위 칸에 적고 <b>맡기기</b>를 누르거나, 대화창에서 대표에게 “○○팀에 맡겨 줘”라고 말해 보세요.</div>'}`;
+  <div id="agTasks">${agTasksHtml()}</div>`;
 }
 const agPresetCards=()=>AG.presets.map(p=>`<button class="ag-preset" onclick="agPresetAdd('${esc(p.key)}')"><b>${esc(p.name)}</b> <span class="badge purple" style="font-size:11px">${esc(p.field)}</span><div>${esc(p.description)}</div><div>팀원 ${p.members}명 · 누르면 바로 만들어요</div></button>`).join('');
 // 간단한 입력 창. del: 왼쪽 아래 빨간 단추(지우기·빼기)
@@ -147,7 +165,7 @@ function agForm(title,fields,submit,okText='저장',del){
 }
 function agLeadEdit(){
   agForm('대표 에이전트 설정',[{name:'name',label:'이름',value:AG.lead.name,req:true,max:30},
-    agEngineField(AG.lead.engine),{name:'instructions',label:'대표 지침',type:'area',value:AG.lead.instructions,ph:'예: 답은 세 줄 요약부터. 일정 관련 일은 일정관리팀에 먼저 맡겨.',help:'대화창과 Claude 연결 대화에서 이 지침대로 응대해요. 대화창은 여기서 고른 AI로 답해요 (Claude가 아니면 대화가 이어지지 않고 질문마다 새로 시작해요).'}],
+    agEngineField(AG.lead.engine),{name:'instructions',label:'대표 지침',type:'area',value:AG.lead.instructions,ph:'예: 답은 세 줄 요약부터. 일정 관련 일은 일정관리팀에 먼저 맡겨.',help:'대화창과 Claude·Codex 연결 대화에서 이 지침대로 응대해요. 대화창은 여기서 고른 AI로 답해요 (Claude가 아니면 대화가 이어지지 않고 질문마다 새로 시작해요).'}],
     async v=>{AG=await ag('/lead','PUT',v);LEADNAME=AG.lead.name;agChatTitle();agRender();toast('대표 에이전트를 고쳤어요.');});
 }
 function agTeamNew(){
@@ -174,7 +192,7 @@ async function agPresetAdd(k){
 async function agTeamDel(id){const t=AG.teams.find(x=>x.id===id);if(!confirm(`'${t.name}' 팀과 팀원 ${t.agents.length}명을 지울까요? 대기 중인 일은 취소돼요.`))return false;AG=await ag('/teams/'+id,'DELETE');agRender();toast('팀을 지웠어요.');}
 function agMemEdit(teamId,id){
   const a=id?agMembers().find(x=>x.id===id):{can_write:false};
-  agForm(id?'팀원 설정':'팀원 추가',[{name:'name',label:'이름',value:a.name,req:true,max:30,ph:'예: 일정 점검'},{name:'role',label:'역할',value:a.role,max:200,ph:'예: 기한 초과·이번 주 마감 작업을 위험 순으로 정리'},
+  agForm(id?'팀원 설정':'팀원 추가',[{name:'name',label:'이름',value:a.name,req:true,max:30,ph:'예: 일정 담당'},{name:'role',label:'역할',value:a.role,max:200,ph:'예: 기한 초과·이번 주 마감 작업을 위험 순으로 정리'},
     {name:'instructions',label:'지침',type:'area',value:a.instructions,ph:'예: 표로 정리하고 근거 노트를 붙여'},
     agEngineField(a.engine),{name:'can_write',label:'기록까지 남길 수 있음 (작업 메모·문서 초안 등록)',type:'check',value:a.can_write,help:'끄면 조회만 해요. 일정 변경·삭제·확정 같은 실행은 팀원 에이전트가 할 수 없어요(대표와 대화로 해요).'}],
     async v=>{AG=await ag(id?'/members/'+id:'/members',id?'PUT':'POST',id?v:{...v,team_id:teamId});agRender();toast(id?'팀원을 고쳤어요.':'팀원을 추가했어요.');},id?'저장':'추가',
@@ -190,16 +208,20 @@ async function agQuick(){
   if(!request)return toast('맡길 일을 적어 주세요.',true);
   if(!project)return toast('먼저 프로젝트를 만드세요 (처음 화면).',true);
   const t=await ag('/tasks','POST',{agent_id:id,project,request});
-  $('#agReq').value='';AGFILTER='all';await agLoad();
-  toast(`#${t.id} ${t.agent}에게 맡겼어요. ${AG.pc_ready?'곧 처리해요.':'내 PC가 켜지면 처리해요.'}`);
+  $('#agReq').value='';AGFILTER='all';await agLoad(true);
+  // 맡은 에이전트의 AI가 이 PC에서 준비됐는지로 안내한다(다른 AI만 있으면 그 일은 대기로 남는다).
+  const eng=agFind(id)?.engine||'claude';
+  toast(`#${t.id} ${t.agent}에게 맡겼어요. ${agReady(eng)?'곧 처리해요.':AG.pc_ready?`이 PC에 ${agEng(eng).name}가 준비되면 처리해요.`:'내 PC가 켜지면 처리해요.'}`);
 }
 // 「대화로 하기」: 오른쪽 대화창(대표)에 그대로 보낸다. 대화창은 지금 들어가 있는 프로젝트 기준이다.
 async function agQuickChat(){
   const text=$('#agReq').value.trim(),project=$('#agProj').value;
   if(!text)return toast('대화창에 보낼 내용을 적어 주세요.',true);
-  if(project&&project!==$('#proj')?.value&&typeof enterProject==='function'){await enterProject(project);go('agents');}
+  if(CHAT.busy)return toast('대화창이 앞의 질문에 답하는 중이에요. 끝난 뒤에 보내 주세요.',true);
+  if(!chatReady()){openChat();return;}   // 대화창이 준비 안내를 보여 준다. 적은 글은 그대로 둔다.
+  if(project&&project!==$('#proj')?.value){await enterProject(project);go('agents');toast(`대화창 프로젝트를 「${project}」로 바꿨어요.`);}
   if(!$('#proj')?.value)return toast('대화할 프로젝트를 먼저 고르세요 (처음 화면).',true);
-  $('#agReq').value='';if(typeof openChat==='function'){openChat();sendChat(text);}
+  $('#agReq').value='';openChat();sendChat(text);
 }
 async function agRetry(id){
   const t=await ag('/tasks/'+id);const w=$('#agWho');
@@ -213,10 +235,15 @@ async function agResult(id){const t=await ag('/tasks/'+id);const ov=document.cre
   <div class="ag-res msg a" style="white-space:normal">${t.result?(typeof chatMd==='function'?chatMd(t.result):esc(t.result)):'(아직 결과가 없어요)'}</div>
   <div class="ft">${t.result?'<button class="btn" data-copy>결과 복사</button><button class="btn" data-chat title="이 결과를 대화창에 붙여 이어서 물어봐요">대화로 이어 가기</button>':''}<button class="btn pri" data-x>닫기</button></div></div>`;
   ov.onclick=e=>{if(e.target===ov||e.target.dataset.x!==undefined)ov.remove();};
-  ov.querySelector('[data-copy]')?.addEventListener('click',()=>{navigator.clipboard?.writeText(t.result).then(()=>toast('결과를 복사했어요.'));});
-  ov.querySelector('[data-chat]')?.addEventListener('click',()=>{ov.remove();if(!$('#proj')?.value)return toast('대화할 프로젝트를 먼저 고르세요.',true);openChat();const q=$('#chatQ');if(q){q.value=`#${t.id} ${t.agent}의 결과를 이어서 봐 줘:\n\n${t.result.slice(0,3000)}\n\n`;q.focus();}});
+  // 회사 서버는 http라 navigator.clipboard가 없다. copyText는 그때 다른 방법으로 복사한다.
+  ov.querySelector('[data-copy]')?.addEventListener('click',()=>copyText(t.result,'결과를 복사했어요.'));
+  // 결과 전문은 대표가 team_result 도구로 읽는다(붙여 넣으면 길이 제한에 잘린다).
+  ov.querySelector('[data-chat]')?.addEventListener('click',()=>{ov.remove();if(!$('#proj')?.value)return toast('대화할 프로젝트를 먼저 고르세요.',true);openChat();const q=$('#chatQ');if(q){q.value=`#${t.id} 결과를 이어서 봐 줘. `;q.focus();}});
   document.body.appendChild(ov);}
-async function agCancel(id){await ag('/tasks/'+id+'/cancel','POST');await agLoad();toast('취소했어요.');}
+async function agCancel(id,running){
+  if(running&&!confirm(`#${id} 일을 중지할까요?`))return;
+  await ag('/tasks/'+id+'/cancel','POST');await agLoad(true);toast(running?'중지했어요.':'취소했어요.');
+}
 function agTalk(){if(typeof openChat==='function'){if(!$('#proj').value)return toast('대화할 프로젝트를 먼저 고르세요 (처음 화면).',true);openChat();}}
 // 오른쪽 아래 대화창 = 대표 에이전트
 function agChatTitle(){

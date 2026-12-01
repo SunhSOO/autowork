@@ -1,9 +1,9 @@
-// 예전 Claude 연결 프로그램을 쓰는 직원에게 다시 설치하라고 팝업으로 알린다 (업무자동화·주간보고 화면 공통).
+// 예전 연결 프로그램을 쓰는 직원에게 다시 설치하라고 팝업으로 알린다 (일봄·주간보고 화면 공통).
 // 서버(/api/connector-status)는 연결 프로그램이 요청마다 보내는 버전으로 예전 연결을 찾는다.
 // 「나중에」를 누르면 그날은 다시 띄우지 않는다. 다시 설치하면 그 PC의 이전 연결 키는 새 프로그램이 해제한다.
 (function(){
 'use strict';
-if(window.top!==window)return;   // 업무자동화 안에 들어간 주간보고 화면에서는 띄우지 않는다(바깥 화면이 띄운다)
+if(window.top!==window)return;   // 일봄 안에 들어간 주간보고 화면에서는 띄우지 않는다(바깥 화면이 띄운다)
 var KEY='gailab-connector-later', shown=false;
 function today(){var d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -40,7 +40,7 @@ function show(s){
   var windows=s.outdated.some(function(c){return c.windows});
   var rows=s.outdated.map(function(c){return '<li>'+esc(c.label)+' <span style="color:#6b7280">· '+esc(APP[c.app]||c.app)+' · '+(c.client_version?'버전 '+esc(c.client_version):'예전 버전')+(c.last_seen?' · 최근 사용 '+esc(String(c.last_seen).slice(0,10)):'')+'</span></li>'}).join('');
   var box=el('<div role="dialog" aria-modal="true" aria-labelledby="gailab-upd-title" style="'+CSS+'"><div style="background:#fff;color:#1f2937;border-radius:14px;max-width:520px;width:calc(100% - 32px);box-shadow:0 20px 50px rgba(0,0,0,.25);padding:24px 26px">'+
-    '<h2 id="gailab-upd-title" style="margin:0 0 6px;font-size:18px">Claude 연결 프로그램을 새로 설치해 주세요</h2>'+
+    '<h2 id="gailab-upd-title" style="margin:0 0 6px;font-size:18px">연결 프로그램을 새로 설치해 주세요</h2>'+
     '<div data-body><p style="margin:0 0 12px;color:#4b5563;line-height:1.6">새 버전 <b>'+esc(s.latest)+'</b>이 나왔습니다. 다시 설치하면 이 PC의 이전 연결이 새것으로 바뀌고, 이전 연결 키는 자동으로 해제됩니다.</p>'+
     '<div style="background:#f3f4f6;border-radius:10px;padding:10px 14px;margin-bottom:12px"><b style="font-size:13px">새로 되는 것</b><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">'+s.changes.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>'+
     '<b style="font-size:13px">다시 설치가 필요한 연결</b><ul style="margin:6px 0 0;padding-left:18px;line-height:1.7;font-size:14px">'+rows+'</ul></div>'+

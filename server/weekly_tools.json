@@ -267,7 +267,7 @@
  },
  {
   "name": "create_summary",
-  "description": "관리자 전용. 현재 제출본을 고정해 새 종합 초안을 만듭니다. 반환된 sources가 이번 종합본의 근거입니다.",
+  "description": "관리자 전용. 현재 제출본을 고정해 새 종합보고 초안을 만듭니다. 반환된 sources가 이번 종합보고의 근거입니다.",
   "inputSchema": {
    "type": "object",
    "properties": {

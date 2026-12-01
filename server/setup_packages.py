@@ -45,7 +45,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo 지아이랩 주간보고가 연결된 Claude Code를 엽니다.
+echo 일봄이 연결된 Claude Code를 엽니다.
 echo Claude에서 본인 계정으로 로그인하고 주간보고 연결 확인을 요청하세요.
 call claude --plugin-dir "%~dp0weeknote"
 pause

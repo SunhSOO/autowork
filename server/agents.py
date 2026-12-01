@@ -1,11 +1,12 @@
-"""내 에이전트: 사람마다 대표 에이전트 하나와, 분야별로 직접 꾸리는 팀(팀원 에이전트들).
+"""에이전트 오피스: 사람마다 대표 에이전트 하나와, 분야별로 직접 꾸리는 팀(팀원 에이전트들).
 
-- 대표 에이전트는 챗봇이다. 일봄 화면의 대화창(질문하기)과 Claude·Codex 연결 대화에서 대표가 응대하고,
+- 대표 에이전트는 챗봇이다. 일봄 화면의 대화창과 Claude·Codex 연결 대화에서 대표가 응대하고,
   팀원에게 일을 나눠 맡긴다(team_delegate / work_agent_delegate).
 - 팀원 에이전트는 역할·지침·권한(읽기만 / 기록까지)을 가진다. 맡긴 일은 「대기」로 쌓이고,
   그 직원 PC의 연결 프로그램(자기 Claude Code)이 하나씩 가져가 처리한다(automation_jobs 와 같은 실행기).
 - 서버에는 Claude 자격 증명이 없다. 일은 맡긴 사람 본인의 PC·본인 Claude로만 돈다.
 """
+import copy
 import datetime as dt
 import json
 import time
@@ -29,16 +30,16 @@ NAME_MAX, TEXT_MAX, REQUEST_MAX = 30, 2000, 8000
 # 분야별 팀 예시. 만들 때 고르면 팀원까지 채워 주고, 고른 뒤 마음대로 고친다.
 PRESETS = {
     '문서': {'name': '문서팀', 'field': '문서 작성', 'description': '보고서·회의록·산출물 초안을 쓰고 검토합니다.', 'members': [
-        {'name': '보고서 작성', 'role': '확정된 결정과 WBS로 보고서 초안을 쓰고 문서 목록에 등록', 'instructions': '확정된 결정만 사실로 쓰고, 근거 노트를 [[이름]]으로 남긴다. 표는 간결하게.', 'can_write': True},
-        {'name': '문서 검토', 'role': '문서 초안이 확정된 결정·일정과 맞는지 확인하고 고칠 점을 정리', 'instructions': '틀린 숫자·날짜·누락을 항목별로 짚고, 고칠 문장을 제안한다.', 'can_write': False}]},
+        {'name': '보고서 담당', 'role': '확정된 결정과 WBS로 보고서 초안을 쓰고 문서 목록에 등록', 'instructions': '확정된 결정만 사실로 쓰고, 근거 노트를 [[이름]]으로 남긴다. 표는 간결하게.', 'can_write': True},
+        {'name': '검토 담당', 'role': '문서 초안이 확정된 결정·일정과 맞는지 확인하고 고칠 점을 정리', 'instructions': '틀린 숫자·날짜·누락을 항목별로 짚고, 고칠 문장을 제안한다.', 'can_write': False}]},
     '일정': {'name': '일정관리팀', 'field': '일정·WBS', 'description': 'WBS 진행을 점검하고 지연·마감 위험을 알립니다.', 'members': [
-        {'name': '일정 점검', 'role': '기한 초과·이번 주 마감·담당 없는 작업을 찾아 위험 순으로 정리', 'instructions': '작업 번호·담당·마감일을 표로. 원인은 작업 이력에서 확인된 것만.', 'can_write': False},
-        {'name': '작업 기록', 'role': '요청받은 작업의 진행 메모를 작업 이력에 남김', 'instructions': '요청에 적힌 사실만 기록하고 추측하지 않는다.', 'can_write': True}]},
+        {'name': '일정 담당', 'role': '기한 초과·이번 주 마감·담당 없는 작업을 찾아 위험 순으로 정리', 'instructions': '작업 번호·담당·마감일을 표로. 원인은 작업 이력에서 확인된 것만.', 'can_write': False},
+        {'name': '기록 담당', 'role': '요청받은 작업의 진행 메모를 작업 이력에 남김', 'instructions': '요청에 적힌 사실만 기록하고 추측하지 않는다.', 'can_write': True}]},
     '자료': {'name': '자료분석팀', 'field': '메일·회의록', 'description': '들어온 메일·회의록에서 바뀐 일정·범위를 찾아 정리합니다.', 'members': [
-        {'name': '변경 후보 정리', 'role': '검토 대기 중인 변경 후보와 근거 원문을 비교해 확정할지 판단 자료를 만듦', 'instructions': '후보마다 이전 값·새 값·근거·영향 받는 작업을 정리한다. 확정은 사람이 한다.', 'can_write': False},
-        {'name': '회의 요약', 'role': '회의록·통화 기록을 결정·할 일·담당으로 요약해 문서 초안으로 등록', 'instructions': '결정과 할 일을 나눠 쓰고 담당과 기한을 붙인다.', 'can_write': True}]},
+        {'name': '변경 분석 담당', 'role': '검토 대기 중인 변경 후보와 근거 원문을 비교해 확정할지 판단 자료를 만듦', 'instructions': '후보마다 이전 값·새 값·근거·영향 받는 작업을 정리한다. 확정은 사람이 한다.', 'can_write': False},
+        {'name': '회의록 담당', 'role': '회의록·통화 기록을 결정·할 일·담당으로 요약해 문서 초안으로 등록', 'instructions': '결정과 할 일을 나눠 쓰고 담당과 기한을 붙인다.', 'can_write': True}]},
     '품질': {'name': '품질팀', 'field': '검토·품질', 'description': '산출물과 결정이 서로 맞는지 교차 확인합니다.', 'members': [
-        {'name': '결정 대조', 'role': '현재 결정과 문서·WBS가 어긋난 곳을 찾음', 'instructions': '어긋난 곳마다 어느 쪽을 고쳐야 하는지 근거와 함께 적는다.', 'can_write': False}]},
+        {'name': '대조 담당', 'role': '현재 결정과 문서·WBS가 어긋난 곳을 찾음', 'instructions': '어긋난 곳마다 어느 쪽을 고쳐야 하는지 근거와 함께 적는다.', 'can_write': False}]},
 }
 
 
@@ -108,6 +109,7 @@ def tasks(c, user, limit=60, task_id=None):
 
 
 def overview(c, user):
+    expire(c, user['id'])   # PC가 꺼져 poll이 없어도 오래된 「작업 중」은 정리한다
     lead, teams = roster(c, user)
     engines = worker_engines(c, user['id'])
     return {'lead': lead, 'teams': teams, 'tasks': tasks(c, user), 'pc_ready': any(engines.values()), 'pc_engines': engines,
@@ -129,6 +131,7 @@ def lead_block(user, lead, teams):
     return '\n'.join([
         '', '# 너는 대표 에이전트야',
         f"이름: {lead['name']}. {user['name']}의 대표 에이전트로, 요청을 듣고 직접 답하거나 팀원 에이전트에게 일을 나눠 맡겨.",
+        '팀원에게 맡길 때 agent_id는 아래 팀원 중에서 골라. 대표인 너 자신에게는 맡길 수 없어.',
         *([f"대표 지침: {lead['instructions']}"] if lead['instructions'] else []),
         '내 팀 (대괄호 숫자가 agent_id):', roster_text(lead, teams),
         '팀원에게 맡기는 법: team_delegate 도구(agent_id, request, title). 맡긴 일은 사용자 PC에서 차례로 처리되고 결과는 team_status 로 확인해.',
@@ -157,8 +160,18 @@ def build_prompt(runtime, project, user, agent, team, lead_teams=None):
     base = system_prompt(runtime.root, project, project, dt.date.today().isoformat(), user['name'])
     if agent['lead']:
         lead, teams = lead_teams
-        return base + '\n' + lead_block(user, lead, teams)
+        return base + '\n' + lead_block(user, lead, teams) + '\n' + LEAD_TASK_BLOCK
     return base + '\n' + member_block(user, agent, team)
+
+
+# 화면 「맡기기」로 대표에게 준 일은 대화가 아니다. 위 기본 지침의 실행 카드·되묻기 대신 이것을 따른다.
+LEAD_TASK_BLOCK = '\n'.join([
+    '# 지금은 대화가 아니라 맡겨진 일이야',
+    '사용자는 이 일을 맡기고 자리를 떴어. 되묻지 말고, 기록으로 확인할 수 있는 범위에서 끝까지 처리해.',
+    '실행 카드(propose_action)는 누를 사람이 없어 쓸 수 없어. 작업 등록·수정, 변경 확정·반려, 제출본 확정, 주간보고 제출처럼 사람이 확인해야 하는 일은 하지 말고,',
+    '무엇을 어떻게 바꾸면 되는지 정리해 "### 확인이 필요한 일"에 적어. 사용자가 읽고 대화창에서 실행한다.',
+    '마지막 답은 맡긴 사람에게 보고하듯: ### 결론 → ### 확인한 내용(근거 [[노트]]) → ### 확인이 필요한 일. 짧고 분명하게, 한국어로.',
+])
 
 
 def check_project(runtime, project):
@@ -179,6 +192,7 @@ def add_task(db_path, runtime, user, body, origin='web', parent=None, prompt_loc
         lead, teams = roster(c, user)
         agent = c.execute('SELECT * FROM agents WHERE id=? AND user_id=?', (body.get('agent_id'), user['id'])).fetchone()
         if not agent: raise HTTPException(404, '에이전트를 찾을 수 없습니다.')
+        if agent['lead'] and origin != 'web': raise HTTPException(400, '대표에게는 다시 맡길 수 없습니다. 팀원의 agent_id를 고르세요.')
         agent = dict(agent); agent['can_write'] = bool(agent['can_write'])
         team = next((t for t in teams if t['id'] == agent['team_id']), None)
     def prompt():
@@ -228,12 +242,12 @@ def expire(c, user_id):
               (time.time(), user_id, time.time() - 900))
 
 
-def tools_for(job_row, schemas, agent):
-    """실행 중인 일에 줄 도구: 팀원은 권한대로, 대표(대화·대표에게 맡긴 일)는 팀 도구까지."""
-    if agent is None or agent['lead']:
+def tools_for(schemas, agent):
+    """실행 중인 일에 줄 도구: 대화창(agent None)은 전부, 대표에게 맡긴 일은 실행 카드 없이 팀 도구까지, 팀원은 권한대로."""
+    if agent is None:
         return schemas + LEAD_TOOLS
-    allowed = [s for s in schemas if s['name'] not in NO_AGENT_TOOLS and (agent['can_write'] or s['name'] not in WRITE_TOOLS)]
-    return allowed
+    allowed = [s for s in schemas if s['name'] not in NO_AGENT_TOOLS and (agent['lead'] or agent['can_write'] or s['name'] not in WRITE_TOOLS)]
+    return allowed + LEAD_TOOLS if agent['lead'] else allowed
 
 
 LEAD_TOOLS = [
@@ -247,6 +261,16 @@ LEAD_TOOLS = [
 ]
 
 
+def lead_tools(home=False):
+    """처음 화면 대화는 프로젝트가 정해져 있지 않아 team_delegate에 맡길 프로젝트를 받는다."""
+    if not home: return LEAD_TOOLS
+    out = copy.deepcopy(LEAD_TOOLS)
+    schema = out[1]['inputSchema']
+    schema['properties']['project'] = {'type': 'string', 'description': 'work_list_projects가 알려 준 프로젝트 이름 그대로'}
+    schema['required'].append('project')
+    return out
+
+
 def lead_tool(db_path, runtime, job, user, name, args):
     if name == 'team_status':
         with connection(db_path) as c:
@@ -254,7 +278,9 @@ def lead_tool(db_path, runtime, job, user, name, args):
             recent = [{k: t[k] for k in ('id', 'agent', 'title', 'status_label', 'project')} | {'result': (t['result'] or '')[:400]} for t in tasks(c, user, 15)]
         return {'teams': roster_text(lead, teams), 'recent_tasks': recent}
     if name == 'team_delegate':
-        made = add_task(db_path, runtime, user, {**args, 'project': job['project']}, origin='lead', parent=job.get('agent_task_id'), prompt_lock_held=True)
+        home = not job['project']   # 처음 화면 대화: 업무 잠금 밖에서 부르고, 프로젝트는 인자로 받는다
+        made = add_task(db_path, runtime, user, {**args, 'project': args.get('project') if home else job['project']}, origin='lead',
+                        parent=job.get('agent_task_id'), prompt_lock_held=not home)
         return {'message': f"'{made['agent']}'에게 맡겼습니다(#{made['id']}). PC에서 차례로 처리됩니다.", 'task_id': made['id']}
     if name == 'team_result':
         with connection(db_path) as c:
@@ -264,7 +290,7 @@ def lead_tool(db_path, runtime, job, user, name, args):
 
 
 def chat_block(db_path, user):
-    """화면 대화창(질문하기)도 대표 에이전트가 응대한다."""
+    """화면 대화창도 대표 에이전트가 응대한다."""
     with connection(db_path) as c:
         lead, teams = roster(c, user)
     return lead_block(user, lead, teams)
@@ -388,6 +414,10 @@ def mount_agents(app, db_path, runtime):
     def agents_task_cancel(task_id: int, u=Depends(user_dep)):
         with connection(db_path) as c:
             t = own(c, 'agent_tasks', task_id, u['id'], '맡긴 일')
-            if t['status'] != 'waiting': raise HTTPException(409, '대기 중인 일만 취소할 수 있습니다.')
+            if t['status'] not in ('waiting', 'running'): raise HTTPException(409, '이미 끝난 일입니다.')
+            if t['status'] == 'running' and t['job_id']:
+                # PC가 보내는 나머지 진행 알림은 끝난 요청이라 받지 않는다.
+                c.execute("UPDATE automation_jobs SET status='error',events=? WHERE id=? AND status IN ('queued','running')",
+                          (json.dumps([{'t': 'error', 'v': '사용자가 중지했습니다.'}], ensure_ascii=False), t['job_id']))
             c.execute("UPDATE agent_tasks SET status='canceled',updated=? WHERE id=?", (time.time(), task_id))
             return tasks(c, u, task_id=task_id)

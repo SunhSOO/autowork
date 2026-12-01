@@ -109,7 +109,7 @@ def create_app(db_path=None):
         revoke(c,row['id'])
         c.execute('DELETE FROM recovery_requests WHERE user_id=?',(row['id'],))
         audit(c,row,'password_self_reset',row['id'])
-        return {'message':'비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요. 기존 Claude 연결은 내 정보에서 다시 연결해 주세요.'}
+        return {'message':'비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요. 기존 AI 연결은 내 정보에서 다시 연결해 주세요.'}
     @app.post('/api/setup')
     def setup(body:dict,request:Request,response:Response,c=Depends(db)):
         if request.client.host not in ('127.0.0.1','::1') or request.url.hostname not in ('127.0.0.1','localhost','::1'): raise HTTPException(403,'서버 PC의 localhost에서 초기 설정해 주세요.')
@@ -295,7 +295,7 @@ def create_app(db_path=None):
         c.execute('UPDATE reports SET state=\'changes\',reason=?,version=version+1,updated=? WHERE id=?',(reason,now(),rid)); audit(c,u,'changes_requested',rid); return {'ok':True}
     def summary_for(c,sid,u):
         admin(u); r=c.execute('SELECT * FROM summaries WHERE id=?',(sid,)).fetchone()
-        if not r: raise HTTPException(404,'종합본을 찾을 수 없습니다.')
+        if not r: raise HTTPException(404,'종합보고를 찾을 수 없습니다.')
         return summary_dict(c,r)
     @app.post('/api/projects/{pid}/summaries')
     def make_summary(pid:int,body:dict,u=Depends(user),c=Depends(db)):
@@ -304,7 +304,7 @@ def create_app(db_path=None):
     def get_summary(sid:int,u=Depends(user),c=Depends(db)): return summary_for(c,sid,u)
     def update_summary(c,sid,u,body):
         s=summary_for(c,sid,u)
-        if s['state']=='final' or body.get('version')!=s['version']: raise HTTPException(409,'확정본이거나 다른 창에서 수정되었습니다. 새 종합본을 만들거나 다시 불러와 주세요.')
+        if s['state']=='final' or body.get('version')!=s['version']: raise HTTPException(409,'확정본이거나 다른 창에서 수정되었습니다. 새 종합보고를 만들거나 다시 불러와 주세요.')
         sections=validate_sections(body.get('sections'),summary=True)
         c.execute('UPDATE summaries SET sections=?,version=version+1,updated=?,editor_id=? WHERE id=?',(json.dumps(sections,ensure_ascii=False),now(),u['id'],sid)); audit(c,u,'summary_updated',sid); return summary_for(c,sid,u)
     @app.put('/api/summaries/{sid}')
@@ -312,8 +312,8 @@ def create_app(db_path=None):
     @app.post('/api/summaries/{sid}/finalize')
     def finalize(sid:int,body:dict,u=Depends(user),c=Depends(db)):
         s=summary_for(c,sid,u)
-        if s['state']=='final' or s['version']!=body.get('version'): raise HTTPException(409,'최신 종합 초안을 확인해 주세요.')
-        if s['stale']: raise HTTPException(409,'직원 보고 또는 보고 대상자가 변경되었습니다. 최신 제출본으로 새 종합본을 생성해 주세요.')
+        if s['state']=='final' or s['version']!=body.get('version'): raise HTTPException(409,'최신 종합보고 초안을 확인해 주세요.')
+        if s['stale']: raise HTTPException(409,'직원 보고 또는 보고 대상자가 변경되었습니다. 최신 제출본으로 새 종합보고를 만들어 주세요.')
         targets={x['id'] for x in s['targets']}; supplied={x['user_id'] for x in s['sources']}
         if targets-supplied and body.get('allow_missing') is not True: raise HTTPException(409,'미제출 직원이 있습니다. 미포함 대상자를 확인하고 확정해 주세요.')
         sections=validate_sections(s['sections'],complete=True,summary=True)
@@ -389,7 +389,7 @@ def create_app(db_path=None):
     def setup_package(body:dict,request:Request,u=Depends(user),c=Depends(db)):
         kind=body.get('app')
         if kind not in ('desktop','code','codex'): raise HTTPException(422,'연결할 앱 종류를 선택해 주세요.')
-        conn=add_conn({'app':kind,'label':'간편 연결 · '+{'desktop':'Desktop','code':'Code','codex':'Codex'}[kind]},u,c)
+        conn=add_conn({'app':kind,'label':{'desktop':'수동 연결 · Desktop','code':'수동 연결 · Code','codex':'연결 프로그램 · Codex'}[kind]},u,c)
         server_url=os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url).rstrip('/')
         content,extension=personal_package(ROOT,kind,server_url,conn['token'])
         filename=f'gailab-{kind}-{u["username"]}.{extension}'
@@ -512,7 +512,7 @@ def create_app(db_path=None):
     def download(name:str,u=Depends(user)):
         if name not in ['weeknote-desktop.mcpb','weeknote-code.zip']: raise HTTPException(404)
         path=ROOT/'downloads'/name
-        if not path.is_file(): raise HTTPException(404,'연결 패키지가 아직 준비되지 않았습니다.')
+        if not path.is_file(): raise HTTPException(404,'연결 파일이 아직 준비되지 않았습니다.')
         return FileResponse(path,filename=name)
     mimetypes.add_type('application/javascript','.mjs')
     static=ROOT/'static'; static.mkdir(exist_ok=True)

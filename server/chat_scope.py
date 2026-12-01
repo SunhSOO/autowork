@@ -41,25 +41,33 @@ def _weekly(user):
     return out
 
 
-def _work(runtime, user):
+def _work(runtime, user, keep=()):
     out = []
     for t in automation_tools.listing(runtime, user):
-        if t['name'] in WORK_SKIP:
+        if t['name'] in WORK_SKIP and t['name'] not in keep:
             continue
         out.append({k: t[k] for k in ('name', 'description', 'inputSchema', 'annotations')})
     return out
 
 
-def tools(runtime, user, agent):
-    """대화·대표(agent None 또는 lead)는 전부, 팀원은 읽기 도구만."""
-    extra = _work(runtime, user) + _weekly(user)
-    if agent is not None and not agent['lead']:
+# 맡긴 일은 PC에서 혼자 돌아 확인해 줄 사람이 없다. confirmed가 필요한 도구(확정·반려·제출)와 사람이 고를 일은 주지 않는다.
+BACKGROUND_SKIP = {'work_create_project', 'work_set_project_status', 'work_github_register', 'work_github_ignore', 'work_attach_files'}
+
+
+def tools(runtime, user, agent, home=False):
+    """대화창(agent None)은 전부. 맡긴 일은 확인이 필요한 도구를 빼고, 팀원은 그중 읽기 도구만.
+    home: 처음 화면 대화. 프로젝트에 묶인 실행 카드(propose_action)가 없으니 작업 변경은 work_task_action(되묻기·확인)으로."""
+    extra = _work(runtime, user, keep={'work_task_action'} if home else ()) + _weekly(user)
+    if agent is None:
+        return extra
+    extra = [t for t in extra if t['name'] not in BACKGROUND_SKIP and 'confirmed' not in t['inputSchema'].get('properties', {})]
+    if not agent['lead']:
         extra = [t for t in extra if t['annotations'].get('readOnlyHint')]
     return extra
 
 
-def call(runtime, user, agent, name, args, base, services, weekly_call):
-    spec = next((t for t in tools(runtime, user, agent) if t['name'] == name), None)
+def call(runtime, user, agent, name, args, base, services, weekly_call, home=False):
+    spec = next((t for t in tools(runtime, user, agent, home) if t['name'] == name), None)
     if spec is None:
         raise HTTPException(400, '허용되지 않은 업무 도구입니다.')
     if not isinstance(args, dict):
@@ -69,7 +77,7 @@ def call(runtime, user, agent, name, args, base, services, weekly_call):
         try: validate(args, spec['inputSchema'])
         except ValidationError as e: raise HTTPException(422, '도구에 넣은 값을 확인하세요: ' + e.message) from None
         return weekly_call(user, name[len(PREFIX):], args)
-    result = automation_tools.call(runtime, name, args, user, base, services)
+    result = automation_tools.call(runtime, name, args, user, base, {**services, 'always_confirm': home})
     if automation_tools.changed(name, result):
         from .agents import audit
         from .db import connection
@@ -100,7 +108,7 @@ LABELS = {
     'team_status': '내 팀', 'team_delegate': '팀원에게 맡기기', 'team_result': '맡긴 일 결과',
     'report_whoami': '주간보고 주차', 'report_list_projects': '주간보고 프로젝트', 'report_get_guidelines': '주간보고 가이드라인',
     'report_get_my_report': '내 주간보고', 'report_save_my_report': '주간보고 초안 저장', 'report_submit_my_report': '주간보고 제출',
-    'report_get_project_reports': '제출된 주간보고', 'report_create_summary': '종합 초안 만들기', 'report_save_summary': '종합보고 저장',
+    'report_get_project_reports': '제출된 주간보고', 'report_create_summary': '종합보고 초안 만들기', 'report_save_summary': '종합보고 저장',
 }
 
 
@@ -110,11 +118,14 @@ def label(tool_name):
     return LABELS.get(short)
 
 
+TASK_LINE = '- 작업 등록·수정·삭제·완료 처리: propose_action(실행 카드). 작업 메모: add_task_note.'
+HOME_TASK_LINE = ('- 작업 등록·수정·삭제·완료 처리: work_task_action. 처음에는 confirmed 없이 불러. status=missing이면 빠진 값만 한 번에 되묻고,'
+                  ' needs_confirmation이면 preview·warnings를 보여 준 뒤 사용자가 "실행해"라고 답했을 때만 같은 값에 confirmed=true를 넣어 다시 불러. 작업 메모: work_add_task_note.')
 GUIDE = '''# 대화창에서 쓸 수 있는 모든 기능 (Claude·Codex 연결 대화와 같은 기능)
 사용자가 "이거 대화로 돼?"라고 물으면 아래 목록대로 답하고 바로 해 줘.
 - 현황·기록: work_get_status, work_list_tasks, work_list_decisions, work_list_pending, work_list_records, work_get_note, work_list_documents. 다른 프로젝트도 project 인자에 그 프로젝트 이름을 넣어 조회해.
 - 일정 달력·WBS 간트: work_show_calendar. 돌려받은 markdown(달력 표·간트)을 고치지 말고 그대로 보여 주고, 눈에 띄는 점(기한 초과, 이번 주 마감)을 2~3줄 덧붙여.
-- 작업 등록·수정·삭제·완료 처리: propose_action(실행 카드). 작업 메모: add_task_note.
+''' + TASK_LINE + '''
 - 기록 넣기: 붙여 넣은 회의록·메일·메모 글은 work_add_record. 파일은 work_attach_files가 돌려준 upload 링크를 [자료 올리기](주소)로 보여 줘(누르면 끌어다 놓는 화면이 열려).
 - 문서: work_draft_report(보고서 초안), work_save_document(초안 등록), work_export_hwpx(한글 파일), work_make_wbs_excel(WBS 엑셀), work_submit_document(제출본 확정).
 - 파일 받기: 도구가 돌려준 download·hwpx·web 주소는 바꾸지 말고 [파일 이름](주소) 링크로 보여 줘. 누르면 바로 받아져(12시간 본인 전용).
@@ -143,3 +154,19 @@ def prompt(text):
     for old, new in PROMPT_FIXES:
         text = text.replace(old, new)
     return text + '\n\n' + GUIDE
+
+
+def home_prompt(today, by):
+    """처음 화면(프로젝트를 고르기 전) 대화. 한 프로젝트에 묶인 기본 도구 없이 work_·report_·team_ 도구만 쓴다."""
+    return '\n'.join([
+        '너는 지아이랩 일봄의 업무 도우미야. 일봄 처음 화면(프로젝트를 고르기 전)의 대화창에서 직원과 대화하고 있어.',
+        f"오늘 날짜: {today}. 대화하는 사람: {by or '(이름 모름)'}.",
+        '이 대화는 한 프로젝트에 묶여 있지 않아. 프로젝트 기록은 work_ 도구의 project 인자에 프로젝트 이름을 넣어 조회해.'
+        ' 어느 프로젝트인지 분명하지 않으면 work_list_projects로 목록을 보고, 하나로 좁혀지지 않으면 짧게 물어봐. 여러 프로젝트를 묻는 질문(이번 주 전체 현황 등)은 프로젝트마다 조회해 한 표로 모아.',
+        '프로젝트 기록은 도구로 조회한 내용만 답하고 기억이나 추측으로 답하지 마. 파일·명령 같은 다른 도구는 쓸 수 없어.',
+        '답은 한국어로 짧고 분명하게. 근거 노트 이름은 [[이름]] 형식으로 붙여.',
+        '답의 서식: 순서가 있는 안내는 `1.` `2.` 번호, 참고·설명은 `-` 점 목록, 값이 여러 개면 간단한 표, 꼭 조심할 것은 `> ⚠ …` 한 줄, 소제목은 `###`.',
+        '화면·기능 사용 방법은 work_get_manual로 찾아 그 내용대로 안내하고, 메뉴얼에 없는 기능은 지어내지 마.',
+        '', GUIDE.replace(TASK_LINE, HOME_TASK_LINE).replace('- 내 팀: team_status, team_delegate, team_result.',
+                                                            '- 내 팀: team_status, team_delegate(project에 맡길 프로젝트 이름을 꼭 넣어), team_result.'),
+    ])

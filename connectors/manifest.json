@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.3",
   "name": "weeknote",
-  "display_name": "지아이랩 주간보고",
+  "display_name": "일봄 · 지아이랩",
   "version": "2.2.0",
-  "description": "본인 주간보고 작성·제출과 업무자동화(프로젝트 현황·WBS 작업·회의록·문서) 대화 도구",
+  "description": "일봄: 본인 주간보고 작성·제출과 프로젝트 업무(현황·WBS 작업·회의록·문서) 대화 도구",
   "author": {
     "name": "지아이랩"
   },

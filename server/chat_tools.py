@@ -51,8 +51,8 @@ def list_forms(ctx, a):
     return {'total': len(forms), 'forms': shown, **({'more': len(forms) - limit} if len(forms) > limit else {})}
 
 
-@tool('work_weekly_standard_hwpx', '주간보고 종합본을 표준용역체계 「05-1 주간보고」 한글(hwpx) 양식으로 만들어 받기 링크를 돌려줍니다. '
-      'project는 주간보고 프로젝트 이름(list_projects)이고, week를 비우면 가장 최근 종합본을 씁니다.',
+@tool('work_weekly_standard_hwpx', '주간보고 종합보고를 표준용역체계 「05-1 주간보고」 한글(hwpx) 양식으로 만들어 받기 링크를 돌려줍니다. '
+      'project는 주간보고 프로젝트 이름(list_projects)이고, week를 비우면 가장 최근 종합보고를 씁니다.',
       {'project': {'type': 'string', 'description': '주간보고 프로젝트 이름(일부도 됨)'},
        'week': {'type': 'string', 'format': 'date', 'description': '보고 주차의 월요일 YYYY-MM-DD (비우면 최근)'}}, ['project'], admin=True)
 def weekly_standard_hwpx(ctx, a):
@@ -66,7 +66,7 @@ def weekly_standard_hwpx(ctx, a):
         query, args = 'SELECT id,week,number,state,updated FROM summaries WHERE project_id=?', [hits[0]['id']]
         if a.get('week'): query += ' AND week=?'; args.append(a['week'])
         s = c.execute(query + " ORDER BY week DESC, state='final' DESC, number DESC LIMIT 1", args).fetchone()
-    if not s: raise HTTPException(404, '이 프로젝트(주차)의 종합본이 없습니다. 먼저 종합보고를 만드세요 (create_summary).')
+    if not s: raise HTTPException(404, '이 프로젝트(주차)의 종합보고가 없습니다. 먼저 종합보고를 만드세요 (create_summary).')
     friday = date.fromisoformat(s['week']) + timedelta(days=4)
     return {'project': hits[0]['name'], 'week': s['week'], 'number': s['number'], 'state': '확정' if s['state'] == 'final' else '초안',
             'file': f"{hits[0]['name']}-05-WKR_{friday:%Y%m%d}{'' if s['state'] == 'final' else '_초안'}.hwpx", 'download': ctx.link('weekly', {'sid': s['id']})}
@@ -186,7 +186,7 @@ def show_calendar(ctx, a):
             'web': ctx.base + '/automation/', 'markdown': month_markdown(tasks, year, month, today)}
 
 
-# ---------------- 내 에이전트 (대표 에이전트 · 분야별 팀) ----------------
+# ---------------- 에이전트 오피스 (대표 에이전트 · 분야별 팀) ----------------
 def _agents_db(ctx):
     from .db import connection
     return connection(ctx.services['db_path'])

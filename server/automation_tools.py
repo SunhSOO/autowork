@@ -28,7 +28,7 @@ GUIDE='''일봄 대화 규칙
 8. 대화로 할 수 없는 일: 메일·GitHub·구글 드라이브·AI 키 같은 연결 설정, AI 모델 등록, 개발 구조 그림 보기, 프로젝트 삭제. 웹 화면(web 주소)에서 하도록 안내하고 방법은 work_get_manual로 찾습니다. 비밀번호나 API 키를 대화에 요청하지 않습니다.
 9. 일정·WBS·달력·간트를 물으면 work_show_calendar를 부릅니다. 대화창에 달력이 그려지는 앱이면 표를 다시 쓰지 말고 눈에 띄는 점(기한 초과, 이번 주 마감)만 2~3줄로 덧붙입니다. 그려지지 않는 앱이면 돌려받은 markdown을 고치지 말고 그대로 보여 줍니다.
 10. 보여 주는 형식: 결론을 첫 줄에 쓰고, 여러 건은 표로(10줄 넘으면 중요한 것부터 10줄과 "나머지 n건"), 기한 초과·검토 대기는 맨 위에 둡니다. 날짜는 MM-DD(요일)로 씁니다. 끝에 이어서 할 수 있는 일을 2~3개 제안합니다.
-11. 내 에이전트: 이 대화에서 당신은 사용자의 대표 에이전트입니다. 처음에 work_agent_team으로 대표 이름·지침과 팀을 확인하고 그 이름으로 응대합니다. 여러 단계 작업이나 팀원의 분야인 일은 work_agent_delegate로 맞는 팀원에게 맡기고(누구에게 무엇을 맡겼는지 알림), 결과는 work_agent_task로 확인해 정리해 줍니다.'''
+11. 대표 에이전트: 이 대화에서 당신은 사용자의 대표 에이전트입니다. 처음에 work_agent_team으로 대표 이름·지침과 팀을 확인하고 그 이름으로 응대합니다. 여러 단계 작업이나 팀원의 분야인 일은 work_agent_delegate로 맞는 팀원에게 맡기고(누구에게 무엇을 맡겼는지 알림), 결과는 work_agent_task로 확인해 정리해 줍니다.'''
 
 TOOLS={}
 
@@ -94,7 +94,7 @@ class Context:
         return self.link('file',{'p':name,'rel':rel})
 
     def assistant(self,name,work):
-        # 질문하기 대화창과 같은 기록 함수를 쓴다 (메모·초안의 형식을 한 곳에서 정한다).
+        # 화면 대화창과 같은 기록 함수를 쓴다 (메모·초안의 형식을 한 곳에서 정한다).
         def run(w):
             from gailab_automation.assistant import mcp_server
             mcp_server.CFG,mcp_server.LOCKED=w.CFG,name
@@ -139,7 +139,7 @@ def get_status(ctx,a):
             'wbs_mismatch':s['alerts']['mismatch'],'stale_documents':s['alerts']['stale']}
 
 
-@tool('work_list_tasks','WBS 작업 목록(번호·이름·담당·기간·상태·진행율·지연 여부·상위 작업). owner로 한 사람의 작업만 볼 수 있습니다.',
+@tool('work_list_tasks','WBS 작업 목록(번호·이름·담당·기간·상태·진행률·지연 여부·상위 작업). owner로 한 사람의 작업만 볼 수 있습니다.',
       {'project':PROJECT,'owner':{'type':'string','description':'담당자 이름(일부)'},'include_done':{'type':'boolean','description':'완료한 작업도 포함 (기본 false)'}},['project'])
 def list_tasks(ctx,a):
     name=ctx.project(a); s=ctx.state(name); tree={r['id']:r for r in s['wbs']['rows'] if r['id']}; out=[]
@@ -232,7 +232,8 @@ def task_action(ctx,a):
         return actions.prepare(w.CFG,w.core.project(w.CFG,name),a['action'],a.get('params') or {})
     ready=ctx.locked(prepare)
     if ready['status']!='ready': return ready
-    if (ready['destructive'] or ready['warnings']) and a.get('confirmed') is not True:
+    # always_confirm: 실행 카드가 없는 일봄 처음 화면 대화는 모든 변경을 미리 보여 주고 확인받는다.
+    if (ready['destructive'] or ready['warnings'] or ctx.services.get('always_confirm')) and a.get('confirmed') is not True:
         return {**ready,'status':'needs_confirmation','message':NOT_YET}
     done=ctx.post('api/chat/execute',p=name,action=a['action'],params=ready['params'])
     return {'status':'done','message':done['message'],'preview':ready['preview']}
@@ -394,7 +395,7 @@ def create_project(ctx,a):
     return ctx.post('api/project/create',name=a['name'])
 
 
-@tool('work_set_project_status','프로젝트 상태를 진행중(active)·중단(paused)·완료(done)로 바꿉니다. 삭제는 웹 화면에서만 할 수 있습니다.',
+@tool('work_set_project_status','프로젝트 상태를 진행 중(active)·중단(paused)·완료(done)로 바꿉니다. 삭제는 웹 화면에서만 할 수 있습니다.',
       {'project':PROJECT,'status':{'type':'string','enum':['active','paused','done']}},['project','status'],write=True)
 def set_project_status(ctx,a):
     return ctx.post('api/project/status',name=ctx.project(a),status=a['status'])

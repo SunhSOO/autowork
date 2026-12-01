@@ -152,7 +152,7 @@ class Automation:
                 w.contrib.save_ids(w.CFG['_base'],p.name,w.contrib.parse_ids(body.get('ids','')))
                 return {'message':'프로젝트의 GitHub 계정 연결을 저장했습니다.'}
             if path=='api/settings/ai' and body.get('provider') in ('auto','claude-code'):
-                raise HTTPException(400,'서버 자동 분류는 규칙 또는 회사 API를 선택하세요. 개인 Claude는 질문하기에서 사용합니다.')
+                raise HTTPException(400,'서버 자동 분류는 규칙 또는 회사 API를 선택하세요. 개인 AI는 대화창에서 사용합니다.')
             if path in ('api/install','api/kordoc/install','api/codemap/install'):
                 return {'message':'서버에 포함된 도구를 사용합니다. 업데이트는 서버 배포 시 적용됩니다.'}
             if path=='api/agent-office/issue':
@@ -254,7 +254,7 @@ def mount_automation(app,db_path):
             if path=='api/settings/drive-login':
                 raise HTTPException(400,'구글 연결 프로그램을 다운로드하고 본인 PC에서 실행하세요.')
             result=await asyncio.to_thread(runtime.dispatch,request.method,path,dict(request.query_params),body,user)
-            if path=='api/state' and isinstance(result,dict):
+            if path in ('api/state','api/projects') and isinstance(result,dict):   # 처음 화면 대화도 PC 준비 여부를 본다
                 ready=await asyncio.to_thread(app.state.automation_jobs.ready,user['id'])
                 result['personal_ai']={'cli':ready,'login':ready,'personal':True}
             if request.method!='GET':

@@ -8,7 +8,7 @@ window.fetch=(input,options={})=>{
   }
   return companyFetch(input,options);
 };
-// 주간보고는 업무자동화 왼쪽 메뉴의 하위 메뉴로, 회사 주간보고 화면을 이 안에 띄운다(자체 메뉴는 숨김).
+// 주간보고는 일봄 왼쪽 메뉴의 하위 메뉴로, 회사 주간보고 화면을 이 안에 띄운다(자체 메뉴는 숨김).
 const WK_ROUTE={'nav-projects':'projects','nav-reporting':'reporting','nav-forms':'forms','nav-users':'users','nav-account':'account'};
 const WK_VIEW={projects:'nav-projects',project:'nav-projects',summary:'nav-projects',reporting:'nav-reporting',forms:'nav-forms',users:'nav-users',account:'nav-account'};
 WKNAME['nav-forms']='표준양식';
@@ -50,7 +50,7 @@ const companyAiView=V.ai;
 if(companyAiView)V.ai=function(){return '<p><a href="/automation/download-eval-helper" download>평가 로그 작성 도우미 다운로드</a></p>'+companyAiView();};
 const companySettings=V.settings;
 V.settings=function(){
-  if(AUTH.user?.role!=='admin')return '<div class="card"><h2>연결 설정</h2><p>회사 공유 연결은 관리자가 설정합니다.</p><p><a href="#" onclick="go(\'weekly\',\'nav-account\');return false">내 정보 · 개인 Claude 연결</a></p></div>';
+  if(AUTH.user?.role!=='admin')return '<div class="card"><h2>연결 설정</h2><p>회사 공유 연결은 관리자가 설정합니다.</p><p><a href="#" onclick="go(\'weekly\',\'nav-account\');return false">내 정보 · AI 연결</a></p></div>';
   const box=document.createElement('div');box.innerHTML=companySettings();
   const weekly=box.querySelector('#wkUrl')?.closest('.card');weekly?.remove();
   const adminCard=box.querySelector('#adIds')?.closest('.card');
@@ -61,7 +61,7 @@ V.settings=function(){
   if(provider){
     [...provider.options].filter(o=>['auto','claude-code'].includes(o.value)).forEach(o=>o.remove());
     const card=provider.closest('.card');
-    card.querySelectorAll('p.help').forEach(p=>{if(p.textContent.includes('Claude Code'))p.textContent='자동 분류·요약에는 회사 API 연결 또는 규칙을 사용합니다. 개인 Claude와 대화하려면 질문하기를 이용하세요.';});
+    card.querySelectorAll('p.help').forEach(p=>{if(p.textContent.includes('Claude Code'))p.textContent='자동 분류·요약에는 회사 API 연결 또는 규칙을 사용합니다. 개인 AI와 대화하려면 오른쪽 아래 대화창을 이용하세요.';});
     const grid=provider.closest('.grid-f');[...grid.children].slice(2).forEach(n=>n.remove());
   }
   box.querySelectorAll('button[onclick*="kInstall"]').forEach(n=>n.remove());
@@ -81,7 +81,7 @@ driveLogin=async function(){
 };
 chatSetupHtml=function(){
   if(chatReady())return '';
-  return '<div class="card"><b>내 PC의 Claude 연결이 필요합니다.</b><p>내 정보에서 최신 통합 연결 프로그램을 설치하고 Claude Code에 로그인하세요. 질문은 본인 PC의 Claude에서 처리됩니다.</p><a href="#" onclick="go(\'weekly\',\'nav-account\');return false">내 정보 · Claude 연결</a></div>';
+  return '<div class="card"><b>내 PC의 AI 연결이 필요합니다.</b><p>내 정보에서 최신 연결 프로그램을 설치하고 대표 에이전트가 쓰는 AI(기본 Claude Code)에 로그인하세요. 대화는 본인 PC의 AI가 처리합니다.</p><a href="#" onclick="openWeekly(\'nav-account\');return false">내 정보 · AI 연결</a></div>';
 };
 async function companyPickFiles(mode){
   const input=document.createElement('input');input.type='file';

@@ -1,7 +1,7 @@
 {
   "name": "weeknote",
   "version": "2.2.0",
-  "description": "프로젝트별 주간업무보고 작성·제출과 업무자동화(현황·WBS·문서) 대화",
+  "description": "일봄: 프로젝트별 주간보고 작성·제출과 프로젝트 업무(현황·WBS·문서) 대화",
   "author": {
     "name": "지아이랩"
   }

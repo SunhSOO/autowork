@@ -66,7 +66,7 @@ a{color:var(--acc)}
 <body>
 <div class="wrap" id="app"><div class="empty">일정을 불러오는 중입니다…</div></div>
 <script>
-// 지아이랩 업무자동화 · 대화창 일정 달력 (MCP Apps 화면). 도구 work_show_calendar 의 결과를 받아 그린다.
+// 일봄 · 대화창 일정 달력 (MCP Apps 화면). 도구 work_show_calendar 의 결과를 받아 그린다.
 // 바깥으로 요청을 보내지 않는다: 데이터는 대화 호스트가 건네주는 도구 결과뿐이고, 링크는 호스트에게 열어 달라고 부탁한다.
 (function(){
 'use strict';
@@ -166,7 +166,7 @@ function ganttView(app,first,last,today,list){
   var box=$('div',{class:'gantt'},[$('table',{class:'gt'},[$('thead',{},[head]),$('tbody',{},body)])]); app.appendChild(box);
   if(today&&today>=first&&today<=last)setTimeout(function(){box.scrollLeft=Math.max(0,230+Math.round((today-first)/864e5)*W-box.clientWidth/2)},0);
   app.appendChild($('div',{class:'legend'},[
-    $('span',{},[$('i',{style:'background:var(--acc)'}),'진행율']),$('span',{},[$('i',{style:'background:var(--late)'}),'기한 초과']),
+    $('span',{},[$('i',{style:'background:var(--acc)'}),'진행률']),$('span',{},[$('i',{style:'background:var(--late)'}),'기한 초과']),
     $('span',{},[$('i',{style:'background:var(--done)'}),'완료']),$('span',{},[$('i',{style:'background:var(--today)'}),'오늘']),
     $('span',{text:'얇은 막대는 하위 작업을 묶은 상위 작업'})]));
 }
@@ -177,7 +177,7 @@ function detail(box,t){
     $('dt',{text:'작업 번호'}),$('dd',{text:t.id}),
     $('dt',{text:'담당'}),$('dd',{text:t.owner||'미정'}),
     $('dt',{text:'기간'}),$('dd',{text:(s?md(s):'?')+' ~ '+(e?md(e):'?')}),
-    $('dt',{text:'상태'}),$('dd',{text:(t.status||'')+' · 진행율 '+(t.progress||0)+'%'+(t.late&&!t.done?' · 기한 초과':'')}),
+    $('dt',{text:'상태'}),$('dd',{text:(t.status||'')+' · 진행률 '+(t.progress||0)+'%'+(t.late&&!t.done?' · 기한 초과':'')}),
   ].concat(t.github_url?[$('dt',{text:'GitHub'}),$('dd',{},[$('a',{href:'#',text:'이슈 열기',onclick:function(ev){ev.preventDefault();openLink(t.github_url)}})])]:[])));
 }
 var last=0;

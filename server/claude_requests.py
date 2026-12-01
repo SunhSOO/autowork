@@ -40,14 +40,14 @@ def request_context(c, request_id, user):
 
 
 def request_prompt(user, rid, reconnect):
-    return (f'지아이랩 주간보고 웹에서 요청한 내 주간보고를 작성해 주세요. '
+    return (f'일봄 주간보고 화면에서 요청한 내 주간보고를 작성해 주세요. '
             f'웹 보고 계정은 {user["username"]}입니다. 먼저 whoami로 연결된 보고 계정을 확인하세요. '
             f'웹 보고 계정과 다르면 요청 조회나 작성을 진행하지 말고, {reconnect}하도록 안내하세요. '
-            f'연결된 지아이랩 주간보고의 get_writing_request 도구에 request_id="{rid}"를 전달해 요청을 조회하세요. '
+            f'연결된 일봄(gailab-weekly-report)의 get_writing_request 도구에 request_id="{rid}"를 전달해 요청을 조회하세요. '
             '반환된 계정·프로젝트·기간과 작성 절차를 확인하고, 허용된 다른 세션의 관련 업무를 근거로 기존 보고를 보완해 초안으로 저장하세요. '
             '각 업무의 실제 수행일도 먼저 찾아 dates 배열에 저장해 웹에서 자동 체크되게 하세요. 날짜를 모르는 업무는 비워 두고 알려 주세요. 기존에 내가 수정한 날짜는 보존하고, 저장 후 웹에서 내가 날짜를 바꿀 수 있도록 안내하세요. '
             '모르는 내용은 질문하고 최종 제출은 내가 내용을 확인한 뒤 지시할 때만 하세요. '
-            '도구가 없으면 최신 지아이랩 주간보고 연결 패키지 설치와 활성화를 안내하고, 완료했다고 말하지 마세요.')
+            '도구가 없으면 웹의 내 정보 · AI 연결에서 최신 연결 프로그램을 설치하도록 안내하고, 완료했다고 말하지 마세요.')
 
 
 def create_request(c, pid, user, week):
@@ -58,8 +58,8 @@ def create_request(c, pid, user, week):
     expiry = time.time() + 86400
     c.execute('DELETE FROM writing_requests WHERE expires<?', (time.time(),))
     c.execute('INSERT INTO writing_requests VALUES(?,?,?,?,?,?)', (rid, user['id'], pid, week, now(), expiry))
-    prompt = request_prompt(user, rid, '해당 웹 계정의 통합 연결 프로그램으로 다시 연결하고 Claude를 재시작')
-    codex_prompt = request_prompt(user, rid, '웹의 내 정보에서 해당 계정의 Codex 연결 파일을 받아 다시 설정하고 Codex를 재시작')
+    prompt = request_prompt(user, rid, '해당 웹 계정의 연결 프로그램으로 다시 연결하고 Claude를 재시작')
+    codex_prompt = request_prompt(user, rid, '웹의 내 정보에서 해당 계정의 Codex 연결 프로그램을 받아 다시 설정하고 Codex를 재시작')
     return {'id': rid, 'expires': expiry, 'prompt': prompt, 'codex_prompt': codex_prompt,
             'vscode_url': 'vscode://anthropic.claude-code/open?prompt=' + quote(prompt, safe=''),
             'desktop_url': 'claude://claude.ai/new?q=' + quote(prompt, safe=''),

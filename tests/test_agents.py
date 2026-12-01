@@ -16,7 +16,7 @@ def test_lead_and_teams_are_personal_and_editable(env):
     assert {p['key'] for p in first['presets']} >= {'문서', '일정'}
     made = e.post('/api/agents/teams', json={'preset': '일정'}).json()
     team = made['teams'][0]
-    assert team['name'] == '일정관리팀' and [m['name'] for m in team['agents']] == ['일정 점검', '작업 기록']
+    assert team['name'] == '일정관리팀' and [m['name'] for m in team['agents']] == ['일정 담당', '기록 담당']
     assert [m['can_write'] for m in team['agents']] == [False, True]
     custom = e.post('/api/agents/teams', json={'name': '제안서팀', 'field': '사업 제안'}).json()['teams'][1]
     added = e.post('/api/agents/members', json={'team_id': custom['id'], 'name': '발표자료', 'role': '제안 발표 흐름 정리', 'can_write': False}).json()
@@ -43,10 +43,10 @@ def test_delegated_work_runs_on_the_employees_pc_with_role_limits(env):
     assert e.post('/api/agents/tasks', json={'agent_id': reviewer['id'], 'project': '없는 프로젝트', 'request': 'x'}).status_code in (400, 404)
     t1 = e.post('/api/agents/tasks', json={'agent_id': reviewer['id'], 'project': '에이전트 시험', 'request': '주간보고 초안이 결정과 맞는지 검토해 줘'}).json()
     t2 = e.post('/api/agents/tasks', json={'agent_id': writer['id'], 'project': '에이전트 시험', 'request': '주간보고 초안을 써서 등록해 줘', 'title': '주간보고 초안'}).json()
-    assert (t1['status'], t1['status_label'], t1['agent'], t1['title']) == ('waiting', '대기', '문서 검토', '주간보고 초안이 결정과 맞는지 검토해 줘')
+    assert (t1['status'], t1['status_label'], t1['agent'], t1['title']) == ('waiting', '대기', '검토 담당', '주간보고 초안이 결정과 맞는지 검토해 줘')
     w = pc(app, e)
     job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
-    assert job['message'].startswith('주간보고 초안이 결정과') and "팀원 에이전트 '문서 검토'" in job['system_prompt'] and '읽기만' in job['system_prompt']
+    assert job['message'].startswith('주간보고 초안이 결정과') and "팀원 에이전트 '검토 담당'" in job['system_prompt'] and '읽기만' in job['system_prompt']
     names = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
     assert 'list_tasks' in names and not names & {'save_document_draft', 'add_task_note', 'propose_action', 'team_delegate'}
     assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'save_document_draft', 'arguments': {'title': 'x', 'content': 'y'}}).status_code == 400
@@ -76,7 +76,7 @@ def test_chat_is_the_lead_agent_and_can_hand_work_to_the_team(env):
     w.post('/api/automation/worker/poll', json={'ready': True})
     chat = e.post('/api/automation/jobs', json={'project': '대표 시험', 'message': '이번 주 위험 좀 봐 줘'}).json()
     job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
-    assert job['id'] == chat['id'] and '앨리스 비서' in job['system_prompt'] and f"[{member['id']}] 일정 점검" in job['system_prompt'] and '세 줄 요약부터' in job['system_prompt']
+    assert job['id'] == chat['id'] and '앨리스 비서' in job['system_prompt'] and f"[{member['id']}] 일정 담당" in job['system_prompt'] and '세 줄 요약부터' in job['system_prompt']
     names = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
     assert {'team_status', 'team_delegate', 'team_result', 'propose_action'} <= names
     handed = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': member['id'], 'request': '이번 주 마감 위험을 표로 정리', 'title': '위험 점검'}})
@@ -86,7 +86,7 @@ def test_chat_is_the_lead_agent_and_can_hand_work_to_the_team(env):
     assert '일정관리팀' in status['teams'] and status['recent_tasks'][0]['id'] == tid
     task = e.get(f'/api/agents/tasks/{tid}').json()
     assert (task['origin'], task['project'], task['status']) == ('lead', '대표 시험', 'waiting')
-    w.post('/api/automation/worker/event', json={'id': job['id'], 'event': {'t': 'done', 'text': '일정 점검에게 맡겼어요'}})
+    w.post('/api/automation/worker/event', json={'id': job['id'], 'event': {'t': 'done', 'text': '일정 담당에게 맡겼어요'}})
     # 대화가 끝나면 PC가 맡긴 일을 가져가고, 그 사이에도 새 대화는 받는다
     agent_job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
     assert agent_job['message'] == '이번 주 마감 위험을 표로 정리'
@@ -101,10 +101,86 @@ def test_claude_connected_chat_talks_as_the_lead_and_delegates(env):
     team = ok(b, 'agent_team')
     assert "대표 에이전트 'alice의 대표'" in team['persona'] and team['teams'][0]['agents'][1]['permission'] == '기록까지'
     made = ok(b, 'agent_delegate', project='연결', agent_id=member['id'], request='오늘 회의록을 요약해 문서로 등록')
-    assert made['task']['agent'] == '회의 요약' and made['task']['project'] == '연결 에이전트'
+    assert made['task']['agent'] == '회의록 담당' and made['task']['project'] == '연결 에이전트'
     got = ok(b, 'agent_task', task_id=made['task']['id'])
     assert got['status_label'] == '대기' and got['request'].startswith('오늘 회의록')
     assert call(b, 'agent_delegate', project='연결', agent_id=99999, request='x').status_code == 404
     other = connect(app, a)
     assert call(other, 'agent_task', task_id=made['task']['id']).status_code == 404   # 다른 직원의 일은 보이지 않는다
-    assert '11. 내 에이전트' in ok(b, 'list_projects')['guide']
+    assert '11. 대표 에이전트' in ok(b, 'list_projects')['guide']
+
+
+def test_work_handed_to_the_lead_never_confirms_or_submits(env):
+    """화면 「맡기기」로 대표에게 준 일은 확인해 줄 사람이 없다: 확정·제출·실행 카드 없이 조회·초안·팀 맡기기만."""
+    app, a, e, *_ = env
+    e.post('/automation/api/project/create', json={'name': '대표 맡김'})
+    lead = e.get('/api/agents').json()['lead']
+    member = e.post('/api/agents/teams', json={'preset': '일정'}).json()['teams'][0]['agents'][0]
+    t = e.post('/api/agents/tasks', json={'agent_id': lead['id'], 'project': '대표 맡김', 'request': '이번 주 위험 정리하고 주간보고 제출까지'}).json()
+    w = pc(app, e)
+    job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
+    assert '맡겨진 일이야' in job['system_prompt'] and '확인이 필요한 일' in job['system_prompt']
+    names = {x['name'] for x in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
+    assert {'team_delegate', 'team_status', 'work_get_status', 'work_save_document', 'report_save_my_report'} <= names
+    assert not names & {'propose_action', 'work_submit_document', 'work_review_change', 'report_submit_my_report',
+                        'work_set_project_status', 'work_create_project', 'work_attach_files'}
+    assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_set_project_status', 'arguments': {'project': '대표 맡김', 'status': 'done'}}).status_code == 400
+    # 대표는 자기 자신에게 다시 맡길 수 없다(되풀이 방지). 팀원에게는 맡긴다.
+    again = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': lead['id'], 'request': 'x'}})
+    assert again.status_code == 400 and '대표에게는' in again.json()['detail']
+    assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': member['id'], 'request': '위험 표'}}).status_code == 200
+    # 작업 중인 일도 중지할 수 있고, 중지하면 PC의 나머지 진행 알림은 받지 않는다
+    stopped = e.post(f"/api/agents/tasks/{t['id']}/cancel").json()
+    assert stopped['status'] == 'canceled'
+    assert w.post('/api/automation/worker/event', json={'id': job['id'], 'event': {'t': 'done', 'text': '끝'}}).status_code == 409
+    assert e.get(f"/api/agents/tasks/{t['id']}").json()['status'] == 'canceled'
+
+
+def test_stuck_running_work_expires_without_the_pc(env):
+    """PC가 꺼져 poll이 없어도 화면을 열면 15분 넘은 「작업 중」은 실패로 정리된다."""
+    app, a, e, *_ = env
+    e.post('/automation/api/project/create', json={'name': '멈춘 일'})
+    member = e.post('/api/agents/teams', json={'preset': '일정'}).json()['teams'][0]['agents'][0]
+    t = e.post('/api/agents/tasks', json={'agent_id': member['id'], 'project': '멈춘 일', 'request': '점검'}).json()
+    w = pc(app, e)
+    assert w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
+    from server.db import connection
+    with connection(app.state.automation_jobs.db_path) as c:
+        c.execute('UPDATE agent_tasks SET updated=updated-1000 WHERE id=?', (t['id'],))
+    view = e.get('/api/agents').json()
+    assert next(x for x in view['tasks'] if x['id'] == t['id'])['status'] == 'error'
+
+
+def test_home_chat_works_without_picking_a_project(env):
+    """처음 화면 대화: 프로젝트 없이 보내면 모든 프로젝트를 work_ 도구의 project 인자로 다룬다."""
+    app, a, e, *_ = env
+    e.post('/automation/api/project/create', json={'name': '처음 화면 시험'})
+    member = e.post('/api/agents/teams', json={'preset': '일정'}).json()['teams'][0]['agents'][0]
+    assert e.get('/automation/api/projects').json()['personal_ai']['cli'] is False
+    w = pc(app, e)
+    w.post('/api/automation/worker/poll', json={'ready': True})   # 일이 없으면 PC 준비만 알린다
+    assert e.get('/automation/api/projects').json()['personal_ai']['cli'] is True
+    chat = e.post('/api/automation/jobs', json={'message': '이번 주 전체 현황 알려 줘'}).json()
+    job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
+    assert job['id'] == chat['id'] and job['project'] == ''
+    assert '처음 화면' in job['system_prompt'] and 'work_task_action' in job['system_prompt'] and 'propose_action(실행 카드)' not in job['system_prompt']
+    tools = {t['name']: t for t in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
+    assert {'work_list_projects', 'work_get_status', 'work_task_action', 'report_get_my_report', 'team_status', 'team_delegate'} <= set(tools)
+    assert not set(tools) & {'propose_action', 'list_tasks', 'add_task_note'}   # 한 프로젝트에 묶인 기본 도구는 없다
+    assert 'project' in tools['team_delegate']['inputSchema']['required']
+    status = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_get_status', 'arguments': {'project': '처음 화면 시험'}})
+    assert status.status_code == 200, status.text
+    assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'list_tasks', 'arguments': {}}).status_code == 400
+    # 실행 카드가 없으니 분명한 변경도 미리보기부터 보여 주고, 확인받은 뒤에만 바꾼다
+    add = {'project': '처음 화면 시험', 'action': 'add_task', 'params': {'id': 'WBS-9', 'name': '처음 화면에서 등록'}}
+    preview = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_task_action', 'arguments': add}).json()
+    assert preview['status'] == 'needs_confirmation'
+    tasks = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_list_tasks', 'arguments': {'project': '처음 화면 시험'}}).text
+    assert 'WBS-9' not in tasks
+    done = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_task_action', 'arguments': {**add, 'confirmed': True}}).json()
+    assert done['status'] == 'done'
+    missing = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': member['id'], 'request': 'x'}})
+    assert missing.status_code == 422
+    handed = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': member['id'], 'request': '마감 점검', 'project': '처음 화면 시험'}})
+    assert handed.status_code == 200, handed.text
+    assert e.get(f"/api/agents/tasks/{handed.json()['task_id']}").json()['project'] == '처음 화면 시험'

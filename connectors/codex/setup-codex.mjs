@@ -65,10 +65,10 @@ export function install({home = process.env.CODEX_HOME || path.join(os.homedir()
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const {config, backup} = install();
-    console.log('Codex에 지아이랩 주간보고·업무자동화 연결을 등록했습니다.');
+    console.log('Codex에 일봄(주간보고·업무) 연결을 등록했습니다.');
     console.log('설정 파일: ' + config);
     if (backup) console.log('기존 설정 백업: ' + backup);
-    console.log('실행 중인 Codex(터미널·VS Code 확장·앱)를 모두 종료하고 다시 연 뒤 "주간보고 연결을 확인해 줘" 또는 "업무자동화 프로젝트 현황 알려 줘"라고 요청하세요.');
+    console.log('실행 중인 Codex(터미널·VS Code 확장·앱)를 모두 종료하고 다시 연 뒤 "주간보고 연결을 확인해 줘" 또는 "일봄 프로젝트 현황 알려 줘"라고 요청하세요.');
   } catch (e) {
     console.error('연결 등록에 실패했습니다: ' + e.message);
     process.exitCode = 1;
