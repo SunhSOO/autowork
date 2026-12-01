@@ -2,6 +2,7 @@
 !requirements-lock.txt
 !server/
 !server/*.py
+!server/*.json
 !server/standard/**
 !표준용역체계_양식/
 !표준용역체계_양식/**

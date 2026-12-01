@@ -1,6 +1,6 @@
 """내 에이전트: 사람마다 대표 에이전트 하나와, 분야별로 직접 꾸리는 팀(팀원 에이전트들).
 
-- 대표 에이전트는 챗봇이다. 업무자동화 화면의 대화창(질문하기)과 Claude·Codex 연결 대화에서 대표가 응대하고,
+- 대표 에이전트는 챗봇이다. 일봄 화면의 대화창(질문하기)과 Claude·Codex 연결 대화에서 대표가 응대하고,
   팀원에게 일을 나눠 맡긴다(team_delegate / work_agent_delegate).
 - 팀원 에이전트는 역할·지침·권한(읽기만 / 기록까지)을 가진다. 맡긴 일은 「대기」로 쌓이고,
   그 직원 PC의 연결 프로그램(자기 Claude Code)이 하나씩 가져가 처리한다(automation_jobs 와 같은 실행기).
@@ -122,7 +122,7 @@ def roster_text(lead, teams):
         lines.append(f"- {t['name']} ({t['field'] or '분야 없음'})" + (f": {t['description']}" if t['description'] else ''))
         for a in t['agents']:
             lines.append(f"  - [{a['id']}] {a['name']} — {a['role'] or '역할 없음'} ({'기록까지' if a['can_write'] else '읽기만'}, {ENGINES.get(a.get('engine') or 'claude')})")
-    return '\n'.join(lines) or '(아직 팀이 없음 — 웹의 「내 에이전트」에서 팀을 만들 수 있다고 안내해)'
+    return '\n'.join(lines) or '(아직 팀이 없음 — 웹의 「에이전트 오피스」에서 팀을 만들 수 있다고 안내해)'
 
 
 def lead_block(user, lead, teams):
