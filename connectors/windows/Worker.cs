@@ -209,6 +209,9 @@ partial class Setup {
             var text=new StringBuilder(); DateTime sent=DateTime.UtcNow;
             Action flush=()=>{ if(text.Length>0){ emit(new {t="text",v=text.ToString()}); text.Clear(); sent=DateTime.UtcNow; } };
             string result;
+            // 대화창에서 고른 모델(서버가 허용 목록으로 확인한 값). 비어 있으면 그 AI의 기본 모델.
+            string model=job.ContainsKey("model")?S(job,"model"):"";
+            if(!System.Text.RegularExpressions.Regex.IsMatch(model??"","^[A-Za-z0-9._-]{1,60}$")) model="";
             if(kind=="codex") {
                 // Codex: 내 설정(다른 MCP 서버 등)은 읽지 않고, 셸·브라우저·화면 조작 도구를 끄고, 업무 도구(gailab)만 붙인다.
                 // 업무 도구는 미리 승인한다(승인 정책 never 에서는 승인 없는 도구 호출이 거부된다). 어떤 도구를 쓸 수 있는지는 서버가 에이전트 권한으로 정한다.
@@ -218,6 +221,7 @@ partial class Setup {
                     "-c","approval_policy=\"never\"","-c","web_search=\"disabled\"",
                     "-c","mcp_servers.gailab.command="+Toml(self),"-c","mcp_servers.gailab.default_tools_approval_mode=\"approve\"","-c","mcp_servers.gailab.args=["+String.Join(",",mcpArgs.Select(Toml))+"]",
                     "-c","developer_instructions="+Toml(S(job,"system_prompt")),"-o",last,"-"};
+                if(model!="") args.InsertRange(1,new[]{"-m",model});
                 proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
                 WriteInput(proc,S(job,"message"));
                 bool finished=false; string failure=null; string line;
@@ -244,6 +248,7 @@ partial class Setup {
                     {"tools",new Dictionary<string,object>{{"core",new[]{"__gailab_none__"}},{"exclude",new[]{"run_shell_command","write_file","replace","read_file","read_many_files","list_directory","glob","search_file_content","grep_search","web_fetch","google_web_search","save_memory","write_todos"}}}}}),Utf8);
                 File.WriteAllText(memo,S(job,"system_prompt"),Utf8);
                 var args=new List<string>{"--skip-trust","--allowed-mcp-server-names","gailab","-o","stream-json","-p","위 지침에 따라 아래 요청을 처리해."};
+                if(model!="") args.InsertRange(0,new[]{"-m",model});
                 var info=start(args,root);
                 foreach(var k in new[]{"GEMINI_API_KEY","GOOGLE_API_KEY","GOOGLE_GENAI_USE_VERTEXAI","GOOGLE_CLOUD_PROJECT","GOOGLE_CLOUD_LOCATION"}) {
                     string v=Environment.GetEnvironmentVariable(k,EnvironmentVariableTarget.User);
@@ -271,7 +276,8 @@ partial class Setup {
                 string conf=Path.Combine(root,"mcp.json"), prompt=Path.Combine(root,"prompt.txt"); made.Add(conf); made.Add(prompt);
                 File.WriteAllText(conf,Json.Serialize(new {mcpServers=new {gailab=new {command=self,args=mcpArgs}}}),Utf8);
                 File.WriteAllText(prompt,S(job,"system_prompt"),Utf8);
-                var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
+                var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
+                if(model!="") args.AddRange(new[]{"--model",model});
                 proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
                 WriteInput(proc,S(job,"message"));
                 Dictionary<string,object> final=null; bool connected=false; string line;

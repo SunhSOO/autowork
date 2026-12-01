@@ -18,7 +18,7 @@ const definitions=[
 ];
 const tools=definitions.map(([name,description,properties,required])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},annotations:{readOnlyHint:['get_writing_request','whoami','list_projects','get_guidelines','get_my_report','get_project_reports'].includes(name),destructiveHint:false,openWorldHint:false}}));
 // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-const VERSION='2.6.0';
+const VERSION='2.7.0';
 const send=obj=>process.stdout.write(JSON.stringify(obj)+'\n');
 // 본인 연결 키로 보고 서버에 요청한다. 주소와 키는 설치할 때 정해진 값만 쓴다.
 async function post(path,body,ms){

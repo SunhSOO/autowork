@@ -203,6 +203,8 @@ def mount_automation(app,db_path):
     mount_jobs(app,db_path,runtime)
     from .agents import mount_agents
     mount_agents(app,db_path,runtime)
+    from .chat_sessions import mount_sessions
+    mount_sessions(app,db_path)
     from .automation_oauth import mount_oauth
     mount_oauth(app,db_path,runtime)
     original_lifespan=app.router.lifespan_context

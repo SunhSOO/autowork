@@ -775,7 +775,7 @@ async function sendChat(text){
   const el=$('#chatLog'); if(el) el.scrollTop=el.scrollHeight;
   try{
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:(sentNote?sentNote+'\n\n':'')+q, session:CHAT.sid,
-      project:chatProject(), title:S?.title||'', today:S?.today||'', by:MYNAME})});
+      project:chatProject(), title:S?.title||'', today:S?.today||'', by:MYNAME, ...(typeof chatExtra==='function'?chatExtra():{})})});   // chatExtra: 대화 번호·AI·모델 (automation/chat.js)
     if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.error||('HTTP '+r.status)); }
     const rd=r.body.getReader(), dec=new TextDecoder(); let buf='';
     for(;;){ const {done,value}=await rd.read(); if(done) break; buf+=dec.decode(value,{stream:true}); let i;

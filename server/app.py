@@ -433,7 +433,7 @@ def create_app(db_path=None):
         rows=c.execute('SELECT id,app,label,last_seen,client_version FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
         outdated=[{**dict(r),'windows':r['label'].startswith('Windows 통합 연결')} for r in rows if connector_outdated(r['client_version'])]
         return {'latest':CONNECTOR_VERSION,'outdated':outdated,
-                'changes':['대화창에 일정 달력·WBS 간트가 그려집니다','대화창에 파일을 끌어다 놓아 프로젝트 자료로 넣습니다','“PC에 저장해 줘”로 문서를 다운로드 폴더에 받습니다']}
+                'changes':['일봄 대화창에서 AI 모델(Opus·Sonnet·Haiku)을 골라 답하게 합니다','Claude 대화창에 일정 달력·WBS 간트가 그려집니다','대화창에 파일을 끌어다 놓아 프로젝트 자료로 넣습니다','“PC에 저장해 줘”로 문서를 다운로드 폴더에 받습니다']}
     # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
     @app.post('/api/connector/ui')
     def connector_ui(request:Request):

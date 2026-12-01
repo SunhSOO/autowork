@@ -22,7 +22,7 @@ partial class Setup {
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
     // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-    const string Version = "2.6.0";
+    const string Version = "2.7.0";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }

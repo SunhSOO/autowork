@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from .db import connection
-from . import agents, chat_scope
+from . import agents, chat_scope, chat_sessions
 from .security import authenticate, digest
 
 
@@ -75,17 +75,22 @@ class Jobs:
             # 대화는 한 번에 하나. 에이전트가 맡은 일을 하는 중이면 그 일이 끝난 뒤 바로 이어서 답한다.
             if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running') AND agent_task_id IS NULL",(user['id'],)).fetchone():
                 raise HTTPException(409,'이전 질문을 처리하고 있습니다. 완료 후 다시 질문하세요.')
-            engine=agents.lead_engine(c,user)
+            # 대화창에서 고른 AI·모델(없으면 대표 에이전트의 AI, 기본 모델). 대화 번호(conversation)로 질문들을 한 대화로 묶는다.
+            engine=body.get('engine') if body.get('engine') in agents.ENGINES else agents.lead_engine(c,user)
+            model=chat_sessions.model_value(engine,body.get('model'))
+            cid=chat_sessions.conversation_value(body.get('conversation')) or str(uuid.uuid4())
             if not agents.worker_engines(c,user['id']).get(engine):
-                raise HTTPException(409,f"내 PC에서 대표 에이전트의 AI({agents.ENGINES[engine]})를 쓸 수 없습니다. 「에이전트 오피스」에서 PC에 준비된 AI로 바꾸거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
+                raise HTTPException(409,f"내 PC에서 {agents.ENGINES[engine]}를 쓸 수 없습니다. 대화창 아래에서 PC에 준비된 AI를 고르거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
             sid=body.get('session','')
-            resume=engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done'",
+            resume=engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done' AND engine='claude'",
                 (user['id'],project,sid,worker['connection_id'])).fetchone())
-            if not resume: sid=str(uuid.uuid4())
+            if not resume:
+                sid=str(uuid.uuid4())
+                prompt+=chat_sessions.history_block(c,user,cid)   # AI가 앞 대화를 기억하지 못하면 앞부분을 붙인다
             jid=uuid.uuid4().hex
-            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine))
-        return {'id':jid,'session':sid}
+            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,engine,model,conversation) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine,model,cid))
+        return {'id':jid,'session':sid,'conversation':cid}
 
     def tool(self,job,user,name=None,args=None,base=''):
         agent=None
@@ -192,7 +197,7 @@ def mount_jobs(app,db_path,runtime):
                     elif ready:
                         # 대화가 없으면 에이전트에게 맡긴 일을 하나 가져간다.
                         agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid,engines)
-                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine')} if row else None},None,user
+                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model')} if row else None},None,user
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
                 if action=='event':
                     event=body.get('event')

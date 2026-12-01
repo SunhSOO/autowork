@@ -56,3 +56,9 @@
 - 팀원 에이전트에게는 읽기 도구만 더 준다. 기록은 원래대로 「기록까지」 팀원만 `add_task_note`·`save_document_draft`.
 - 대화창 진행 표시는 도구마다 이름을 붙인다(일정 달력·주간보고 초안 저장 등).
 - 한계: 연결 프로그램 2.6.0은 대화창 도구 호출을 15초까지 기다린다. 아주 큰 한글 파일 변환은 시간이 넘을 수 있다.
+
+## 대화창 대화 목록·AI·모델 (`server/chat_sessions.py`, `automation/chat.js`)
+- 대화창은 왼쪽 대화 목록 + 오른쪽 대화 두 칸이다(☰로 목록 숨기기, 처음 화면에 붙은 대화창도 같다). 목록은 오늘·어제·지난 7일·그 전으로 묶고 찾기·다시 열기·지우기(본인 것만, 답하는 중이면 못 지움)가 된다.
+- 대화 하나 = `automation_jobs.conversation`(화면이 만든 번호). 예전 줄은 Claude 세션 번호로 묶는다. API: `GET /api/chat-sessions`, `GET·DELETE /api/chat-sessions/{id}`, `GET /api/chat-sessions/options`.
+- 입력칸 아래에서 AI·모델을 고른다: Claude(기본·Opus·Sonnet·Haiku), Codex(기본), Gemini(기본). 서버가 허용 목록(`MODELS`)으로 확인하고 `automation_jobs.model`에 남긴다. 연결 프로그램 2.7.0부터 PC에서 `--model`(Claude)·`-m`(Codex·Gemini)로 넘긴다. 그 전 연결 프로그램이면 모델 칸이 막히고 기본 모델로 답한다.
+- AI가 앞 대화를 기억하지 못할 때(Claude가 아니거나, 다른 PC·다른 AI로 이어 물을 때) 서버가 앞 대화(최근 6,000자)를 지시문에 붙인다. Claude 세션 이어 묻기는 같은 PC·Claude 세션일 때만.
