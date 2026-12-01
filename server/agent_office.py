@@ -1,4 +1,4 @@
-"""WBS 작업 → GitHub 이슈 (업무자동화 「일정과 업무」의 「이슈로」 단추).
+"""WBS 작업 → GitHub 이슈 (일봄 「일정과 업무」의 「이슈로」 단추).
 
 프로젝트에 연결한 저장소에 `[WBS-1.1] 작업명` 이슈를 만들고, 작업 노트의 github(번호·주소)에 남겨 GitHub 후보에 같은 일이 다시 나오지 않게 한다.
 PR 설명에 `Closes #번호`를 적으면 병합할 때 이슈가 닫히고 「개발 구조」에서 확인할 수 있다.
@@ -31,12 +31,12 @@ def github_post(path, data):
 def issue_body(p, tid, meta, body):
     status = {'todo': '시작 전', 'in_progress': '진행 중', 'done': '완료'}.get(meta.get('status'), meta.get('status') or '')
     period = ' ~ '.join(x for x in [str(meta.get('start') or ''), str(meta.get('due') or '')] if x)
-    lines = [f'업무자동화 **{p.name}** 프로젝트의 WBS 작업 `{tid}`에서 보낸 이슈입니다.', '',
+    lines = [f'일봄 **{p.name}** 프로젝트의 WBS 작업 `{tid}`에서 보낸 이슈입니다.', '',
              f'- 담당: {meta.get("owner") or "미정"}', f'- 기간: {period or "미정"}', f'- 상태: {status}']
     if meta.get('decision_ref'): lines.append(f'- 근거 결정: {meta["decision_ref"]}')
     history = [l for l in (body or '').splitlines() if l.startswith('- ')][-8:]
     if history: lines += ['', '<details><summary>작업 이력</summary>', '', *history, '', '</details>']
-    lines += ['', f'PR 설명에 `Closes #이 이슈 번호`를 적으면 병합할 때 이 이슈가 닫히고, 업무자동화 「개발 구조」에서 확인할 수 있습니다.']
+    lines += ['', f'PR 설명에 `Closes #이 이슈 번호`를 적으면 병합할 때 이 이슈가 닫히고, 일봄 「개발 구조」에서 확인할 수 있습니다.']
     return '\n'.join(lines)
 
 

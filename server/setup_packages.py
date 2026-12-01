@@ -77,7 +77,7 @@ def personal_package(root, kind, server_url, token):
             manifest=json.loads((root/'connectors/manifest.json').read_text(encoding='utf-8'))
             manifest.pop('user_config',None)
             manifest['server']['mcp_config']['env']=settings
-            manifest['description']='본인 전용 주간보고·업무자동화 연결입니다. 서버 주소와 연결 키가 설정되어 있습니다. 파일을 다른 사람에게 전달하지 마세요.'
+            manifest['description']='본인 전용 주간보고·일봄 연결입니다. 서버 주소와 연결 키가 설정되어 있습니다. 파일을 다른 사람에게 전달하지 마세요.'
             z.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
             z.write(root/'connectors/bridge.mjs','bridge.mjs')
         elif kind=='codex':
@@ -86,10 +86,10 @@ def personal_package(root, kind, server_url, token):
             z.write(root/'connectors/bridge.mjs','bridge.mjs')
             z.writestr('setup-codex.cmd',CODEX_LAUNCHER.replace('\n','\r\n').encode('utf-8'))
             z.writestr('사용방법.txt',('1. 압축을 모두 풉니다.\n2. setup-codex.cmd를 실행합니다. (macOS·Linux: node setup-codex.mjs)\n'
-                '   Codex 설정 파일(사용자 폴더의 .codex/config.toml)에 주간보고·업무자동화 연결이 등록됩니다. 기존 설정은 같은 폴더에 백업합니다.\n'
+                '   Codex 설정 파일(사용자 폴더의 .codex/config.toml)에 주간보고·일봄 연결이 등록됩니다. 기존 설정은 같은 폴더에 백업합니다.\n'
                 '3. 실행 중인 Codex(터미널·VS Code 확장·앱)를 모두 종료하고 다시 엽니다.\n'
                 '4. Codex에서 “주간보고 연결을 확인해 줘”라고 요청한 뒤, 웹에서 복사한 Codex 작성 요청문을 붙여넣습니다.\n'
-                '   업무자동화는 “업무자동화 프로젝트 현황 알려 줘”, “WBS-2.3 완료로 바꿔 줘”처럼 말로 요청합니다.\n'
+                '   일봄은 “일봄 프로젝트 현황 알려 줘”, “WBS-2.3 완료로 바꿔 줘”처럼 말로 요청합니다.\n'
                 'Node.js 18 이상과 Codex 설치가 필요합니다. 등록 후 이 폴더와 ZIP 파일은 삭제해도 됩니다.\n'
                 '이 파일에는 본인 연결 키가 포함되어 있습니다. 공유하거나 Git에 올리지 마세요. 연결 키는 90일 후 만료되며 웹에서 연결 해제할 수 있습니다.\n').encode('utf-8-sig'))
         else:
@@ -101,7 +101,7 @@ def personal_package(root, kind, server_url, token):
             z.writestr('start-claude.cmd',LAUNCHER.replace('\n','\r\n').encode('utf-8'))
             z.writestr('사용방법.txt',('1. 압축을 모두 풉니다.\n2. start-claude.cmd를 실행합니다.\n3. Claude에서 본인 계정으로 로그인하고 “주간보고 연결을 확인해 줘”라고 요청합니다.\n'
                 '웹에서 복사한 주간보고 작성 요청문을 이 대화에 붙여넣으세요. 매번 이 실행 파일로 열면 주간보고 플러그인이 함께 실행됩니다.\n'
-                '업무자동화는 “업무자동화 프로젝트 현황 알려 줘”, “WBS-2.3 완료로 바꿔 줘”처럼 말로 요청합니다.\n'
+                '일봄은 “일봄 프로젝트 현황 알려 줘”, “WBS-2.3 완료로 바꿔 줘”처럼 말로 요청합니다.\n'
                 '기존 작업 폴더에서 사용하려면 claude --plugin-dir "압축을 푼 폴더의 weeknote 경로"로 실행하세요.\n'
                 'Node.js 18 이상과 Claude Code 설치가 필요합니다.\n'
                 '이 파일에는 본인 연결 키가 포함되어 있습니다. 공유하거나 Git에 올리지 마세요. 연결 키는 90일 후 만료되며 웹에서 연결 해제할 수 있습니다.\n').encode('utf-8-sig'))

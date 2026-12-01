@@ -26,7 +26,7 @@ def create_app(db_path=None):
     db_path=Path(db_path or os.environ.get('WEEKNOTE_DB',ROOT/'data'/'weeknote.sqlite3'))
     initialize(db_path)
     with connection(db_path) as c: link_key=chat_links.secret(c)
-    app=FastAPI(title='지아이랩 주간보고',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='일봄',docs_url=None,redoc_url=None,openapi_url=None)
     attempts=defaultdict(deque)
     @app.middleware('http')
     async def guard(request,call_next):
@@ -409,11 +409,11 @@ def create_app(db_path=None):
                 if row and digest(t)!=current:
                     c.execute('UPDATE connections SET revoked=1 WHERE id=?',(row['id'],)); audit(c,u,'connection_revoked',row['id']); retired.append(row['id'])
         return {'retired':len(retired)}
-    # 연결 프로그램이 주간보고 도구 뒤에 붙여 Claude·Codex에 알려 줄 업무자동화 도구 목록.
+    # 연결 프로그램이 주간보고 도구 뒤에 붙여 Claude·Codex에 알려 줄 일봄 도구 목록.
     @app.post('/api/connector/tools')
     def connector_tools(request:Request):
         return {'tools':automation_tools.listing(app.state.automation,connected(request))}
-    # 업무자동화 도구는 파일 변환·GitHub 조회로 오래 걸릴 수 있어 DB 트랜잭션을 잡지 않고 실행한다.
+    # 일봄 도구는 파일 변환·GitHub 조회로 오래 걸릴 수 있어 DB 트랜잭션을 잡지 않고 실행한다.
     @app.post('/api/mcp/work_{name}')
     def work_tool(name:str,body:dict,request:Request):
         u=connected(request); tool='work_'+name
@@ -489,6 +489,10 @@ def create_app(db_path=None):
         if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요합니다.')
         if tool=='whoami': return {'user':public_user(u),'week':current_week(),'message':'보고 계정 연결 확인 완료',**update_notice(request)}
         if tool=='get_writing_request': return request_context(c,body.get('request_id'),u)
+        return weekly_tool(c,u,tool,body)
+    # 주간보고 도구. 연결 대화(/api/mcp/...)와 일봄 화면 대화창(server/chat_scope.py)이 같이 쓴다.
+    def weekly_tool(c,u,tool,body):
+        if tool=='whoami': return {'user':public_user(u),'week':current_week()}
         if tool=='list_projects': return projects(u,c)
         if tool=='get_guidelines':
             p=project_for(c,body.get('project_id'),u); return {'project_id':p['id'],'name':p['name'],'guidelines':p['guidelines'],'guideline_version':p['guideline_version'],'section_keys':KEYS,'section_labels':LABELS,'date_guidance':DATE_GUIDANCE}
@@ -499,6 +503,11 @@ def create_app(db_path=None):
         if tool=='create_summary': return make_summary(body.get('project_id'),body,u,c)
         if tool=='save_summary': return update_summary(c,body.get('summary_id'),u,body)
         raise HTTPException(404,'지원하지 않는 연결 기능입니다.')
+    # 화면 대화창은 업무 앱 처리 스레드에서 부르므로 DB 연결을 짧게 따로 연다.
+    def weekly_call(u,tool,body):
+        with connection(db_path) as c: return weekly_tool(c,u,tool,body)
+    app.state.weekly_call=weekly_call
+    app.state.link_key=link_key
     @app.get('/api/downloads/{name}')
     def download(name:str,u=Depends(user)):
         if name not in ['weeknote-desktop.mcpb','weeknote-code.zip']: raise HTTPException(404)

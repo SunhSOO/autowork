@@ -125,7 +125,7 @@ def test_installer_preserves_configs_and_both_real_mcp_bridges_work(installer,tm
         # 업무자동화 도구는 서버가 알려 준 목록으로 붙는다 (직원에게 관리자 도구는 보이지 않는다).
         names=[t['name'] for t in replies[2]['result']['tools']]
         assert 'work_task_action' in names and 'work_review_change' not in names and len(names)==len(set(names))
-        assert '업무자동화 대화 규칙' in json.loads(replies[5]['result']['content'][0]['text'])['guide']
+        assert '일봄 대화 규칙' in json.loads(replies[5]['result']['content'][0]['text'])['guide']
         assert replies[6]['result']['isError'] is True
         added=json.loads(replies[7]['result']['content'][0]['text'])
         assert (added['added'],added['failed'])==(2,3),added

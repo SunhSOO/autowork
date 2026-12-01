@@ -3,6 +3,7 @@ import asyncio
 import datetime as dt
 import inspect
 import json
+import os
 import time
 import uuid
 
@@ -10,13 +11,13 @@ from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from .db import connection
-from . import agents
+from . import agents, chat_scope
 from .security import authenticate, digest
 
 
 class Jobs:
-    def __init__(self, db_path, runtime):
-        self.db_path, self.runtime = db_path, runtime
+    def __init__(self, db_path, runtime, app=None):
+        self.db_path, self.runtime, self.app = db_path, runtime, app
 
     def identity(self, c, request, worker=False):
         bearer=request.headers.get('authorization','')
@@ -56,7 +57,7 @@ class Jobs:
             from gailab_automation.assistant.chat import system_prompt
             prompt=system_prompt(self.runtime.root,project,project,dt.date.today().isoformat(),user['name'])
         # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
-        prompt+='\n'+agents.chat_block(self.db_path,user)
+        prompt=chat_scope.prompt(prompt)+'\n'+agents.chat_block(self.db_path,user)
         with connection(self.db_path) as c:
             worker=c.execute('SELECT w.connection_id FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
                 'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
@@ -70,7 +71,7 @@ class Jobs:
                 raise HTTPException(409,'이전 질문을 처리하고 있습니다. 완료 후 다시 질문하세요.')
             engine=agents.lead_engine(c,user)
             if not agents.worker_engines(c,user['id']).get(engine):
-                raise HTTPException(409,f"내 PC에서 대표 에이전트의 AI({agents.ENGINES[engine]})를 쓸 수 없습니다. 「내 에이전트」에서 PC에 준비된 AI로 바꾸거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
+                raise HTTPException(409,f"내 PC에서 대표 에이전트의 AI({agents.ENGINES[engine]})를 쓸 수 없습니다. 「에이전트 오피스」에서 PC에 준비된 AI로 바꾸거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
             sid=body.get('session','')
             resume=engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done'",
                 (user['id'],project,sid,worker['connection_id'])).fetchone())
@@ -80,18 +81,24 @@ class Jobs:
                 (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine))
         return {'id':jid,'session':sid}
 
-    def tool(self,job,user,name=None,args=None):
+    def tool(self,job,user,name=None,args=None,base=''):
+        agent=None
+        if job.get('agent_task_id'):
+            with connection(self.db_path) as c:
+                row=c.execute('SELECT a.* FROM agents a JOIN agent_tasks t ON t.agent_id=a.id WHERE t.id=?',(job['agent_task_id'],)).fetchone()
+            agent=dict(row) if row else {'lead':0,'can_write':0}
+        # 연결 대화와 같은 업무·주간보고 도구(server/chat_scope.py). 이 도구들은 업무 앱 잠금을 스스로 잡으니 잠금 밖에서 부른다.
+        if chat_scope.owns(name):
+            state=self.app.state if self.app is not None else None
+            return chat_scope.call(self.runtime,user,agent,name,args,base,
+                {'key':getattr(state,'link_key',''),'db_path':self.db_path},getattr(state,'weekly_call',None))
+        extra=chat_scope.tools(self.runtime,user,agent) if name is None else []
         w=self.runtime.activate()
         with w.LOCK:
             w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
             self.runtime.project(w,job['project'])
             from gailab_automation.assistant import mcp_server as m
             m.CFG=w.CFG; m.LOCKED=job['project']
-            agent=None
-            if job.get('agent_task_id'):
-                with connection(self.db_path) as c:
-                    row=c.execute('SELECT a.* FROM agents a JOIN agent_tasks t ON t.agent_id=a.id WHERE t.id=?',(job['agent_task_id'],)).fetchone()
-                agent=dict(row) if row else {'lead':0,'can_write':0}
             if name in {t['name'] for t in agents.LEAD_TOOLS} and (agent is None or agent['lead']):
                 return agents.lead_tool(self.db_path,self.runtime,job,user,name,args if isinstance(args,dict) else {})
             specs=asyncio.run(m.mcp.list_tools())
@@ -101,7 +108,7 @@ class Jobs:
                 if 'input_schema' in s: s['inputSchema']=s.pop('input_schema')
                 s.pop('output_schema',None)
             schemas=agents.tools_for(job,schemas,agent)
-            if name is None: return {'tools':schemas}
+            if name is None: return {'tools':schemas+extra}
             spec=next((s for s in schemas if s['name']==name and 'inputSchema' in s and s not in agents.LEAD_TOOLS),None)
             if spec is None: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
             if not isinstance(args,dict): raise HTTPException(400,'도구 인자를 확인하세요.')
@@ -135,7 +142,7 @@ class Jobs:
 
 
 def mount_jobs(app,db_path,runtime):
-    jobs=Jobs(db_path,runtime)
+    jobs=Jobs(db_path,runtime,app)
     app.state.automation_jobs=jobs
 
     @app.post('/api/automation/jobs')
@@ -180,6 +187,7 @@ def mount_jobs(app,db_path,runtime):
                     event=body.get('event')
                     if not isinstance(event,dict) or event.get('t') not in ('session','text','tool','action','done','error','warn'):
                         raise HTTPException(400,'지원하지 않는 진행 알림입니다.')
+                    if event['t']=='tool' and chat_scope.label(event.get('name')): event={**event,'label':chat_scope.label(event.get('name'))}
                     events=json.loads(job['events']); events.append(event)
                     encoded=json.dumps(events,ensure_ascii=False)
                     if len(encoded)>2_000_000 or len(events)>10000: raise HTTPException(413,'대화가 너무 깁니다.')
@@ -190,6 +198,7 @@ def mount_jobs(app,db_path,runtime):
                 return None,job,user
         reply,job,user=await asyncio.to_thread(step)
         if reply is not None: return reply
-        if action=='tools': return await asyncio.to_thread(jobs.tool,job,user)
-        if action=='call': return await asyncio.to_thread(jobs.tool,job,user,body.get('name'),body.get('arguments',{}))
+        base=(os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url)).rstrip('/')
+        if action=='tools': return await asyncio.to_thread(jobs.tool,job,user,None,None,base)
+        if action=='call': return await asyncio.to_thread(jobs.tool,job,user,body.get('name'),body.get('arguments',{}),base)
         raise HTTPException(404,'요청을 찾을 수 없습니다.')

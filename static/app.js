@@ -8,7 +8,7 @@ const icon=(name)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths
 const KEYS=['done','progress','next','other','issues'],LABELS=['이번 주 수행 업무','진행 중인 업무','다음 주 계획','기타 업무','이슈사항'];
 const STATE={empty:['미작성','gray'],draft:['작성 중','orange'],submitted:['제출 완료','green'],changes:['수정 요청','red'],final:['확정','green'],active:['진행 중','green'],closed:['종료','gray']};
 const badge=key=>`<span class="badge ${STATE[key]?.[1]||'gray'}">${STATE[key]?.[0]||esc(key)}</span>`;
-const brand=`<img class="company-logo" src="/static/gailab-logo.svg" alt="지아이랩"><span>지아이랩 주간보고</span>`;
+const brand=`<img class="company-logo" src="/static/gailab-logo.svg" alt="지아이랩"><span>일봄</span><small class="tagline">업무를 살펴보고 필요한 일을 처리하는 AI</small>`;
 let S={user:null,week:'',projects:[],view:'projects',project:null,tab:'report',report:null,summary:null,dirty:false,filter:'all',reportTeam:'',reportPerson:'',colleagues:[]};
 let toastTimer;
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200)}
@@ -24,7 +24,7 @@ const navigation=createNavigation({win:window,render:restoreRoute,canLeave:leave
 function shell(content){
  const admin=S.user.role==='admin';
  $('#app').innerHTML=`<div class="shell"><aside class="sidebar"><a href="#" data-action="nav-projects" class="brand">${brand}</a><nav>
- <a class="navitem" href="/automation/">${icon('folder')}업무자동화</a>
+ <a class="navitem" href="/automation/">${icon('folder')}일봄 홈</a>
  <button class="navitem ${['projects','project','summary'].includes(S.view)?'active':''}" data-action="nav-projects">${icon('folder')}프로젝트</button>
  <button class="navitem ${S.view==='reporting'?'active':''}" data-action="nav-reporting">${icon('file')}${admin?'보고서':'내 보고서'}</button>
  <button class="navitem ${S.view==='forms'?'active':''}" data-action="nav-forms">${icon('file')}표준양식</button>
@@ -63,7 +63,7 @@ function rememberUsername(username){try{if(username)localStorage.setItem(REMEMBE
 function profileFields(user={}){return `<div class="form-field"><label for="profile-name">이름</label><input id="profile-name" name="name" value="${esc(user.name||'')}" required maxlength="60" autocomplete="name"></div><div class="form-field"><label for="profile-team">팀</label><select id="profile-team" name="team" required><option value="">팀 선택</option>${['SI팀','AI개발팀'].map(t=>`<option ${user.team===t?'selected':''}>${t}</option>`).join('')}</select></div><div class="form-grid"><div class="form-field"><label for="profile-rank">직급</label><select id="profile-rank" name="rank" required><option value="">직급 선택</option>${user.rank&&!['연구원','주임','선임','책임'].includes(user.rank)?`<option value="${esc(user.rank)}" selected disabled>${esc(user.rank)} (기존 값)</option>`:''}${['연구원','주임','선임','책임'].map(rank=>`<option value="${rank}" ${user.rank===rank?'selected':''}>${rank}</option>`).join('')}</select></div><div class="form-field"><label for="profile-position">직책</label><input id="profile-position" name="position" list="positions" value="${esc(user.position||'')}" required maxlength="40" autocomplete="off" placeholder="예: 팀원, 팀장"><datalist id="positions">${['팀원','파트장','팀장','실장','본부장','대표','해당 없음'].map(p=>`<option value="${p}"></option>`).join('')}</datalist></div></div>`}
 function auth(mode){
  const savedUsername=mode==='login'?rememberedUsername():'';S.view='auth';
- $('#app').innerHTML=`<div class="auth"><section class="auth-form"><div class="auth-inner"><div class="brand">${brand}</div><h2>${mode==='setup'?'관리자 초기 설정':mode==='signup'?'회원가입':'로그인'}</h2><p>${mode==='setup'?'첫 관리자 계정을 등록합니다.':mode==='signup'?'가입 후 참여할 프로젝트를 선택하세요.':'보고 전용 계정으로 로그인하세요.'}</p>
+ $('#app').innerHTML=`<div class="auth"><section class="auth-form"><div class="auth-inner"><div class="brand">${brand}</div><h2>${mode==='setup'?'관리자 초기 설정':mode==='signup'?'회원가입':'로그인'}</h2><p>${mode==='setup'?'첫 관리자 계정을 등록합니다.':mode==='signup'?'가입 후 참여할 프로젝트를 선택하세요.':'회사 계정으로 로그인하세요. 주간보고·업무관리·에이전트를 한 계정으로 써요.'}</p>
  <form id="auth-form" data-mode="${mode}"><div id="auth-error"></div>
  <div class="form-field"><label for="username">아이디</label><input id="username" name="username" autocomplete="username" required maxlength="40" placeholder="아이디 입력" value="${esc(mode==='setup'?'admin':savedUsername)}">${mode==='signup'?`${btn('아이디 중복 확인','check-username','small','style="margin-top:8px"')}<small id="username-status" role="status" aria-live="polite">영문, 숫자, 점, 밑줄, 하이픈 3~40자</small>`:''}</div>
  ${mode==='signup'?profileFields():mode==='setup'?field('이름','name','관리자','text','required maxlength="60"'):''}

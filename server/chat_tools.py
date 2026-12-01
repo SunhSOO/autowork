@@ -206,7 +206,7 @@ def agent_team(ctx, a):
                                    'ai': agents.ENGINES.get(x.get('engine') or 'claude'), 'ai_ready_on_pc': data['pc_engines'].get(x.get('engine') or 'claude', False)} for x in t['agents']]} for t in data['teams']],
             'pc_ai': {agents.ENGINES[k]: v for k, v in data['pc_engines'].items()},
             'recent_tasks': [{**pick(t, 'id', 'agent', 'title', 'project', 'status_label'), 'result': (t['result'] or '')[:300]} for t in data['tasks'][:10]],
-            'web': ctx.base + '/automation/', 'message': '' if data['teams'] else '아직 팀이 없습니다. 웹의 「내 에이전트」에서 분야별 팀을 만들 수 있습니다.'}
+            'web': ctx.base + '/automation/', 'message': '' if data['teams'] else '아직 팀이 없습니다. 웹의 「에이전트 오피스」에서 분야별 팀을 만들 수 있습니다.'}
 
 
 @tool('work_agent_delegate', '팀원 에이전트에게 일을 맡깁니다. 사용자 PC의 연결 프로그램(본인 Claude)이 차례로 처리하고, 결과는 work_agent_task로 봅니다. '

@@ -1,4 +1,4 @@
-"""업무자동화의 로컬 기능을 회사 계정과 프로젝트 파일 경계 안에서 제공한다."""
+"""일봄의 로컬 기능을 회사 계정과 프로젝트 파일 경계 안에서 제공한다."""
 import asyncio
 import base64
 import io
@@ -57,7 +57,7 @@ class Automation:
 
     def project(self,w,name):
         if not isinstance(name,str) or not name or name not in {p['name'] for p in w.core.all_projects(w.CFG)}:
-            raise HTTPException(404,'업무자동화 프로젝트를 찾을 수 없습니다.')
+            raise HTTPException(404,'일봄 프로젝트를 찾을 수 없습니다.')
         return w.core.project(w.CFG,name)
 
     def file(self,w,p,rel):
@@ -70,8 +70,8 @@ class Automation:
         text=(SOURCE/'gailab_automation/server/web/index.html').read_text(encoding='utf-8')
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
-        text=text.replace('지아이랩 프로젝트 업무관리','지아이랩 업무자동화').replace('프로젝트 업무관리','업무자동화').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다','아래 버튼에서 연결 프로그램을 받아 실행하세요')
-        script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js') if (SOURCE/name).exists())
+        text=text.replace('지아이랩 프로젝트 업무관리','일봄 · 지아이랩').replace('프로젝트 업무관리','일봄').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다','아래 버튼에서 연결 프로그램을 받아 실행하세요')
+        script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
         return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.6.0"></script></body>')
 
     def attachment_links(self,w,p,note):
@@ -266,7 +266,7 @@ def mount_automation(app,db_path):
             if path=='' and e.status_code==401: return RedirectResponse('/#/',status_code=303)
             if path=='download' and e.status_code==401:
                 # Claude 대화에서 받은 파일 주소를 로그인하지 않은 브라우저로 열었을 때 오류 글자 대신 안내한다.
-                return HTMLResponse('<!doctype html><html lang="ko"><meta charset="utf-8"><title>지아이랩 업무자동화</title><body style="font-family:sans-serif;max-width:520px;margin:80px auto;line-height:1.7"><h2>로그인이 필요합니다</h2><p>회사 사이트에 로그인한 뒤 이 주소를 다시 열면 파일을 받을 수 있습니다.</p><p><a href="/">로그인하러 가기</a></p></body></html>',status_code=401)
+                return HTMLResponse('<!doctype html><html lang="ko"><meta charset="utf-8"><title>일봄 · 지아이랩</title><body style="font-family:sans-serif;max-width:520px;margin:80px auto;line-height:1.7"><h2>로그인이 필요합니다</h2><p>회사 사이트에 로그인한 뒤 이 주소를 다시 열면 파일을 받을 수 있습니다.</p><p><a href="/">로그인하러 가기</a></p></body></html>',status_code=401)
             return JSONResponse({'error':e.detail,'login':e.status_code==401},status_code=e.status_code)
         except (SystemExit,ValueError,KeyError) as e:
             return JSONResponse({'error':str(e)},status_code=400)

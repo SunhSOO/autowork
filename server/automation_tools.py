@@ -1,4 +1,4 @@
-"""업무자동화를 본인 Claude·Codex 대화에서 쓰는 도구 모음 (연결 프로그램이 /api/mcp/work_* 로 호출).
+"""일봄을 본인 Claude·Codex 대화에서 쓰는 도구 모음 (연결 프로그램이 /api/mcp/work_* 로 호출).
 
 웹 화면과 같은 입구(Automation.dispatch)를 거치므로 관리자 전용·프로젝트 경계·조회 전용 검사가 그대로 적용된다.
 바꾸는 도구는 연결한 직원 이름으로 이력에 남고, 되돌리기 어려운 일은 confirmed=true 가 있어야 실행한다.
@@ -17,7 +17,7 @@ from fastapi import HTTPException
 PROJECT={'type':'string','description':'work_list_projects가 알려 준 프로젝트 이름. 일부만 적어도 하나로 좁혀지면 됩니다.'}
 CONFIRMED={'type':'boolean','description':'사용자가 이 내용을 실행하라고 분명히 답한 뒤에만 true로 넣습니다.'}
 NOT_YET='아직 실행하지 않았습니다. 아래 내용을 사용자에게 보여 주고, 실행하라는 답을 받은 뒤 같은 값에 confirmed=true를 넣어 다시 호출하세요.'
-GUIDE='''업무자동화 대화 규칙
+GUIDE='''일봄 대화 규칙
 1. 프로젝트 기록은 도구로 조회한 내용만 답하고 추측하지 않습니다. 답에는 근거가 된 결정·원문 노트 이름을 붙입니다.
 2. 확정된 결정(work_list_decisions)과 검토 대기 후보(work_list_pending)를 구분합니다. 후보는 아직 확정된 기준이 아닙니다.
 3. 작업 등록·수정은 work_task_action으로 합니다. status가 missing이면 빠진 값만 한 번에 되묻고 추측해서 채우지 않습니다. needs_confirmation이면 preview와 warnings를 보여 준 뒤 사용자가 실행하라고 답했을 때만 confirmed=true로 다시 호출합니다.
@@ -56,7 +56,7 @@ class Context:
     def __init__(self,runtime,user,base,services=None):
         self.runtime,self.user,self.base,self.services=runtime,user,str(base).rstrip('/'),services or {}
 
-    # 업무자동화 설정을 다시 읽고 한 번에 한 요청만 파일을 다루게 한다 (Automation.dispatch 와 같은 규칙).
+    # 일봄 설정을 다시 읽고 한 번에 한 요청만 파일을 다루게 한다 (Automation.dispatch 와 같은 규칙).
     def locked(self,work):
         w=self.runtime.activate()
         with w.LOCK:
@@ -122,7 +122,7 @@ def file_name(text,fallback):
 
 
 # ---------------- 조회 ----------------
-@tool('work_list_projects','업무자동화 프로젝트 목록과 대화 규칙(guide)을 조회합니다. 프로젝트 현황·WBS 작업·결정·회의록·문서 요청은 이 도구로 시작하고 guide를 따르세요.')
+@tool('work_list_projects','일봄 프로젝트 목록과 대화 규칙(guide)을 조회합니다. 프로젝트 현황·WBS 작업·결정·회의록·문서 요청은 이 도구로 시작하고 guide를 따르세요.')
 def list_projects(ctx,a):
     data=ctx.get('api/projects')
     return {'projects':[pick(p,'name','title','status_label','updated') for p in data['projects']],'readonly':data['readonly'],
@@ -190,7 +190,7 @@ def list_documents(ctx,a):
                       'hwpx':hwpx(f['stem'],f['hwpx']),'submitted':f['submitted']} for f in s['files']]}
 
 
-@tool('work_get_manual','업무자동화 웹 화면의 사용 방법 메뉴얼을 찾습니다. 대화로 할 수 없는 일(연결 설정·파일 올리기 등)을 화면에서 하는 방법을 안내할 때 씁니다.',
+@tool('work_get_manual','일봄 웹 화면의 사용 방법 메뉴얼을 찾습니다. 대화로 할 수 없는 일(연결 설정·파일 올리기 등)을 화면에서 하는 방법을 안내할 때 씁니다.',
       {'question':{'type':'string','description':'사용자의 질문 그대로'}})
 def get_manual(ctx,a):
     ctx.runtime.activate()
@@ -389,7 +389,7 @@ def run_ai_eval(ctx,a):
     return ctx.post('api/ai/run',p=ctx.project(a),model=a['model'],days=a.get('days'))
 
 
-@tool('work_create_project','새 업무자동화 프로젝트를 만듭니다.',{'name':{'type':'string','minLength':1,'maxLength':60}},['name'],write=True)
+@tool('work_create_project','새 일봄 프로젝트를 만듭니다.',{'name':{'type':'string','minLength':1,'maxLength':60}},['name'],write=True)
 def create_project(ctx,a):
     return ctx.post('api/project/create',name=a['name'])
 
@@ -441,7 +441,7 @@ def call(runtime,name,args,user,base,services=None):
     except ValidationError as e: raise HTTPException(422,'도구에 넣은 값을 확인하세요: '+e.message) from None
     try:
         result=spec['handler'](Context(runtime,user,base,services),args)
-    except SystemExit as e:   # 업무자동화는 사용자에게 보여 줄 오류를 SystemExit 으로 올린다
+    except SystemExit as e:   # 일봄은 사용자에게 보여 줄 오류를 SystemExit 으로 올린다
         raise HTTPException(400,str(e)) from None
     except KeyError as e:
         raise HTTPException(400,f'필요한 값이 빠졌습니다: {e.args[0]}') from None
