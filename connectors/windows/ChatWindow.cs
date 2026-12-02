@@ -12,7 +12,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 // PC 대화창: 업무자동화 연결(--worker)이 켜져 있는 동안 알림 영역에 일봄 아이콘을 두고,
-// 아이콘을 누르거나 Ctrl+Alt+Space를 누르면 대화 전용 창(Edge 앱 창, 없으면 Chrome)을 열고 닫는다.
+// 아이콘을 누르거나 Ctrl+Alt+B(이미 쓰이면 Ctrl+Alt+J)를 누르면 대화 전용 창(Edge 앱 창, 없으면 Chrome)을 열고 닫는다.
 // 창은 연결 키로 받은 1분짜리 입장 주소로 열려 따로 로그인하지 않는다(server/chat_window.py).
 partial class Setup {
     const string ChatTitle = "일봄 대화";
@@ -27,12 +27,13 @@ partial class Setup {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd,int cmd);
+    [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr hWnd,bool altTab);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd,uint msg,IntPtr w,IntPtr l);
     delegate bool EnumProc(IntPtr hWnd,IntPtr param);
 
     // 알림 영역 아이콘과 단축키를 받는 보이지 않는 창. 연결(--worker)과 같은 프로세스의 UI 스레드에서 돈다.
     class ChatHost : Form {
-        readonly string credential; NotifyIcon icon; DateTime launched=DateTime.MinValue; public bool HotkeyOn;
+        readonly string credential; NotifyIcon icon; DateTime launched=DateTime.MinValue; public bool HotkeyOn; public string Hotkey="";
         public ChatHost(string credential) {
             this.credential=credential; ShowInTaskbar=false; FormBorderStyle=FormBorderStyle.None; Opacity=0; Size=new Size(1,1);
             icon=new NotifyIcon{Text=ChatTitle,Visible=false};
@@ -46,8 +47,11 @@ partial class Setup {
         protected override void SetVisibleCore(bool value) { if(!IsHandleCreated) CreateHandle(); base.SetVisibleCore(false); }
         protected override void OnHandleCreated(EventArgs e) {
             base.OnHandleCreated(e);
-            HotkeyOn=RegisterHotKey(Handle,1,0x0002|0x0001|0x4000,0x20);   // Ctrl+Alt+Space, 누르고 있어도 한 번
-            icon.Text=HotkeyOn?ChatTitle+" (Ctrl+Alt+Space)":ChatTitle;
+            // Ctrl+Alt+B(봄). Ctrl+Alt+Space는 Claude Desktop의 빠른 입력이 쓴다. 이미 쓰는 프로그램이 있으면 Ctrl+Alt+J.
+            foreach(var k in new[]{new{vk=0x42u,name="Ctrl+Alt+B"},new{vk=0x4Au,name="Ctrl+Alt+J"}}) {
+                if(RegisterHotKey(Handle,1,0x0002|0x0001|0x4000,k.vk)) { HotkeyOn=true; Hotkey=k.name; break; }   // 누르고 있어도 한 번
+            }
+            icon.Text=HotkeyOn?ChatTitle+" ("+Hotkey+")":ChatTitle;
             icon.Visible=true;
         }
         protected override void WndProc(ref Message m) { if(m.Msg==0x0312) Toggle(); base.WndProc(ref m); }
@@ -62,7 +66,10 @@ partial class Setup {
                 if(found!=IntPtr.Zero && title.Contains("로그인 필요")) { PostMessage(found,0x0010,IntPtr.Zero,IntPtr.Zero); found=IntPtr.Zero; }   // 세션이 끝난 창은 닫고 새로 연다
                 if(found!=IntPtr.Zero) {
                     if(GetForegroundWindow()==found && !IsIconic(found)) ShowWindow(found,6);   // 앞에 있으면 내린다
-                    else { ShowWindow(found,9); SetForegroundWindow(found); }
+                    else {
+                        ShowWindow(found,9); SetForegroundWindow(found);
+                        if(GetForegroundWindow()!=found) SwitchToThisWindow(found,true);   // Windows가 다른 프로그램의 앞으로 가져오기를 막을 때
+                    }
                     return;
                 }
                 if((DateTime.UtcNow-launched).TotalSeconds<8) return;   // 여는 중(창 제목이 아직 없음)

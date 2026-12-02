@@ -39,7 +39,7 @@ def take(code):
 EXPIRED = '''<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>일봄 대화 · 로그인 필요</title>
 <style>body{font:15px/1.7 'Malgun Gothic',sans-serif;color:#3b3749;display:grid;place-items:center;height:100vh;margin:0;background:#f7f6fa}
 div{max-width:320px;text-align:center}b{display:block;font-size:17px;margin-bottom:6px}</style></head>
-<body><div><b>입장 주소가 만료됐어요</b>이 창을 닫고 작업 표시줄의 일봄 아이콘이나 Ctrl+Alt+Space로 다시 여세요.</div></body></html>'''
+<body><div><b>입장 주소가 만료됐어요</b>이 창을 닫고 작업 표시줄의 일봄 아이콘이나 Ctrl+Alt+B로 다시 여세요.</div></body></html>'''
 
 
 def mount_chat_window(app, db_path):

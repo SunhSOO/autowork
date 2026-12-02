@@ -341,7 +341,7 @@ drawLanding=function(){
 new MutationObserver(()=>{if(!$('#landing').classList.contains('show'))homeUndock();}).observe($('#landing'),{attributes:true,attributeFilter:['class']});
 if($('#landing')?.classList.contains('show')&&$('#landing .lbody'))homeDock();
 
-// ---- PC 대화창 (연결 프로그램 2.8.0의 알림 영역 아이콘·Ctrl+Alt+Space가 여는 대화 전용 창: /automation/?chat=solo) ----
+// ---- PC 대화창 (연결 프로그램 2.8.0의 알림 영역 아이콘·Ctrl+Alt+B가 여는 대화 전용 창: /automation/?chat=solo) ----
 // 대화창만 창 가득 보이고, 화면 열기 단추는 같은 창 묶음의 새 창에서 일봄 전체 화면으로 연다.
 const CX_SOLO=new URLSearchParams(location.search).get('chat')==='solo';
 if(CX_SOLO){
@@ -352,7 +352,8 @@ if(CX_SOLO){
   body.cx-solo #chatPanel .cp-head [data-wide],body.cx-solo #chatPanel .cp-head [aria-label="닫기"]{display:none}
   body.cx-solo.cx-auth>*:not(#chatPanel){display:revert!important}body.cx-solo.cx-auth #chatPanel{display:none!important}`;
   document.head.appendChild(st);
-  homeDock=function(){const panel=$('#chatPanel');if(panel&&panel.closest('#landing'))$('#chatFab').before(panel);if(!CHATOPEN)openChat();else chatPanelTop();};
+  // 처음 화면 정보(PC 준비 여부)가 늦게 오면 빈 대화의 인사·예시를 다시 그린다.
+  homeDock=function(){const panel=$('#chatPanel');if(panel&&panel.closest('#landing'))$('#chatFab').before(panel);if(!CHATOPEN)openChat();else if(!CHAT.msgs.length&&!CHAT.busy)chatPanelRender();else chatPanelTop();};
   closeChat=function(){};   // 창을 닫는 것은 창의 ✕ 또는 단축키
   cxGo=async function(key,proj){
     try{localStorage.setItem('gailab-open-screen',JSON.stringify({key,proj:proj||CHAT.proj||'',at:Date.now()}));}catch(e){}

@@ -169,7 +169,7 @@ partial class Setup {
         using(var mutex=new Mutex(false,WorkerKey)) {
             bool held=false; try { held=mutex.WaitOne(0); } catch(AbandonedMutexException) { held=true; }
             if(!held) return 0;
-            StartChatTray(credential);   // 알림 영역 아이콘·Ctrl+Alt+Space 대화창 (ChatWindow.cs)
+            StartChatTray(credential);   // 알림 영역 아이콘·Ctrl+Alt+B 대화창 (ChatWindow.cs)
             try {
                 using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,WorkerKey+"-stop")) {
                     DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false; var models=new Dictionary<string,object>();
@@ -300,7 +300,7 @@ partial class Setup {
                 string conf=Path.Combine(root,"mcp.json"), prompt=Path.Combine(root,"prompt.txt"); made.Add(conf); made.Add(prompt);
                 File.WriteAllText(conf,Json.Serialize(new {mcpServers=new {gailab=new {command=self,args=mcpArgs}}}),Utf8);
                 File.WriteAllText(prompt,S(job,"system_prompt"),Utf8);
-                var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
+                var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
                 if(model!="") args.AddRange(new[]{"--model",model});
                 if(effort!="") args.AddRange(new[]{"--effort",effort});
                 proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
