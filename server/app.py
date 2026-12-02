@@ -568,4 +568,6 @@ def create_app(db_path=None):
     mount_attach(app,db_path)
     from .today import mount_today
     mount_today(app,db_path)
+    from .weekly_hints import mount_weekly_hints
+    mount_weekly_hints(app,db_path)
     return app

@@ -19,18 +19,45 @@ WKNAME['nav-forms']='표준양식';
   forms.querySelector('svg').innerHTML='<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
   forms.onclick=()=>go('weekly','nav-forms');(document.querySelector('#nav #navCompany')||report).after(forms);
 })();
-let WKDEEP=false;
+let WKDEEP=false,WKFROM='',WKPROJ=null;
+{const g0=go;go=function(t,wk){WKFROM=TAB;return g0.apply(this,arguments);};}
+// 왼쪽에서 일봄 프로젝트를 고른 채 다른 화면에서 「주간보고 작성」을 누르면 그 프로젝트의 내 보고로 바로 간다(주간보고 화면에서 한 번 더 누르면 목록).
+async function wkProjectFor(name){
+  if(!name)return null;
+  try{if(!WKPROJ)WKPROJ=await (await fetch('/api/projects')).json();}catch(e){return null}
+  const p=(Array.isArray(WKPROJ)?WKPROJ:[]).find(x=>(x.ilbom_project||x.name)===name&&x.is_member&&x.status==='active');return p?p.id:null;
+}
 wkNav=function(action){
   if(WKDEEP){WKDEEP=false;return;}
+  const fr=$('#wkFrame'),direct=action==='nav-projects'&&WKFROM!=='weekly'&&$('#proj').value;
+  if(direct){wkProjectFor($('#proj').value).then(id=>{
+    if(!id)return wkOpen(action);
+    const hash='#/project/'+id+'/report';
+    if(!WKLOADED){WKLOADED=true;fr.onload=null;fr.src='/?embed=1'+hash;return;}
+    fr.contentWindow?.postMessage({weeknoteGo:hash},location.origin);
+  });return;}
+  wkOpen(action);
+};
+function wkOpen(action){
   const fr=$('#wkFrame');
   if(!WKLOADED){WKLOADED=true;fr.onload=null;fr.src='/?embed=1#/'+(WK_ROUTE[action]||'projects');return;}
   wkClick(action);
-};
+}
 // 주간보고 화면 안에서 이동하면(예: 내 정보 입력 단추) 바깥 메뉴 강조와 제목을 맞춘다.
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('#wkFrame').contentWindow||!e.data?.weeknoteView)return;
   const action=WK_VIEW[e.data.weeknoteView];if(!action||TAB!=='weekly')return;
+  // 보고를 쓰는 프로젝트를 왼쪽 프로젝트 선택에도 보여 준다(일봄에 같은 프로젝트가 있을 때)
+  const want=e.data.ilbom;if(want&&$('#proj').value!==want&&[...$('#proj').options].some(o=>o.value===want)){$('#proj').value=want;$('#proj').dispatchEvent(new Event('change'));}
   WKVIEW=action;document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='weekly'&&b.dataset.wk===action));setTop();
+});
+// 보고 화면의 「일봄 대화창에서 쓰기」: 그 프로젝트로 새 대화를 열고 요청을 넣어 둔다(보내기는 사람이).
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==$('#wkFrame').contentWindow||!e.data?.weeknoteChat)return;
+  const w=e.data.weeknoteChat,has=[...$('#proj').options].some(o=>o.value===w.project);
+  if(typeof newChat==='function')newChat();CHAT.proj=has?w.project:'';openChat();
+  const q=`「${w.name}」 ${w.week} 시작 주 내 주간보고 초안을 써 줘. 지난주 내 보고의 다음 주 계획, 이번 주 일봄 작업 변경과 들어온 기록을 근거로 쓰고, 근거 없는 일은 넣지 마. 제출은 하지 말고 임시 저장만 해 줘.`;
+  setTimeout(()=>{const box=$('#chatQ');if(box){box.value=q;box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();}},60);
 });
 // 주간보고 주소(#/project/7/report 등)로 들어오면 그 화면을 주간보고 메뉴 안에 바로 연다.
 const WK_START=new URLSearchParams(location.search).get('wk');
@@ -117,6 +144,7 @@ api=async function(path,body){
 (()=>{
   const st=document.createElement('style');
   st.textContent='nav .profile .iconbtn{width:auto;flex:none;padding:6px;margin:0}nav .profile .pt b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;white-space:nowrap}'+
+    'body.tab-weekly label:has(#today){display:none}'+
     'nav .foot #modeHint{display:flex;align-items:center;gap:6px}nav .foot #modeHint i{width:7px;height:7px;border-radius:50%;background:#b7b3c2;flex:none}nav .foot #modeHint i.on{background:#23724f}';
   document.head.appendChild(st);
   const hint=document.querySelector('#modeHint');

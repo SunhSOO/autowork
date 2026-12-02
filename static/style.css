@@ -48,3 +48,7 @@
 
 /* 업무자동화 안에 띄울 때: 바깥 메뉴를 쓰므로 자체 메뉴·윗줄을 숨긴다 */
 .embedded .sidebar,.embedded .topbar{display:none!important}.embedded .main{margin-left:0!important}.embedded .content{padding:26px 32px 60px;max-width:none}
+/* 주간보고 쓰기 돕기 (ux-improvement.md B) */
+.hint-panel{margin:0 0 16px}.hint-panel>summary{cursor:pointer;font-weight:700}.hint-group{margin:12px 0}.hint-group h4{margin:0 0 6px;font-size:14px}
+.hint-item{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line,#e6e8ec);font-size:14px}.hint-item input{margin-top:3px}
+.week-todo{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.week-todo .badge{margin-left:4px}.next-report .btn{margin-left:6px}
