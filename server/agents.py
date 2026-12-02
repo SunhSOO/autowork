@@ -14,13 +14,11 @@ import uuid
 
 from fastapi import Depends, HTTPException, Request
 
+from . import instructions
 from .db import connection
 from .reports import now
 from .security import authenticate
 
-# 업무 도구 중 기록을 바꾸는 것. 「읽기만」 에이전트에게는 주지 않는다. propose_action(실행 카드)은 누를 사람이 없어 에이전트에게는 주지 않는다.
-WRITE_TOOLS = {'add_task_note', 'save_document_draft'}
-NO_AGENT_TOOLS = {'propose_action'}
 # 에이전트마다 고르는 AI. 맡긴 일은 그 직원 PC에 설치·로그인된 CLI로 처리된다(서버에는 어떤 AI 자격 증명도 없다).
 ENGINES = {'claude': 'Claude', 'codex': 'Codex', 'gemini': 'Gemini'}
 ENGINE_HELP = {'claude': 'Claude Code 설치·로그인', 'codex': 'Codex CLI 설치·로그인(codex login)', 'gemini': 'Gemini CLI + API 키(GEMINI_API_KEY) — 개인 Google 로그인은 Gemini CLI가 더 이상 받지 않음'}
@@ -148,27 +146,25 @@ def member_block(user, agent, team):
         *([f"지침: {agent['instructions']}"] if agent['instructions'] else []),
         '되묻지 말고, 기록으로 확인할 수 있는 범위에서 끝까지 처리해. 확인할 수 없는 것은 "확인 필요"로 남겨.',
         '마지막 답은 맡긴 사람에게 보고하듯: ### 결론 → ### 확인한 내용(근거 [[노트]]) → ### 남은 문제. 짧고 분명하게, 한국어로.',
-        '실행 카드(propose_action)는 누를 사람이 없으니 쓰지 마.',
-        ('기록을 남기는 도구(작업 메모·문서 초안 등록)는 맡겨진 일에 필요할 때 써도 돼. 등록했다면 무엇을 등록했는지 보고에 적어.'
+        ('작업 메모(work_add_task_note)·문서 초안 등록(work_save_document)은 맡겨진 일에 필요할 때 써도 돼. 등록했다면 무엇을 등록했는지 보고에 적어.'
          if agent['can_write'] else '너는 읽기만 할 수 있어. 기록을 남기는 도구는 없다.'),
     ])
 
 
-def build_prompt(runtime, project, user, agent, team, lead_teams=None):
-    """automation 대화와 같은 기본 지침 + 이 에이전트의 역할. runtime 잠금 안에서 부른다."""
-    from gailab_automation.assistant.chat import system_prompt
-    base = system_prompt(runtime.root, project, project, dt.date.today().isoformat(), user['name'])
+def build_prompt(project, user, agent, team, lead_teams=None):
+    """화면 대화와 같은 규칙(server/instructions.py) + 이 에이전트의 역할."""
+    base = instructions.task(dt.date.today().isoformat(), user['name'], project)
     if agent['lead']:
         lead, teams = lead_teams
         return base + '\n' + lead_block(user, lead, teams) + '\n' + LEAD_TASK_BLOCK
     return base + '\n' + member_block(user, agent, team)
 
 
-# 화면 「맡기기」로 대표에게 준 일은 대화가 아니다. 위 기본 지침의 실행 카드·되묻기 대신 이것을 따른다.
+# 화면 「맡기기」로 대표에게 준 일은 대화가 아니다. 확인해 줄 사람이 없어 확인이 필요한 도구는 받지 않는다(server/chat_scope.py).
 LEAD_TASK_BLOCK = '\n'.join([
     '# 지금은 대화가 아니라 맡겨진 일이야',
     '사용자는 이 일을 맡기고 자리를 떴어. 되묻지 말고, 기록으로 확인할 수 있는 범위에서 끝까지 처리해.',
-    '실행 카드(propose_action)는 누를 사람이 없어 쓸 수 없어. 작업 등록·수정, 변경 확정·반려, 제출본 확정, 주간보고 제출처럼 사람이 확인해야 하는 일은 하지 말고,',
+    '작업 등록·수정, 변경 확정·반려, 제출본 확정, 주간보고 제출처럼 사람이 확인해야 하는 일은 하지 말고,',
     '무엇을 어떻게 바꾸면 되는지 정리해 "### 확인이 필요한 일"에 적어. 사용자가 읽고 대화창에서 실행한다.',
     '마지막 답은 맡긴 사람에게 보고하듯: ### 결론 → ### 확인한 내용(근거 [[노트]]) → ### 확인이 필요한 일. 짧고 분명하게, 한국어로.',
 ])
@@ -183,7 +179,7 @@ def check_project(runtime, project):
     return w
 
 
-def add_task(db_path, runtime, user, body, origin='web', parent=None, prompt_lock_held=False):
+def add_task(db_path, runtime, user, body, origin='web', parent=None):
     """일 맡기기: 대기로 쌓는다. 실제 실행은 그 직원 PC가 가져갈 때(next_job)."""
     request = _text(body.get('request'), '맡길 일', REQUEST_MAX, True)
     title = _text(body.get('title'), '제목', 80) or request.splitlines()[0][:60]
@@ -195,13 +191,8 @@ def add_task(db_path, runtime, user, body, origin='web', parent=None, prompt_loc
         if agent['lead'] and origin != 'web': raise HTTPException(400, '대표에게는 다시 맡길 수 없습니다. 팀원의 agent_id를 고르세요.')
         agent = dict(agent); agent['can_write'] = bool(agent['can_write'])
         team = next((t for t in teams if t['id'] == agent['team_id']), None)
-    def prompt():
-        return build_prompt(runtime, project, user, agent, team, (lead, teams))
-    if prompt_lock_held:
-        text = prompt()   # 대표가 일하는 중에 부른 도구: 이미 업무 잠금 안이다
-    else:
-        w = check_project(runtime, project)
-        with w.LOCK: text = prompt()
+    check_project(runtime, project)
+    text = build_prompt(project, user, agent, team, (lead, teams))
     with connection(db_path) as c:
         if c.execute("SELECT COUNT(*) FROM agent_tasks WHERE user_id=? AND status='waiting'", (user['id'],)).fetchone()[0] >= 30:
             raise HTTPException(429, '대기 중인 일이 30건입니다. 끝난 뒤에 더 맡기세요.')
@@ -242,14 +233,6 @@ def expire(c, user_id):
               (time.time(), user_id, time.time() - 900))
 
 
-def tools_for(schemas, agent):
-    """실행 중인 일에 줄 도구: 대화창(agent None)은 전부, 대표에게 맡긴 일은 실행 카드 없이 팀 도구까지, 팀원은 권한대로."""
-    if agent is None:
-        return schemas + LEAD_TOOLS
-    allowed = [s for s in schemas if s['name'] not in NO_AGENT_TOOLS and (agent['lead'] or agent['can_write'] or s['name'] not in WRITE_TOOLS)]
-    return allowed + LEAD_TOOLS if agent['lead'] else allowed
-
-
 LEAD_TOOLS = [
     {'name': 'team_status', 'description': '내 팀·팀원 에이전트(agent_id)와 최근 맡긴 일의 상태·결과 요약을 본다.',
      'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
@@ -278,9 +261,8 @@ def lead_tool(db_path, runtime, job, user, name, args):
             recent = [{k: t[k] for k in ('id', 'agent', 'title', 'status_label', 'project')} | {'result': (t['result'] or '')[:400]} for t in tasks(c, user, 15)]
         return {'teams': roster_text(lead, teams), 'recent_tasks': recent}
     if name == 'team_delegate':
-        home = not job['project']   # 처음 화면 대화: 업무 잠금 밖에서 부르고, 프로젝트는 인자로 받는다
-        made = add_task(db_path, runtime, user, {**args, 'project': args.get('project') if home else job['project']}, origin='lead',
-                        parent=job.get('agent_task_id'), prompt_lock_held=not home)
+        project = job['project'] or args.get('project')   # 처음 화면 대화는 프로젝트를 인자로 받는다
+        made = add_task(db_path, runtime, user, {**args, 'project': project}, origin='lead', parent=job.get('agent_task_id'))
         return {'message': f"'{made['agent']}'에게 맡겼습니다(#{made['id']}). PC에서 차례로 처리됩니다.", 'task_id': made['id']}
     if name == 'team_result':
         with connection(db_path) as c:

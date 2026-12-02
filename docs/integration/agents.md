@@ -3,7 +3,7 @@
 사람마다 **대표 에이전트** 하나와, 직접 꾸리는 **분야별 팀**(팀원 에이전트)이 있다. 이전에 시험한 Agent Office 연동은 걷어냈다.
 
 ```
-대화창(질문하기) · Claude 연결 대화 ──▶ 대표 에이전트 ──team_delegate / work_agent_delegate──▶ 팀원 에이전트
+대화창 · Claude 연결 대화      ──▶ 대표 에이전트 ──team_delegate / work_agent_delegate──▶ 팀원 에이전트
                                                                                          │ (대기 → 내 PC가 가져감)
 「에이전트 오피스」 ──「맡기기」 ────────────────────────────────────────────────────────────┤
                                                                                          ▼
@@ -19,15 +19,15 @@
 
 ## 실행 (`server/agents.py`, `server/automation_jobs.py`)
 - 맡긴 일은 `agent_tasks`에 대기로 쌓이고, 그 직원 PC가 쉴 때(poll) 하나씩 `automation_jobs`로 바뀌어 처리된다. 대화가 먼저다.
-- 에이전트 지침 = 업무자동화 대화 기본 지침 + 역할 블록(대표: 팀 명단·나눠 맡기는 법 / 팀원: 보고 형식·권한).
-- 도구 권한: 팀원은 실행 카드(propose_action)를 못 쓰고, 「읽기만」이면 작업 메모·문서 초안 등록도 없다. 대표(대화)는 `team_status`·`team_delegate`·`team_result`가 더 있다.
-- 일정 변경·삭제·확정 같은 실행은 어떤 에이전트도 하지 못한다(사람이 화면·대화 카드에서 한다).
+- 에이전트 지침 = 화면 대화와 같은 규칙(`server/instructions.py`의 `task`) + 역할 블록(대표: 팀 명단·나눠 맡기는 법 / 팀원: 보고 형식·권한).
+- 도구 권한: 맡긴 일에는 실행 카드(`propose_action`)와 확인이 필요한 도구(`confirmed` 인자·프로젝트 만들기·상태 바꾸기 등)를 주지 않는다. 팀원은 읽기 도구만, 「기록까지」 팀원은 `work_add_task_note`·`work_save_document`도. 대표는 `team_status`·`team_delegate`·`team_result`가 더 있다.
+- 일정 변경·삭제·확정·제출 같은 실행은 맡긴 일에서 하지 못한다. 대표는 바꿀 내용을 결과의 「확인이 필요한 일」에 적고, 사람이 화면이나 대화(카드·"실행해")에서 한다.
 - 15분 넘게 끝나지 않은 일은 실패로 바꾼다.
 
 ## Claude·Codex 연결 대화 (`server/chat_tools.py`)
 - `work_agent_team`: 대표 이름·지침(persona), 팀·팀원(agent_id), 최근 맡긴 일
 - `work_agent_delegate`: 팀원에게 맡기기 / `work_agent_task`: 결과 보기
-- 대화 규칙 11번: 이 대화에서 Claude는 사용자의 대표 에이전트로 응대한다.
+- 대화 규칙(`work_list_projects`의 guide = `instructions.connect_guide()`)의 「대표 에이전트」 항목: 이 대화에서 Claude는 사용자의 대표 에이전트로 응대한다.
 
 ## 에이전트마다 고르는 AI (Claude · Codex · Gemini)
 - 대표와 팀원마다 「AI」를 고른다(예시 팀은 만들 때 한 번에). 대표의 AI는 화면 대화창에도 쓰인다(Claude가 아니면 질문마다 새 대화).
@@ -50,10 +50,12 @@
 본인 것만 보고 고칠 수 있다.
 
 ## 화면 대화창 = 연결 대화와 같은 기능 (`server/chat_scope.py`)
-- 오른쪽 아래 대화창(대표)과 대표에게 맡긴 일에는 업무 도구(`work_*`)와 주간보고 도구(`report_*`)를 서버가 붙여 준다. 연결 프로그램이 일마다 도구 목록을 서버에 물으므로 다시 설치할 필요가 없다.
+- 대화창(대표)과 맡긴 일의 도구는 연결 대화와 같은 업무 도구(`work_*`)·주간보고 도구(`report_*`)에 팀 도구(`team_*`)를 더한 것이다. 연결 프로그램이 일마다 도구 목록을 서버에 물으므로 다시 설치할 필요가 없다.
+- 한 프로젝트에 묶인 원본 업무 도구(`list_tasks`·`get_current_decisions`·`save_document_draft` 등 11개)는 같은 일을 하는 `work_*`와 겹쳐 주지 않는다(2026-12-02, 질문마다 보내는 도구 정의가 약 3할 줄었다). 원본에서는 실행 카드 `propose_action`만 서버가 직접 준비한다(`automation_jobs.CARD`). `work_*`에 project를 빠뜨리면 대화·맡긴 일의 프로젝트로 채운다.
+- 지시문은 한 벌(`server/instructions.py`): 공통 규칙 `RULES`를 화면 대화(`screen`, 프로젝트 화면은 실행 카드, 처음 화면은 `work_task_action` 확인), 맡긴 일(`task`), 연결 대화 guide(`connect_guide` = RULES + PC 파일·대표 에이전트 규칙)가 같이 쓴다. 원본 `assistant/chat.py`의 지시문과 skills 문서는 회사 서버에서 쓰지 않는다.
 - 빼는 것: `work_task_action`(대화창은 실행 카드 `propose_action`), `work_add_files`·`work_save_to_pc`(PC 경로 전용 — 대화창은 링크를 바로 누른다), `work_attach_upload`, `work_agent_*`(대표는 `team_*`), `get_writing_request`.
 - 주간보고 도구 정의는 `server/weekly_tools.json` = `connectors/bridge.mjs`와 같다(테스트가 비교한다). 이름 앞에 `report_`를 붙여 업무 도구의 `list_projects`와 겹치지 않게 한다.
-- 팀원 에이전트에게는 읽기 도구만 더 준다. 기록은 원래대로 「기록까지」 팀원만 `add_task_note`·`save_document_draft`.
+- 팀원 에이전트에게는 읽기 도구만 준다. 「기록까지」 팀원만 `work_add_task_note`·`work_save_document`를 더 받는다.
 - 대화창 진행 표시는 도구마다 이름을 붙인다(일정 달력·주간보고 초안 저장 등).
 - 한계: 연결 프로그램 2.6.0은 대화창 도구 호출을 15초까지 기다린다. 아주 큰 한글 파일 변환은 시간이 넘을 수 있다.
 

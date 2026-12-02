@@ -48,8 +48,8 @@ def test_delegated_work_runs_on_the_employees_pc_with_role_limits(env):
     job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
     assert job['message'].startswith('주간보고 초안이 결정과') and "팀원 에이전트 '검토 담당'" in job['system_prompt'] and '읽기만' in job['system_prompt']
     names = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
-    assert 'list_tasks' in names and not names & {'save_document_draft', 'add_task_note', 'propose_action', 'team_delegate'}
-    assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'save_document_draft', 'arguments': {'title': 'x', 'content': 'y'}}).status_code == 400
+    assert 'work_list_tasks' in names and not names & {'list_tasks', 'work_save_document', 'work_add_task_note', 'propose_action', 'team_delegate'}
+    assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_save_document', 'arguments': {'project': '에이전트 시험', 'title': 'x', 'content': 'y'}}).status_code == 400
     assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': writer['id'], 'request': 'x'}}).status_code == 400
     # 일하는 동안 다음 일은 기다리고, 끝나면 결과가 남는다
     assert w.post('/api/automation/worker/poll', json={'ready': True}).json()['job'] is None
@@ -58,7 +58,7 @@ def test_delegated_work_runs_on_the_employees_pc_with_role_limits(env):
     assert done['status'] == 'done' and done['result'] == '### 결론\n맞습니다.' and 'prompt' not in done
     job2 = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
     names = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': job2['id']}).json()['tools']}
-    assert {'save_document_draft', 'add_task_note'} <= names and 'propose_action' not in names
+    assert {'work_save_document', 'work_add_task_note'} <= names and 'propose_action' not in names
     w.post('/api/automation/worker/event', json={'id': job2['id'], 'event': {'t': 'error', 'v': 'Claude 사용량 초과'}})
     assert e.get(f"/api/agents/tasks/{t2['id']}").json()['status'] == 'error'
     # 대기 중인 일만 취소된다
@@ -107,7 +107,7 @@ def test_claude_connected_chat_talks_as_the_lead_and_delegates(env):
     assert call(b, 'agent_delegate', project='연결', agent_id=99999, request='x').status_code == 404
     other = connect(app, a)
     assert call(other, 'agent_task', task_id=made['task']['id']).status_code == 404   # 다른 직원의 일은 보이지 않는다
-    assert '11. 대표 에이전트' in ok(b, 'list_projects')['guide']
+    assert '대표 에이전트:' in ok(b, 'list_projects')['guide']
 
 
 def test_work_handed_to_the_lead_never_confirms_or_submits(env):

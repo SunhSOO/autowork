@@ -28,7 +28,7 @@ ACTIONS: dict[str, dict] = {
     "set_status": {"label": "작업 상태 변경", "params": [("id", "작업 번호", True), ("status", "상태 (시작 전 / 진행 중 / 완료)", True)]},
     "set_owner": {"label": "작업 담당 변경", "params": [("id", "작업 번호", True), ("owner", "새 담당 (비우려면 '미정')", True)]},
     "set_dates": {"label": "작업 기간 변경", "params": [("id", "작업 번호", True), ("start", "시작일 (YYYY-MM-DD)", False), ("due", "기한 (YYYY-MM-DD)", False)]},
-    "set_progress": {"label": "작업 진행율 변경", "params": [("id", "작업 번호", True), ("percent", "진행율 (0~100)", True)]},
+    "set_progress": {"label": "작업 진행률 변경", "params": [("id", "작업 번호", True), ("percent", "진행률 (0~100)", True)]},
     "set_parent": {"label": "상위 작업 연결", "params": [("id", "작업 번호", True), ("parent", "상위 작업 번호 (자동으로 되돌리려면 '자동')", True)]},
     "delete_task": {"label": "작업 삭제", "params": [("id", "작업 번호", True), ("with_children", "하위 작업도 함께 삭제할지 (true/false)", False),
                                                     ("exclude_github", "GitHub 후보에서도 제외할지 (true/false)", False)]},
@@ -162,7 +162,7 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
             out["status"] = st
         if need:
             return _missing(spec, out, need)
-        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 상태를 {STATUS[tasks[out['id']]['status']]} → {STATUS[out['status']]}(으)로 바꿉니다" + (" (진행율도 100%가 돼요)" if out["status"] == "done" else "")
+        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 상태를 {STATUS[tasks[out['id']]['status']]} → {STATUS[out['status']]}(으)로 바꿉니다" + (" (진행률도 100%가 돼요)" if out["status"] == "done" else "")
 
     elif action == "set_owner":
         if _provided(raw, "owner"):
@@ -190,16 +190,16 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
             try:
                 pc = int(float(str(raw["percent"]).strip().rstrip("%")))
             except ValueError:
-                raise SystemExit("진행율은 0~100 사이 숫자로 알려 주세요.") from None
+                raise SystemExit("진행률은 0~100 사이 숫자로 알려 주세요.") from None
             if not 0 <= pc <= 100:
-                raise SystemExit("진행율은 0~100 사이 숫자로 알려 주세요.")
+                raise SystemExit("진행률은 0~100 사이 숫자로 알려 주세요.")
             out["percent"] = pc
         if need:
             return _missing(spec, out, need)
         kids = [t for t, par in wbs_tree.resolve_parents(tasks).items() if par == out["id"]]
         if kids:
-            raise SystemExit(f"{out['id']}에는 하위 작업이 있어서 진행율을 직접 바꿀 수 없어요 (하위 작업의 평균으로 계산돼요). 하위 작업의 진행율을 알려 주세요.")
-        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 진행율을 {round(core.task_progress(tasks[out['id']]) * 100)}% → {out['percent']}%로 바꿉니다" + (" (완료로 바뀌어요)" if out["percent"] == 100 else "")
+            raise SystemExit(f"{out['id']}에는 하위 작업이 있어서 진행률을 직접 바꿀 수 없어요 (하위 작업의 평균으로 계산돼요). 하위 작업의 진행률을 알려 주세요.")
+        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 진행률을 {round(core.task_progress(tasks[out['id']]) * 100)}% → {out['percent']}%로 바꿉니다" + (" (완료로 바뀌어요)" if out["percent"] == 100 else "")
 
     elif action == "set_parent":
         if _provided(raw, "parent"):
@@ -284,7 +284,7 @@ def execute(cfg, p: Project, action: str, params: dict | None, by: str, today: d
         cur = p.tasks()[tid]   # 말하지 않은 쪽(시작일 또는 기한)은 지금 값을 그대로 둔다
         return core.set_task_dates(cfg, p, tid, a.get("start", str(cur.get("start") or "")), a.get("due", str(cur.get("due") or "")), by, today)
     if action == "set_progress":
-        return f"{tid} 진행율 변경: {core.set_task_progress(p, tid, a['percent'], by, today)}%"
+        return f"{tid} 진행률 변경: {core.set_task_progress(p, tid, a['percent'], by, today)}%"
     if action == "set_parent":
         return core.set_task_parent(p, tid, a["parent"], by, today)
     if action == "delete_task":

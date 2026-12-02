@@ -1,7 +1,6 @@
 """Employee-owned PC Claude jobs. No Claude credentials or processes on the web server."""
 import asyncio
 import datetime as dt
-import inspect
 import json
 import os
 import time
@@ -11,8 +10,16 @@ from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from .db import connection
-from . import agents, chat_scope, chat_sessions
+from . import agents, chat_scope, chat_sessions, instructions
 from .security import authenticate, digest
+
+# 화면 대화의 실행 카드. 이 대화의 프로젝트 작업만 준비한다(실행은 사용자가 카드를 눌러서).
+CARD={'name':'propose_action',
+      'description':'작업 등록·수정·삭제를 준비한다. 바로 실행되지 않고, status=ready면 대화창에 실행 카드가 떠서 사용자가 누르면 실행된다. '
+                    'status=missing이면 missing의 항목만 되묻고 받은 값을 params에 합쳐 다시 부른다. action과 params는 지시문의 목록을 따른다. '
+                    '예: {"action":"add_task","params":{"id":"WBS-2.3","name":"인터페이스 설계"}}',
+      'inputSchema':{'type':'object','properties':{'action':{'type':'string'},'params':{'type':'object'}},'required':['action'],'additionalProperties':False},
+      'annotations':{'readOnlyHint':True,'destructiveHint':False,'openWorldHint':False}}
 
 
 class Jobs:
@@ -53,15 +60,15 @@ class Jobs:
         if not isinstance(msg,str) or not 0<len(msg.strip())<=32000:
             raise HTTPException(400,'질문은 1~32,000자로 입력하세요.')
         today=dt.date.today().isoformat()
+        actions=''
         if project:
             w=self.runtime.activate()
             with w.LOCK:
                 w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
                 self.runtime.project(w,project)
-                from gailab_automation.assistant.chat import system_prompt
-                prompt=chat_scope.prompt(system_prompt(self.runtime.root,project,project,today,user['name']))
-        else:
-            prompt=chat_scope.home_prompt(today,user['name'])
+            from gailab_automation.assistant import actions as card_actions
+            actions=card_actions.describe()
+        prompt=instructions.screen(today,user['name'],project,actions)
         # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
         prompt+='\n'+agents.chat_block(self.db_path,user)
         with connection(self.db_path) as c:
@@ -98,44 +105,31 @@ class Jobs:
             with connection(self.db_path) as c:
                 row=c.execute('SELECT a.* FROM agents a JOIN agent_tasks t ON t.agent_id=a.id WHERE t.id=?',(job['agent_task_id'],)).fetchone()
             agent=dict(row) if row else {'lead':0,'can_write':0}
-        home=not job['project'] and agent is None   # 처음 화면 대화: 한 프로젝트에 묶인 기본 도구 없이
+        home=not job['project'] and agent is None   # 처음 화면 대화: 프로젝트가 정해져 있지 않다
+        card=agent is None and not home             # 실행 카드는 프로젝트 화면 대화에서만(누를 사람이 있을 때)
+        team=agents.lead_tools(home) if agent is None or agent['lead'] else []
+        if name is None:
+            return {'tools':([CARD] if card else [])+chat_scope.tools(self.runtime,user,agent,home)+team}
         # 연결 대화와 같은 업무·주간보고 도구(server/chat_scope.py). 이 도구들은 업무 앱 잠금을 스스로 잡으니 잠금 밖에서 부른다.
         if chat_scope.owns(name):
             state=self.app.state if self.app is not None else None
             return chat_scope.call(self.runtime,user,agent,name,args,base,
-                {'key':getattr(state,'link_key',''),'db_path':self.db_path},getattr(state,'weekly_call',None),home)
-        extra=chat_scope.tools(self.runtime,user,agent,home) if name is None else []
-        if home:
-            if name is None: return {'tools':extra+agents.lead_tools(home=True)}
-            if name not in {t['name'] for t in agents.LEAD_TOOLS}: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
-            return agents.lead_tool(self.db_path,self.runtime,job,user,name,args if isinstance(args,dict) else {})
-        w=self.runtime.activate()
-        with w.LOCK:
-            w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
-            self.runtime.project(w,job['project'])
-            from gailab_automation.assistant import mcp_server as m
-            m.CFG=w.CFG; m.LOCKED=job['project']
-            if name in {t['name'] for t in agents.LEAD_TOOLS} and (agent is None or agent['lead']):
-                return agents.lead_tool(self.db_path,self.runtime,job,user,name,args if isinstance(args,dict) else {})
-            specs=asyncio.run(m.mcp.list_tools())
-            schemas=[s.model_dump(by_alias=True,exclude_none=True) for s in specs]
-            # MCP 1 and 2 serialize schema names differently.
-            for s in schemas:
-                if 'input_schema' in s: s['inputSchema']=s.pop('input_schema')
-                s.pop('output_schema',None)
-            schemas=agents.tools_for(schemas,agent)
-            if name is None: return {'tools':schemas+extra}
-            spec=next((s for s in schemas if s['name']==name and 'inputSchema' in s and s not in agents.LEAD_TOOLS),None)
-            if spec is None: raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
-            if not isinstance(args,dict): raise HTTPException(400,'도구 인자를 확인하세요.')
-            fn=getattr(m,name); params=inspect.signature(fn).parameters
-            args={k:v for k,v in args.items() if k in params}
-            if 'project' in params: args['project']=job['project']
-            if 'by' in params: args['by']=user['name']
+                {'key':getattr(state,'link_key',''),'db_path':self.db_path},getattr(state,'weekly_call',None),home,job['project'])
+        if not isinstance(args,dict): raise HTTPException(400,'도구 인자를 확인하세요.')
+        if name in {t['name'] for t in team}:
+            return agents.lead_tool(self.db_path,self.runtime,job,user,name,args)
+        if name=='propose_action' and card:
             from jsonschema import validate, ValidationError
-            try: validate(args,spec['inputSchema'])
+            try: validate(args,CARD['inputSchema'])
             except ValidationError: raise HTTPException(400,'도구 인자 형식을 확인하세요.') from None
-            return fn(**args)
+            w=self.runtime.activate()
+            with w.LOCK:
+                w.CFG.clear(); w.CFG.update(w.core.load_config(self.runtime.root/'config/config.yaml'))
+                p=self.runtime.project(w,job['project'])
+                from gailab_automation.assistant import actions
+                # status=ready 결과를 연결 프로그램이 화면의 실행 카드로 보낸다. 실행은 사람이 카드를 누를 때(/api/chat/execute).
+                return actions.prepare(w.CFG,p,args['action'],args.get('params'))
+        raise HTTPException(400,'허용되지 않은 업무 도구입니다.')
 
     async def stream(self,user,body):
         created=await asyncio.to_thread(self.create,user,body)

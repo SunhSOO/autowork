@@ -32,7 +32,7 @@ def test_chat_panel_has_every_connector_feature(env):
     e.post('/automation/api/project/create', json={'name': '다른 프로젝트'})
     w, job = chat_job(app, e, '대화 전체')
     prompt = job['system_prompt']
-    assert '대화창에서 쓸 수 있는 모든 기능' in prompt and '일봄' in prompt
+    assert '# 규칙' in prompt and '일봄' in prompt and '지금 화면의 프로젝트: 대화 전체' in prompt and 'add_task' in prompt   # 실행 카드 action 목록
     for gone in ('다른 프로젝트를 물으면 답하지 말고', 'WBS 엑셀 만들기 등은 실행할 수 없어'):
         assert gone not in prompt
     names = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
@@ -77,7 +77,7 @@ def test_team_members_only_get_extra_read_tools(env):
     w = pc(app, e)
     job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
     names = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': job['id']}).json()['tools']}
-    assert {'work_get_status', 'work_show_calendar', 'report_get_my_report', 'save_document_draft'} <= names
+    assert {'work_get_status', 'work_show_calendar', 'report_get_my_report', 'work_save_document'} <= names
     assert not names & {'work_review_change', 'work_submit_document', 'work_add_record', 'report_save_my_report', 'report_submit_my_report', 'propose_action'}
     assert w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'work_add_record', 'arguments': {'project': '팀원 범위', 'text': 'x'}}).status_code == 400
 
