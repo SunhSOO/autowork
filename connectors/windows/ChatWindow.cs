@@ -35,6 +35,7 @@ partial class Setup {
     class ChatHost : Form {
         readonly string credential; NotifyIcon icon; DateTime launched=DateTime.MinValue; public bool HotkeyOn; public string Hotkey="";
         ChatBubble bubble; ToolStripMenuItem bubbleItem; ContextMenuStrip menu; bool shown;   // shown: 마지막으로 우리가 창을 띄웠다(다음 누름은 내리기)
+        System.Windows.Forms.Timer noticeTimer; int lastCount; string noticeLines="";
         string BubbleFile { get { return Path.Combine(Path.GetDirectoryName(credential),"bubble.txt"); } }       // 동그라미 자리
         string HiddenFile { get { return Path.Combine(Path.GetDirectoryName(credential),"bubble-hidden"); } }   // 있으면 동그라미를 숨김
         public ChatHost(string credential) {
@@ -59,6 +60,34 @@ partial class Setup {
             icon.Text=HotkeyOn?ChatTitle+" ("+Hotkey+")":ChatTitle;
             icon.Visible=true;
             try { bubble=new ChatBubble(this,BubbleFile,Hotkey); ShowBubble(!File.Exists(HiddenFile)); } catch { bubble=null; }
+            noticeTimer=new System.Windows.Forms.Timer{Interval=5000}; noticeTimer.Tick+=(ts,te)=>{ noticeTimer.Interval=60000; CheckNotices(); }; noticeTimer.Start();
+        }
+        // 알림: 마지막으로 대화창을 연 뒤 새로 생긴 메일·검토 대기·맡긴 일·주간보고 수정 요청 수(server/notices.py). 1분마다, 네트워크는 UI 밖에서.
+        void CheckNotices() {
+            ThreadPool.QueueUserWorkItem(_=>{
+                try {
+                    var config=Credential(credential);
+                    var data=Obj(Api(S(config,"url"),S(config,"token"),"/api/connector/notices",new {},10000));
+                    int count=Convert.ToInt32(data["count"]); var items=(data["items"] as object[])??new object[0];
+                    var lines=items.OfType<Dictionary<string,object>>().Select(x=>S(x,"label")+" · "+S(x,"title")+(S(x,"project")==""?"":" ("+S(x,"project")+")")).ToList();
+                    if(count>lines.Count) lines.Add("외 "+(count-lines.Count)+"건");
+                    BeginInvoke((Action)(()=>SetNotices(count,lines)));
+                } catch { }
+            });
+        }
+        void SetNotices(int count,List<string> lines) {
+            noticeLines=String.Join(Environment.NewLine,lines.Take(6));
+            if(bubble!=null) bubble.SetBadge(count,noticeLines);
+            string t=ChatTitle+(count>0?" · 알림 "+count+"건":"")+(HotkeyOn?" ("+Hotkey+")":"");
+            icon.Text=t.Length>63?t.Substring(0,63):t;
+            if(count>lastCount && lines.Count>0) icon.ShowBalloonTip(6000,"일봄 알림 "+count+"건",String.Join(Environment.NewLine,lines.Take(3)),ToolTipIcon.Info);
+            lastCount=count;
+        }
+        // 대화창을 열면 「봤음」: 숫자를 지운다.
+        void MarkSeen() {
+            if(lastCount==0) return;
+            SetNotices(0,new List<string>());
+            ThreadPool.QueueUserWorkItem(_=>{ try { var config=Credential(credential); Api(S(config,"url"),S(config,"token"),"/api/connector/notices/seen",new {}); } catch { } });
         }
         // 동그라미 보이기·숨기기(그 PC에 기억). 숨겨도 알림 영역 아이콘·단축키는 그대로.
         public void ShowBubble(bool on) {
@@ -69,7 +98,7 @@ partial class Setup {
         public void ShowMenu(Point at) { menu.Show(at); }
         protected override void WndProc(ref Message m) { if(m.Msg==0x0312) Toggle(); base.WndProc(ref m); }
         protected override void Dispose(bool disposing) {
-            if(disposing) { try { if(IsHandleCreated) UnregisterHotKey(Handle,1); } catch {} icon.Visible=false; icon.Dispose(); if(bubble!=null) bubble.Dispose(); }
+            if(disposing) { try { if(IsHandleCreated) UnregisterHotKey(Handle,1); } catch {} if(noticeTimer!=null) noticeTimer.Dispose(); icon.Visible=false; icon.Dispose(); if(bubble!=null) bubble.Dispose(); }
             base.Dispose(disposing);
         }
         public void Quit() { icon.Visible=false; if(bubble!=null) bubble.Hide(); Close(); }
@@ -80,13 +109,13 @@ partial class Setup {
                 if(found!=IntPtr.Zero) {
                     if(!IsIconic(found) && (GetForegroundWindow()==found || shown)) { ShowWindow(found,6); shown=false; }   // 떠 있으면 내린다
                     else {
-                        ShowWindow(found,9); SetForegroundWindow(found); shown=true;
+                        ShowWindow(found,9); SetForegroundWindow(found); shown=true; MarkSeen();
                         if(GetForegroundWindow()!=found) SwitchToThisWindow(found,true);   // Windows가 다른 프로그램의 앞으로 가져오기를 막을 때
                     }
                     return;
                 }
                 if((DateTime.UtcNow-launched).TotalSeconds<8) return;   // 여는 중(창 제목이 아직 없음)
-                launched=DateTime.UtcNow; shown=true;
+                launched=DateTime.UtcNow; shown=true; MarkSeen();
                 OpenWindow(ChatUrl(credential));
             } catch(Exception ex) {
                 icon.ShowBalloonTip(5000,ChatTitle,"대화창을 열지 못했어요. 회사 서버 연결을 확인하세요. ("+ex.Message+")",ToolTipIcon.Warning);

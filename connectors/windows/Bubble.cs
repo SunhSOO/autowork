@@ -28,13 +28,18 @@ partial class Setup {
 
     class ChatBubble : Form {
         readonly ChatHost host; readonly string file; readonly int D; readonly ToolTip tip=new ToolTip();
-        bool down, dragging, hover; Point start, origin;
+        bool down, dragging, hover; Point start, origin; int badge; string hint;
         public ChatBubble(ChatHost host,string file,string hint) {
-            this.host=host; this.file=file;
+            this.host=host; this.file=file; this.hint=hint;
             float k=DpiScale(); D=(int)(56*k); int box=D+(int)(16*k);
             FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; StartPosition=FormStartPosition.Manual; TopMost=true;
             Size=new Size(box,box); Location=SavedPlace() ?? DefaultPlace();
             tip.SetToolTip(this,ChatTitle+(hint==""?"":" ("+hint+")")+" · 끌어서 옮기기");
+        }
+        // 빨간 알림 수와 풍선 도움말(새로 생긴 일 목록).
+        public void SetBadge(int count,string lines) {
+            badge=count; Draw();
+            tip.SetToolTip(this,ChatTitle+(hint==""?"":" ("+hint+")")+(count>0?Environment.NewLine+lines:" · 끌어서 옮기기"));
         }
         protected override CreateParams CreateParams { get { var cp=base.CreateParams; cp.ExStyle|=0x80000|0x80|0x8|0x08000000; return cp; } }   // 층·도구 창·맨 위·누르면 앞으로 오지 않음
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -86,6 +91,19 @@ partial class Setup {
                     using(var f=new Font("Malgun Gothic",D*0.36f,FontStyle.Bold,GraphicsUnit.Pixel))
                     using(var sf=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
                         g.DrawString("봄",f,Brushes.White,new RectangleF(pad,pad+D*0.03f,D,D),sf);
+                    if(badge>0) {   // 오른쪽 위 빨간 숫자
+                        string n=badge>99?"99+":badge.ToString();
+                        float h=D*0.40f, w=Math.Max(h,h*0.42f*n.Length+h*0.36f), cx=pad+D*0.86f, cy=pad+D*0.14f;
+                        var r=new RectangleF(cx-w/2,cy-h/2,w,h);
+                        using(var path=new GraphicsPath()) {
+                            path.AddArc(r.X,r.Y,h,h,90,180); path.AddArc(r.Right-h,r.Y,h,h,270,180); path.CloseFigure();
+                            using(var white=new Pen(Color.White,Math.Max(1.5f,D*0.04f))) g.DrawPath(white,path);
+                            using(var red=new SolidBrush(Color.FromArgb(255,0xe5,0x39,0x35))) g.FillPath(red,path);
+                        }
+                        using(var nf=new Font("Segoe UI",h*0.62f,FontStyle.Bold,GraphicsUnit.Pixel))
+                        using(var sf2=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
+                            g.DrawString(n,nf,Brushes.White,new RectangleF(r.X,r.Y+h*0.02f,r.Width,r.Height),sf2);
+                    }
                 }
                 IntPtr screen=GetDC(IntPtr.Zero), mem=CreateCompatibleDC(screen), hb=bmp.GetHbitmap(Color.FromArgb(0)), old=SelectObject(mem,hb);
                 try {

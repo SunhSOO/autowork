@@ -1,0 +1,104 @@
+"""PC 동그라미 알림: 마지막으로 대화창을 연 뒤 새로 생긴 일의 수와 목록.
+
+- 새 메일: 일봄 프로젝트 「메일과 기록」에 들어온 메일(메일 자동 가져오기·자료 넣기). 노트 파일이 생긴 시각으로 센다.
+- 검토 대기: 새로 쌓인 변경 후보(inbox, status pending).
+- 맡긴 일: 내 에이전트에게 맡긴 일이 끝났거나(done) 실패함(error).
+- 주간보고: 관리자가 내 보고에 수정 요청을 남김.
+연결 프로그램(2.8.0~)이 연결 키로 1분마다 읽고(GET /api/connector/notices), 대화창을 열면 「봤음」으로 표시한다(POST …/seen).
+처음 읽을 때는 그때를 「봤음」으로 두어 쌓여 있던 옛 일이 한꺼번에 뜨지 않게 한다.
+"""
+import time
+from pathlib import Path
+
+from fastapi import HTTPException, Request
+
+from .db import connection
+from .security import authenticate
+
+TABLE = 'CREATE TABLE IF NOT EXISTS notice_seen(user_id INTEGER PRIMARY KEY, seen REAL NOT NULL)'
+LIMIT = 8
+
+
+def _vault_items(root, since):
+    """일봄 노트에서 since 뒤에 생긴 메일·검토 대기 후보. 잠금 없이 파일만 읽는다."""
+    out = []
+    vault = Path(root) / 'vault'
+    if not vault.is_dir(): return out
+    try:
+        from gailab_automation.domain.vault import read_note
+    except Exception:
+        return out
+    for project in vault.iterdir():
+        if not project.is_dir() or project.name.startswith('.'): continue
+        for kind, folder in (('mail', 'sources'), ('review', 'inbox')):
+            d = project / folder
+            if not d.is_dir(): continue
+            for f in d.glob('*.md'):
+                try:
+                    at = f.stat().st_mtime
+                    if at <= since: continue
+                    meta, _ = read_note(f)
+                except Exception:
+                    continue
+                meta = meta or {}
+                if kind == 'mail' and meta.get('kind') != 'mail': continue
+                if kind == 'review' and meta.get('status') not in (None, 'pending'): continue
+                title = str(meta.get('subject') or meta.get('title') or f.stem)[:80]
+                out.append({'kind': kind, 'label': '새 메일' if kind == 'mail' else '검토 대기', 'title': title, 'project': project.name, 'at': at})
+    return out
+
+
+def db_items(c, user):
+    """(since, DB에서 찾은 항목). since가 None이면 처음 읽음."""
+    c.execute(TABLE)
+    row = c.execute('SELECT seen FROM notice_seen WHERE user_id=?', (user['id'],)).fetchone()
+    if not row:
+        c.execute('INSERT INTO notice_seen(user_id,seen) VALUES(?,?)', (user['id'], time.time()))
+        return None, []
+    since = row['seen']
+    items = []
+    for t in c.execute("SELECT title,project,status,updated FROM agent_tasks WHERE user_id=? AND status IN ('done','error') AND updated>? ORDER BY updated DESC",
+                       (user['id'], since)):
+        items.append({'kind': 'task', 'label': '맡긴 일 끝남' if t['status'] == 'done' else '맡긴 일 실패', 'title': t['title'] or '맡긴 일',
+                      'project': t['project'] or '', 'at': t['updated']})
+    for r in c.execute("SELECT p.name,r.week,r.updated FROM reports r JOIN projects p ON p.id=r.project_id WHERE r.user_id=? AND r.state='changes'", (user['id'],)):
+        try:
+            import datetime as dt
+            at = dt.datetime.fromisoformat(r['updated']).timestamp()
+        except (TypeError, ValueError):
+            continue
+        if at > since:
+            items.append({'kind': 'weekly', 'label': '주간보고 수정 요청', 'title': f"{r['week']} 주", 'project': r['name'], 'at': at})
+    return since, items
+
+
+def summary(items):
+    items = sorted(items, key=lambda x: x['at'], reverse=True)
+    return {'count': len(items), 'items': items[:LIMIT]}
+
+
+def mark_seen(c, user):
+    c.execute(TABLE)
+    c.execute('INSERT INTO notice_seen(user_id,seen) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET seen=excluded.seen', (user['id'], time.time()))
+
+
+def mount_notices(app, db_path):
+    def connected(request):
+        if not request.headers.get('authorization', '').startswith('Bearer '): raise HTTPException(401, '본인 연결 인증이 필요해요.')
+        with connection(db_path) as c: return authenticate(c, request)
+
+    @app.api_route('/api/connector/notices', methods=['GET', 'POST'])
+    def get_notices(request: Request):
+        u = connected(request)
+        with connection(db_path) as c: since, items = db_items(c, u)
+        if since is None: return summary([])
+        runtime = getattr(app.state, 'automation', None)   # 일봄 노트는 DB 거래를 닫은 뒤에 읽는다
+        if runtime is not None:
+            runtime.activate(); items += _vault_items(runtime.root, since)
+        return summary(items)
+
+    @app.post('/api/connector/notices/seen')
+    def seen(request: Request):
+        u = connected(request)
+        with connection(db_path) as c: mark_seen(c, u)
+        return {'ok': True}

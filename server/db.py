@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS agent_teams(id INTEGER PRIMARY KEY, user_id INTEGER R
 CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, team_id INTEGER, lead INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', can_write INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_tasks(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, agent_id INTEGER, project TEXT, title TEXT, request TEXT, status TEXT NOT NULL, job_id TEXT, result TEXT, created REAL NOT NULL, updated REAL NOT NULL, origin TEXT, parent_id INTEGER, prompt TEXT);
 CREATE TABLE IF NOT EXISTS app_secrets(name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notice_seen(user_id INTEGER PRIMARY KEY, seen REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS automation_jobs(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project TEXT, message TEXT, session TEXT, resume INTEGER, status TEXT, connection_id INTEGER, created REAL, events TEXT DEFAULT '[]', system_prompt TEXT);
 '''
 

@@ -528,4 +528,6 @@ def create_app(db_path=None):
     mount_automation(app,db_path)
     from .chat_window import mount_chat_window
     mount_chat_window(app,db_path)
+    from .notices import mount_notices
+    mount_notices(app,db_path)
     return app
