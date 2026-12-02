@@ -190,7 +190,7 @@ async function agPresetAdd(k){
   const engine=$('#agNewEngine')?.value||'claude';document.querySelector('.ag-ov')?.remove();
   AG=await ag('/teams','POST',{preset:k,engine});agRender();toast('팀을 만들었어요. 팀원 역할은 「설정」에서 마음대로 고치세요.');
 }
-async function agTeamDel(id){const t=AG.teams.find(x=>x.id===id);if(!confirm(`'${t.name}' 팀과 팀원 ${t.agents.length}명을 지울까요? 대기 중인 일은 취소돼요.`))return false;AG=await ag('/teams/'+id,'DELETE');agRender();toast('팀을 지웠어요.');}
+async function agTeamDel(id){const t=AG.teams.find(x=>x.id===id);if(!await uiConfirm(`'${t.name}' 팀과 팀원 ${t.agents.length}명을 지울까요? 대기 중인 일은 취소돼요.`))return false;AG=await ag('/teams/'+id,'DELETE');agRender();toast('팀을 지웠어요.');}
 function agMemEdit(teamId,id){
   const a=id?agMembers().find(x=>x.id===id):{can_write:false};
   agForm(id?'팀원 설정':'팀원 추가',[{name:'name',label:'이름',value:a.name,req:true,max:30,ph:'예: 일정 담당'},{name:'role',label:'역할',value:a.role,max:200,ph:'예: 기한 초과·이번 주 마감 작업을 위험 순으로 정리'},
@@ -199,7 +199,7 @@ function agMemEdit(teamId,id){
     async v=>{AG=await ag(id?'/members/'+id:'/members',id?'PUT':'POST',id?v:{...v,team_id:teamId});agRender();toast(id?'팀원을 고쳤어요.':'팀원을 추가했어요.');},id?'저장':'추가',
     id?{label:'팀에서 빼기',run:()=>agMemDel(id)}:null);
 }
-async function agMemDel(id){const a=agMembers().find(x=>x.id===id);if(!confirm(`'${a.name}'을(를) 팀에서 뺄까요? 대기 중인 일은 취소돼요.`))return false;AG=await ag('/members/'+id,'DELETE');agRender();toast('팀원을 뺐어요.');}
+async function agMemDel(id){const a=agMembers().find(x=>x.id===id);if(!await uiConfirm(`'${a.name}'을(를) 팀에서 뺄까요? 대기 중인 일은 취소돼요.`))return false;AG=await ag('/members/'+id,'DELETE');agRender();toast('팀원을 뺐어요.');}
 // 팀원 카드의 「맡기기」: 맨 위 입력칸에서 그 팀원을 골라 둔다.
 function agPick(id){const w=$('#agWho');if(w)w.value=String(id);const r=$('#agReq');if(r){r.scrollIntoView({behavior:'smooth',block:'center'});r.focus();}toast(`${agFind(id)?.name||''}에게 맡길 일을 적고 「맡기기」를 누르세요.`);}
 function agAsk(id){agPick(id);}   // 예전 이름
@@ -242,7 +242,7 @@ async function agResult(id){const t=await ag('/tasks/'+id);const ov=document.cre
   ov.querySelector('[data-chat]')?.addEventListener('click',()=>{ov.remove();if(!$('#proj')?.value)return toast('대화할 프로젝트를 먼저 고르세요.',true);openChat();const q=$('#chatQ');if(q){q.value=`#${t.id} 결과를 이어서 봐 줘. `;q.focus();}});
   document.body.appendChild(ov);}
 async function agCancel(id,running){
-  if(running&&!confirm(`#${id} 일을 중지할까요?`))return;
+  if(running&&!await uiConfirm(`#${id} 일을 중지할까요?`))return;
   await ag('/tasks/'+id+'/cancel','POST');await agLoad(true);toast(running?'중지했어요.':'취소했어요.');
 }
 function agTalk(){if(typeof openChat==='function'){if(!$('#proj').value)return toast('대화할 프로젝트를 먼저 고르세요 (처음 화면).',true);openChat();}}

@@ -121,13 +121,13 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cx-files select{border:0;border-radius:8px;background:#fff3d6;font-size:12px;padding:4px 8px}
   .cx-box.drop{outline:2px dashed var(--ac);outline-offset:2px}
   .cx-bar select:hover{background:#ebe8f1}
-  .cx-bar .hint{font-size:11.5px;line-height:1.35;color:#8a8597;flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .cx-bar .hint{font-size:11.5px;line-height:1.35;color:#6b6679;flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .cx-bar #cxModel{max-width:min(240px,44%)}.cx-bar #cxEffort{max-width:120px}
   .cx-bar .hint.warn{color:#a86b12}
   .cx-send{width:34px;height:34px;border-radius:50%;border:0;background:var(--ac);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none}
   .cx-send svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
   .cx-send:disabled{background:#d9d5e2;cursor:default}
-  .cx-note{max-width:780px;margin:6px auto 0;text-align:center;font-size:11px;color:#a19cae}`;
+  .cx-note{max-width:780px;margin:6px auto 0;text-align:center;font-size:11px;color:#77728a}`;
   document.head.appendChild(st);
 })();
 // ---- 대화 번호·AI·모델 ----
@@ -242,7 +242,7 @@ async function cxFollow(jid,m){
   if(CHAT.cid===cid){m.busy=false;CHAT.busy=false;if(typeof drawChat==='function')drawChat();cxSendState();cxLoadList();}
 }
 async function cxDelete(id){
-  const s=CXLIST.find(x=>x.id===id);if(!confirm(`'${s?.title||'이 대화'}' 대화를 지울까요? 대화 내용이 목록에서 사라지고 되돌릴 수 없어요. (대화로 바꾼 작업·문서는 그대로 남아요)`))return;
+  const s=CXLIST.find(x=>x.id===id);if(!await uiConfirm(`'${s?.title||'이 대화'}' 대화를 지울까요? 대화 내용이 목록에서 사라지고 되돌릴 수 없어요. (대화로 바꾼 작업·문서는 그대로 남아요)`))return;
   const r=await fetch('/api/chat-sessions/'+encodeURIComponent(id),{method:'DELETE'});
   if(!r.ok){const j=await r.json().catch(()=>({}));return toast(j.detail||'지우지 못했어요.',true);}
   if(id===CHAT.cid)newChat();toast('대화를 지웠어요.');cxLoadList();
@@ -477,3 +477,54 @@ async function cxRestore(scopeOnly){
   clearInterval(boot);cxRestore(false);},300);
  setTimeout(()=>clearInterval(boot),60000);}
 $('#proj')?.addEventListener('change',()=>setTimeout(()=>cxRestore(true),50));
+
+// ---- 종 알림: 새 메일·검토 대기·맡긴 일·수정 요청·가입 승인 목록(server/notices.py, 동그라미와 「봤음」을 같이 씀) ----
+let BELL={items:[],count:0};
+async function bellLoad(){try{const r=await fetch('/api/notices');if(r.ok){const j=await r.json();BELL.items=j.items||[];BELL.count=j.count||0;}}catch(e){}bellDot();}
+function bellDot(){const b=$('#bell');if(!b)return;const pend=(typeof S!=='undefined'&&S?.kpi?.pending)||0;b.classList.toggle('has',BELL.count>0||pend>0);b.title=BELL.count?`알림 ${BELL.count}건`:'알림';}
+function bellClose(){$('#bellPop')?.remove();}
+async function bellToggle(e){
+  e?.stopPropagation();if($('#bellPop'))return bellClose();
+  await bellLoad();const b=$('#bell'),r=b.getBoundingClientRect(),pend=(typeof S!=='undefined'&&S?.kpi?.pending)||0;
+  const rows=[...(pend?[{kind:'pending',label:'검토 대기',title:`이 프로젝트에 확정할 변경 후보 ${pend}건`,project:(typeof S!=='undefined'&&S?.project)||''}]:[]),...BELL.items];
+  const pop=document.createElement('div');pop.id='bellPop';pop.className='bellpop';pop.setAttribute('role','menu');
+  pop.style.position='fixed';pop.style.top=(r.bottom+6)+'px';pop.style.right=Math.max(8,window.innerWidth-r.right)+'px';
+  pop.innerHTML=`<div class="hd">알림<span class="muted" style="font-weight:400;font-size:12px">새로 생긴 일</span></div>`+(rows.length?rows.map((x,i)=>`<button class="it" role="menuitem" onclick="bellGo(${i})"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></button>`).join(''):'<div class="empty">새 알림이 없어요.</div>');
+  pop._rows=rows;document.body.appendChild(pop);pop.querySelector('.it')?.focus();
+  if(BELL.count){fetch('/api/notices/seen',{method:'POST'}).catch(()=>{});BELL.count=0;bellDot();}
+}
+async function bellGo(i){
+  const x=$('#bellPop')?._rows?.[i];bellClose();if(!x)return;
+  const inProj=async p=>{if(p&&(typeof S==='undefined'||S?.project!==p||$('#landing')?.classList.contains('show'))&&typeof enterProject==='function')await enterProject(p);};
+  if(x.kind==='mail'){await inProj(x.project);go('records');}
+  else if(x.kind==='review'||x.kind==='pending'){await inProj(x.project);go('review');}
+  else if(x.kind==='task')go('agents');
+  else if(x.kind==='weekly')go('weekly','nav-projects');
+  else if(x.kind==='signup')go('weekly','nav-users');
+}
+document.addEventListener('click',e=>{if(!e.target.closest?.('#bellPop,#bell'))bellClose();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')bellClose();});
+setInterval(()=>{if(!document.hidden)bellLoad();},60000);setTimeout(bellLoad,3000);
+
+// ---- 왼쪽 위 프로젝트 고르기: 긴 이름이 잘리지 않게 두 줄 단추 + 찾을 수 있는 선택 창 ----
+function pjSync(){const sel=$('#proj'),b=$('#projPick');if(!sel||!b)return;const o=sel.options[sel.selectedIndex];const t=o?o.textContent.trim():'프로젝트 고르기';if(b.textContent!==t){b.textContent=t;b.title=t+' — 눌러서 다른 프로젝트로';}}
+function pjOpen(){
+  const sel=$('#proj');if(!sel)return;let d=$('#pjDlg');if(!d){d=document.createElement('dialog');d.id='pjDlg';d.className='pjdlg';document.body.appendChild(d);}
+  const opts=[...sel.options].filter(o=>o.value);
+  d.innerHTML=`<h3 style="margin:0 0 10px;font-size:16px">프로젝트 고르기</h3><input id="pjQ" placeholder="이름으로 찾기" autocomplete="off"><div class="lst" id="pjL"></div><div style="text-align:right;margin-top:8px"><button class="btn" onclick="$('#pjDlg').close()">닫기</button></div>`;
+  const draw=q=>{$('#pjL').innerHTML=opts.filter(o=>!q||o.textContent.toLowerCase().includes(q.toLowerCase())).map(o=>`<button class="${o.value===sel.value?'on':''}" data-v="${esc(o.value)}">${esc(o.textContent)}</button>`).join('')||'<div class="muted" style="padding:10px">맞는 프로젝트가 없어요.</div>';};
+  draw('');$('#pjQ').oninput=e=>draw(e.target.value);
+  $('#pjQ').onkeydown=e=>{if(e.key==='Enter'){$('#pjL button')?.click();}};
+  $('#pjL').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v==null)return;d.close();if(v!==sel.value){sel.value=v;sel.dispatchEvent(new Event('change'));}pjSync();};
+  d.showModal();$('#pjQ').focus();
+}
+(()=>{const sel=$('#proj');if(!sel||$('#projPick'))return;sel.classList.add('hidden-sel');const b=document.createElement('button');b.id='projPick';b.type='button';b.className='projpick';b.onclick=pjOpen;sel.after(b);
+  sel.addEventListener('change',pjSync);new MutationObserver(pjSync).observe(sel,{childList:true,subtree:true});setInterval(pjSync,1500);pjSync();})();
+
+// ---- 키보드: onclick이 달린 카드·목록(div 등)도 Tab으로 가고 Enter·Space로 누른다 ----
+let KBQ=0;function kbFix(){KBQ=0;document.querySelectorAll('[onclick]:not(button):not(a):not(input):not(select):not(textarea):not(label):not(option):not([tabindex])').forEach(el=>{el.tabIndex=0;if(!el.getAttribute('role'))el.setAttribute('role','button');});}
+new MutationObserver(()=>{if(!KBQ)KBQ=requestAnimationFrame(kbFix);}).observe(document.body,{childList:true,subtree:true});kbFix();
+document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t?.getAttribute?.('role')==='button'&&t.hasAttribute('onclick')&&!/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(t.tagName)){e.preventDefault();t.click();}});
+
+// ---- 주간보고 화면(아래 고정 줄이 있음)에서는 대화 단추를 위로 ----
+{const tabGo=go;go=function(...a){const r=tabGo.apply(this,a);document.body.classList.toggle('tab-weekly',a[0]==='weekly');return r;};}

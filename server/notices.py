@@ -106,6 +106,21 @@ def mount_notices(app, db_path):
             runtime.activate(); items += _vault_items(runtime.root, since)
         return summary(items)
 
+    # 웹 화면의 종 알림: 로그인 쿠키로 같은 목록을 본다(동그라미와 「봤음」을 같이 쓴다).
+    @app.get('/api/notices')
+    def web_notices(request: Request):
+        with connection(db_path) as c: u = authenticate(c, request); since, items = db_items(c, u)
+        if since is None: return summary([])
+        runtime = getattr(app.state, 'automation', None)
+        if runtime is not None:
+            runtime.activate(); items += _vault_items(runtime.root, since)
+        return summary(items)
+
+    @app.post('/api/notices/seen')
+    def web_seen(request: Request):
+        with connection(db_path) as c: u = authenticate(c, request); mark_seen(c, u)
+        return {'ok': True}
+
     @app.post('/api/connector/notices/seen')
     def seen(request: Request):
         u = connected(request)
