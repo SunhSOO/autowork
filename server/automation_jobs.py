@@ -185,6 +185,9 @@ def mount_jobs(app,db_path,runtime):
                     c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,seen=excluded.seen,ready=excluded.ready,engines=excluded.engines',
                         (user['id'],cid,time.time(),int(ready),json.dumps(engines)))
                     # 연결 프로그램 2.8.0은 이 PC의 AI가 아는 모델 목록(Codex)을 같이 보낸다.
+                    if isinstance(body.get('notes'),dict):   # 2.8.1: AI마다 찾은 곳·안 되는 까닭
+                        notes={k:str(v)[:300] for k,v in body['notes'].items() if k in agents.ENGINES}
+                        c.execute('UPDATE automation_workers SET notes=? WHERE user_id=?',(json.dumps(notes,ensure_ascii=False),user['id']))
                     if isinstance(body.get('models'),dict):
                         c.execute('UPDATE automation_workers SET models=? WHERE user_id=?',(json.dumps(body['models'],ensure_ascii=False)[:20000],user['id']))
                     row=c.execute("SELECT * FROM automation_jobs WHERE user_id=? AND connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",

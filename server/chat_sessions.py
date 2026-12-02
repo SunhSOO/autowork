@@ -157,11 +157,19 @@ def history_block(c, user, cid):
     return '\n\n# 이 대화의 앞부분 (같은 대화에서 이어지는 질문이다. 앞에서 한 말과 맞게 답해)\n' + '\n\n'.join(parts)
 
 
+def pc_notes(c, user_id):
+    import json
+    row = c.execute('SELECT notes FROM automation_workers WHERE user_id=?', (user_id,)).fetchone()
+    try: return json.loads(row['notes'] or '{}') if row else {}
+    except (ValueError, TypeError): return {}
+
+
 def options(c, user):
     ready = agents.worker_engines(c, user['id'])
+    notes = pc_notes(c, user['id'])
     version = worker_version(c, user['id'])
     at_least = lambda v: bool(version) and version_tuple(version) >= version_tuple(v)
-    return {'engines': [{'key': k, 'name': v, 'ready': ready.get(k, False), 'help': agents.ENGINE_HELP[k],
+    return {'engines': [{'key': k, 'name': v, 'ready': ready.get(k, False), 'help': (not ready.get(k) and notes.get(k)) or agents.ENGINE_HELP[k],
                          'models': [{'key': m, 'name': n} for m, n in model_list(c, user['id'], k)],
                          'efforts': [{'key': e, 'name': EFFORT_NAMES[e]} for e in [''] + EFFORTS[k]] if EFFORTS[k] else []}
                         for k, v in agents.ENGINES.items()],

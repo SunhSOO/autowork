@@ -22,7 +22,7 @@ partial class Setup {
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
     // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-    const string Version = "2.8.0";
+    const string Version = "2.8.1";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
@@ -211,8 +211,24 @@ partial class Setup {
         return false;
     }
     static string Install(string testRoot) { return Install(testRoot,false); }
+    // 설치 결과(성공·실패·대기 이유와 이 PC의 AI 상태)를 서버에 알린다. 관리자가 직원 관리에서 본다. 알리지 못해도 설치는 그대로.
+    static void ReportInstall(Dictionary<string,object> data,string stage,bool ok,string text) {
+        try {
+            var engines=Engines();
+            Api(S(data,"url"),S(data,"codeToken"),"/api/connector/report",new { stage=stage,ok=ok,text=(text??"").Length>3000?(text??"").Substring(0,3000):(text??""),
+                os=Environment.OSVersion.VersionString,notes=engines.ToDictionary(x=>x.Key,x=>(object)((x.Value.Ready?"O ":"X ")+x.Value.Note)) },10000);
+        } catch { }
+    }
     static string Install(string testRoot,bool closeApps) {
         int baseLength; byte[] bytes=Self(); var data=Payload(bytes,out baseLength);
+        try {
+            string done=InstallSteps(testRoot,closeApps,bytes,baseLength,data);
+            if(testRoot==null) ReportInstall(data,"install",true,done);
+            return done;
+        } catch(ClaudeRunning ex) { if(testRoot==null) ReportInstall(data,"wait",false,ex.Message); throw; }
+        catch(Exception ex) { if(testRoot==null) ReportInstall(data,"install",false,ex.Message); throw; }
+    }
+    static string InstallSteps(string testRoot,bool closeApps,byte[] bytes,int baseLength,Dictionary<string,object> data) {
         string reopen=EnsureClaudeClosed(testRoot,closeApps);
         string url=S(data,"url"), username=S(data,"username");
         // Authenticate BOTH personal tokens before touching any app configuration.

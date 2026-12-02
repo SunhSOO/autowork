@@ -166,7 +166,27 @@ def create_app(db_path=None):
         c.execute('UPDATE users SET password=?,must_change=0 WHERE id=?',(hasher.hash(raw),u['id'])); revoke(c,u['id']); c.execute('DELETE FROM recovery_requests WHERE user_id=?',(u['id'],)); new_session(c,u['id'],response,request.url.scheme=='https'); audit(c,u,'password_changed',u['id']); return {'ok':True}
     @app.get('/api/users')
     def users(u=Depends(user),c=Depends(db)):
-        admin(u); return [public_user(dict(r)) for r in c.execute('SELECT * FROM users ORDER BY name')]
+        admin(u); return [{**public_user(dict(r)),'pc':pc_status(c,r['id'])} for r in c.execute('SELECT * FROM users ORDER BY name')]
+    def pc_status(c,uid):
+        # 직원 관리의 「PC 연결」 칸: 연결 프로그램 버전·마지막 접속, 대화 준비 여부와 AI마다 안 되는 까닭, 마지막 설치 결과.
+        k=c.execute("SELECT client_version,last_seen FROM connections WHERE user_id=? AND revoked=0 AND label LIKE 'Windows 통합 연결%' AND app='code' ORDER BY id DESC LIMIT 1",(uid,)).fetchone()
+        w=c.execute('SELECT seen,ready,engines,notes FROM automation_workers WHERE user_id=?',(uid,)).fetchone()
+        r=c.execute('SELECT created,stage,ok,text,notes FROM connector_reports WHERE user_id=? ORDER BY id DESC LIMIT 1',(uid,)).fetchone()
+        loads=lambda v:(json.loads(v) if v else {})
+        return {'version':k['client_version'] if k else None,'last_seen':k['last_seen'] if k else None,
+                'online':bool(w and w['seen']>time.time()-60),'engines':loads(w['engines']) if w else {},'notes':loads(w['notes']) if w else {},
+                'report':{'created':r['created'],'stage':r['stage'],'ok':bool(r['ok']),'text':r['text'],'notes':loads(r['notes'])} if r else None}
+    @app.post('/api/connector/report')
+    def connector_report(body:dict,request:Request):
+        # 연결 프로그램 2.8.1: 설치 결과와 이 PC의 AI 상태. 본인 연결 키로만 받는다.
+        if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요해요.')
+        with connection(db_path) as c:
+            u=authenticate(c,request); cid=c.execute('SELECT id FROM connections WHERE token=?',(digest(request.headers['authorization'][7:]),)).fetchone()
+            notes={str(k)[:20]:str(v)[:300] for k,v in (body.get('notes') or {}).items()} if isinstance(body.get('notes'),dict) else {}
+            c.execute('INSERT INTO connector_reports(user_id,connection_id,created,stage,ok,text,os,notes) VALUES(?,?,?,?,?,?,?,?)',
+                      (u['id'],cid['id'] if cid else None,time.time(),str(body.get('stage') or '')[:20],int(bool(body.get('ok'))),str(body.get('text') or '')[:3000],str(body.get('os') or '')[:100],json.dumps(notes,ensure_ascii=False)))
+            c.execute('DELETE FROM connector_reports WHERE user_id=? AND id NOT IN (SELECT id FROM connector_reports WHERE user_id=? ORDER BY id DESC LIMIT 20)',(u['id'],u['id']))
+        return {'ok':True}
     @app.put('/api/users/{uid}')
     def set_user(uid:int,body:dict,u=Depends(user),c=Depends(db)):
         admin(u)
@@ -452,7 +472,7 @@ def create_app(db_path=None):
         rows=c.execute('SELECT id,app,label,last_seen,client_version FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
         outdated=[{**dict(r),'windows':r['label'].startswith('Windows 통합 연결')} for r in rows if connector_outdated(r['client_version'])]
         return {'latest':CONNECTOR_VERSION,'outdated':outdated,
-                'changes':['작업 표시줄 오른쪽 일봄 아이콘이나 Ctrl+Alt+B로 대화창을 바로 열어요','시작 메뉴에 「일봄 대화」가 생겨 작업 표시줄에 고정할 수 있어요','대화창에서 모델과 노력(생각 깊이)을 골라요. Codex는 내 PC의 모델 목록이 그대로 보여요']}
+                'changes':['화면 오른쪽 아래 「봄」 동그라미·Ctrl+Alt+B로 대화창을 바로 열고, 새 메일·맡긴 일 알림이 빨간 숫자로 떠요','내 PC의 Claude Code·Codex를 더 잘 찾고, 안 될 때 이유를 대화창에 알려 줘요','대화창에서 모델과 노력(생각 깊이)을 고르고 파일을 첨부해요']}
     # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
     @app.post('/api/connector/ui')
     def connector_ui(request:Request):

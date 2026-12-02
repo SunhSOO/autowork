@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, user_id INTEGER REFERE
 CREATE TABLE IF NOT EXISTS agent_tasks(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, agent_id INTEGER, project TEXT, title TEXT, request TEXT, status TEXT NOT NULL, job_id TEXT, result TEXT, created REAL NOT NULL, updated REAL NOT NULL, origin TEXT, parent_id INTEGER, prompt TEXT);
 CREATE TABLE IF NOT EXISTS app_secrets(name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notice_seen(user_id INTEGER PRIMARY KEY, seen REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS connector_reports(id INTEGER PRIMARY KEY, user_id INTEGER, connection_id INTEGER, created REAL NOT NULL, stage TEXT, ok INTEGER, text TEXT, os TEXT, notes TEXT);
 CREATE TABLE IF NOT EXISTS automation_jobs(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project TEXT, message TEXT, session TEXT, resume INTEGER, status TEXT, connection_id INTEGER, created REAL, events TEXT DEFAULT '[]', system_prompt TEXT);
 '''
 
@@ -37,7 +38,7 @@ def initialize(path):
             'connections': {'client_version': 'TEXT'},
             'projects': {'ilbom_project': 'TEXT'},
             'automation_jobs': {'agent_task_id': 'INTEGER', 'engine': "TEXT NOT NULL DEFAULT 'claude'", 'model': "TEXT NOT NULL DEFAULT ''", 'conversation': 'TEXT', 'effort': "TEXT NOT NULL DEFAULT ''"},
-            'automation_workers': {'engines': 'TEXT', 'models': 'TEXT'},
+            'automation_workers': {'engines': 'TEXT', 'models': 'TEXT', 'notes': 'TEXT'},
             'agents': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},
             'agent_tasks': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},
             'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''", 'pending': 'INTEGER NOT NULL DEFAULT 0'},

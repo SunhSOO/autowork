@@ -71,16 +71,6 @@ partial class Setup {
             UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden
         });
     }
-    static string FindClaude() {
-        string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var choices=new List<string>{Path.Combine(home,@".local\bin\claude.exe")};
-        foreach(var dir in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator))
-            if(!String.IsNullOrWhiteSpace(dir)) choices.Add(Path.Combine(dir.Trim('"'),"claude.exe"));
-        foreach(var root in new[]{Path.Combine(home,@".vscode\extensions"),Path.Combine(home,@".vscode-insiders\extensions")})
-            if(Directory.Exists(root)) foreach(var ext in Directory.GetDirectories(root,"anthropic.claude-code-*").OrderByDescending(Directory.GetLastWriteTimeUtc))
-                choices.Add(Path.Combine(ext,@"resources\native-binary\claude.exe"));
-        return choices.FirstOrDefault(File.Exists);
-    }
     // ---- 에이전트가 쓰는 AI: Claude Code · Codex · Gemini (직원이 에이전트마다 고른다) ----
     // npm 으로 설치한 Codex·Gemini 는 .cmd 껍데기라, 인자를 cmd 가 다시 해석하지 않도록 node 로 실제 스크립트를 직접 실행한다.
     class Engine { public string Exe; public string[] Prefix=new string[0]; public bool Ready; public string Note=""; }
@@ -104,15 +94,82 @@ partial class Setup {
             }
         } catch { return -1; }
     }
-    static Dictionary<string,Engine> Engines(string claude) {
+    // 경로 목록(PATH)과 자주 쓰는 설치 위치에서 실행 파일을 찾는다.
+    static string Which(params string[] names) {
+        var dirs=(Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator).ToList();
+        dirs.AddRange((Environment.GetEnvironmentVariable("PATH",EnvironmentVariableTarget.User)??"").Split(Path.PathSeparator));
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        dirs.Add(Path.Combine(local,@"Microsoft\WinGet\Links")); dirs.Add(Path.Combine(local,@"Microsoft\WindowsApps"));
+        foreach(var dir in dirs.Where(d=>!String.IsNullOrWhiteSpace(d)).Select(d=>d.Trim().Trim('"')).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach(var name in names) { try { string p=Path.Combine(dir,name); if(File.Exists(p)) return p; } catch { } }
+        return null;
+    }
+    // Claude Code: 공식 설치(~/.local/bin/claude.exe) → PATH·WinGet의 claude.exe → npm 전역(claude.cmd의 실제 cli.js) → 예전 로컬 설치 → 편집기 확장(VS Code·Cursor·Windsurf).
+    static Engine ClaudeEngine() {
+        string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var exe=new[]{Path.Combine(home,@".local\bin\claude.exe"),Which("claude.exe"),Path.Combine(home,@".claude\local\claude.exe")}.FirstOrDefault(p=>p!=null && File.Exists(p));
+        if(exe!=null) return new Engine{Exe=exe,Note=exe};
+        var npm=NodeEngine(@"@anthropic-ai\claude-code","cli.js");
+        if(npm!=null) { npm.Note="npm "+npm.Prefix[0]; return npm; }
+        string node=FindNode(), localCli=Path.Combine(home,@".claude\local\node_modules\@anthropic-ai\claude-code\cli.js");
+        if(node!=null && File.Exists(localCli)) return new Engine{Exe=node,Prefix=new[]{localCli},Note=localCli};
+        foreach(var root in new[]{@".vscode\extensions",@".vscode-insiders\extensions",@".cursor\extensions",@".windsurf\extensions"}.Select(r=>Path.Combine(home,r)).Where(Directory.Exists))
+            foreach(var ext in Directory.GetDirectories(root,"anthropic.claude-code-*").OrderByDescending(Directory.GetLastWriteTimeUtc)) {
+                string p=Path.Combine(ext,@"resources\native-binary\claude.exe"); if(File.Exists(p)) return new Engine{Exe=p,Note=p};
+            }
+        return null;
+    }
+    // Codex: npm 전역(@openai/codex) → PATH·WinGet·앱 실행 별칭의 codex.exe.
+    static Engine CodexEngine() {
+        var npm=NodeEngine(@"@openai\codex",@"bin\codex.js");
+        if(npm!=null) { npm.Note="npm "+npm.Prefix[0]; return npm; }
+        string exe=Which("codex.exe");
+        return exe!=null ? new Engine{Exe=exe,Note=exe} : null;
+    }
+    static string Output(Engine e,string[] args,int ms,out int code) {
+        code=-1;
+        try {
+            using(var p=Process.Start(Command(e.Exe,e.Prefix.Concat(args)))) {
+                p.StandardInput.Close(); var o=p.StandardOutput.ReadToEndAsync(); var x=p.StandardError.ReadToEndAsync();
+                if(!p.WaitForExit(ms)) { try { p.Kill(); } catch { } return ""; }
+                code=p.ExitCode; return (o.Result??"")+(x.Result??"");
+            }
+        } catch(Exception ex) { return ex.Message; }
+    }
+    // Ready와 Note(서버에 알리는 이유: 찾은 곳 또는 안 되는 까닭)를 채운다. 직원 관리·대화창 안내에 그대로 보인다.
+    static Dictionary<string,Engine> Engines() {
         var all=new Dictionary<string,Engine>();
-        all["claude"]=claude==null ? new Engine{Note="Claude Code 없음"} : new Engine{Exe=claude,Ready=LoggedIn(claude)};
-        var codex=NodeEngine(@"@openai\codex",@"bin\codex.js");
-        if(codex!=null) codex.Ready=RunQuiet(codex,new[]{"login","status"},15000)==0;
-        all["codex"]=codex ?? new Engine{Note="Codex CLI 없음"};
+        string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var claude=ClaudeEngine();
+        if(claude==null) claude=new Engine{Note="Claude Code를 찾지 못했어요. 설치: 명령 프롬프트(PowerShell)에서 irm https://claude.ai/install.ps1 | iex"};
+        else {
+            string where=claude.Note; int code; string text=Output(claude,new[]{"auth","status","--json"},12000,out code);
+            Dictionary<string,object> status=null; try { status=Read(text.Substring(Math.Max(0,text.IndexOf('{')))); } catch { }
+            if(status!=null && status.ContainsKey("loggedIn")) {
+                claude.Ready=Convert.ToBoolean(status["loggedIn"]);
+                claude.Note=claude.Ready ? "준비됨: "+where : "Claude Code 로그인이 필요해요. 명령 프롬프트에서 claude를 실행해 로그인하세요. ("+where+")";
+            } else {
+                // 예전 Claude Code는 auth status가 없다 → 로그인 정보 파일이나 API 키가 있으면 쓴다.
+                bool creds=File.Exists(Path.Combine(home,@".claude\.credentials.json")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
+                claude.Ready=creds;
+                claude.Note=creds ? "준비됨(예전 버전, 로그인 정보 있음): "+where : "Claude Code 로그인 상태를 확인하지 못했어요. claude update 후 claude를 실행해 로그인하세요. ("+where+")";
+            }
+        }
+        all["claude"]=claude;
+        var codex=CodexEngine();
+        if(codex==null) codex=new Engine{Note=File.Exists(Path.Combine(home,@".codex\models_cache.json")) ? "Codex 앱은 있지만 대화에 쓸 Codex CLI가 없어요. 설치: npm install -g @openai/codex" : "Codex CLI를 찾지 못했어요. 설치: npm install -g @openai/codex"};
+        else {
+            string where=codex.Note; int code; Output(codex,new[]{"login","status"},15000,out code);
+            codex.Ready=code==0;
+            codex.Note=codex.Ready ? "준비됨: "+where : "Codex 로그인이 필요해요. 명령 프롬프트에서 codex login을 실행하세요. ("+where+")";
+        }
+        all["codex"]=codex;
         // 개인 Google 계정 로그인은 Gemini CLI 에서 더 이상 받지 않는다 → API 키나 회사(Vertex) 설정이 있어야 쓸 수 있다.
         var gemini=NodeEngine(@"@google\gemini-cli",@"bundle\gemini.js");
-        if(gemini!=null) gemini.Ready=new[]{"GEMINI_API_KEY","GOOGLE_API_KEY","GOOGLE_GENAI_USE_VERTEXAI"}.Any(k=>!String.IsNullOrEmpty(Environment.GetEnvironmentVariable(k)) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable(k,EnvironmentVariableTarget.User)));
+        if(gemini!=null) {
+            gemini.Ready=new[]{"GEMINI_API_KEY","GOOGLE_API_KEY","GOOGLE_GENAI_USE_VERTEXAI"}.Any(k=>!String.IsNullOrEmpty(Environment.GetEnvironmentVariable(k)) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable(k,EnvironmentVariableTarget.User)));
+            gemini.Note=gemini.Ready ? "준비됨" : "Gemini는 API 키(GEMINI_API_KEY)가 있어야 해요.";
+        }
         all["gemini"]=gemini ?? new Engine{Note="Gemini CLI 없음"};
         return all;
     }
@@ -128,17 +185,6 @@ partial class Setup {
     static void WriteInput(Process proc,string text) {
         var bytes=Utf8.GetBytes(text??"");
         proc.StandardInput.BaseStream.Write(bytes,0,bytes.Length); proc.StandardInput.BaseStream.Flush(); proc.StandardInput.Close();
-    }
-    static bool LoggedIn(string cli) {
-        if(cli==null) return false;
-        try {
-            using(var p=Process.Start(Command(cli,new[]{"auth","status","--json"}))) {
-                var output=p.StandardOutput.ReadToEndAsync(); var error=p.StandardError.ReadToEndAsync();
-                if(!p.WaitForExit(10000)) { p.Kill(); return false; }
-                var status=Read(output.Result);
-                return p.ExitCode==0 && status.ContainsKey("loggedIn") && Convert.ToBoolean(status["loggedIn"]);
-            }
-        } catch { return false; }
     }
     static Dictionary<string,object> Credential(string path) {
         return Read(Utf8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)));
@@ -175,10 +221,10 @@ partial class Setup {
                     DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false; var models=new Dictionary<string,object>();
                     while(!stop.WaitOne(0)) {
                         try {
-                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(FindClaude()); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
+                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
                             var config=Credential(credential);
                             // 서버는 이 PC에서 준비된 AI(engines)에 맞는 일만 넘겨준다.
-                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models }));
+                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models,notes=engines.ToDictionary(x=>x.Key,x=>(object)(x.Value.Note??"")) }));
                             if(reply["job"]!=null) RunJob(config,credential,engines,Obj(reply["job"]),stop);
                         } catch { /* Retry on network loss; never write credentials or prompt text to a log. */ }
                         if(stop.WaitOne(5000)) break;
