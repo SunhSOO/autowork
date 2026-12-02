@@ -17,6 +17,14 @@ from .db import connection
 from .security import authenticate
 
 TABLE = 'CREATE TABLE IF NOT EXISTS notice_seen(user_id INTEGER PRIMARY KEY, seen REAL NOT NULL)'
+# 관리자가 보낸 안내(예: 연결 프로그램 업데이트). 직원의 알림 목록에 한 번 뜬다.
+ADMIN_TABLE = 'CREATE TABLE IF NOT EXISTS admin_notices(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, title TEXT NOT NULL, created REAL NOT NULL)'
+
+
+def add_admin_notice(c, user_id, kind, label, title):
+    c.execute(ADMIN_TABLE)
+    c.execute('INSERT INTO admin_notices(user_id,kind,label,title,created) VALUES(?,?,?,?,?)', (user_id, kind, label, title, time.time()))
+    c.execute('DELETE FROM admin_notices WHERE user_id=? AND id NOT IN (SELECT id FROM admin_notices WHERE user_id=? ORDER BY id DESC LIMIT 20)', (user_id, user_id))
 LIMIT = 8
 
 
@@ -58,6 +66,9 @@ def db_items(c, user):
         return None, []
     since = row['seen']
     items = []
+    c.execute(ADMIN_TABLE)
+    for n in c.execute('SELECT kind,label,title,created FROM admin_notices WHERE user_id=? AND created>? ORDER BY created DESC', (user['id'], since)):
+        items.append({'kind': n['kind'], 'label': n['label'], 'title': n['title'], 'project': '', 'at': n['created']})
     for t in c.execute("SELECT title,project,status,updated FROM agent_tasks WHERE user_id=? AND status IN ('done','error') AND updated>? ORDER BY updated DESC",
                        (user['id'], since)):
         items.append({'kind': 'task', 'label': '맡긴 일 끝남' if t['status'] == 'done' else '맡긴 일 실패', 'title': t['title'] or '맡긴 일',

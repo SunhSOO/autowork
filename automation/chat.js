@@ -504,6 +504,7 @@ async function bellGo(i){
   else if(x.kind==='task')go('agents');
   else if(x.kind==='weekly')go('weekly','nav-projects');
   else if(x.kind==='signup')go('weekly','nav-users');
+  else if(x.kind==='update')go('weekly','nav-account');
 }
 document.addEventListener('click',e=>{if(!e.target.closest?.('#bellPop,#bell'))bellClose();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')bellClose();});

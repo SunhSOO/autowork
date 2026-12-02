@@ -52,3 +52,6 @@
 .hint-panel{margin:0 0 16px}.hint-panel>summary{cursor:pointer;font-weight:700}.hint-group{margin:12px 0}.hint-group h4{margin:0 0 6px;font-size:14px}
 .hint-item{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line,#e6e8ec);font-size:14px}.hint-item input{margin-top:3px}
 .week-todo{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.week-todo .badge{margin-left:4px}.next-report .btn{margin-left:6px}
+/* 직원 관리 ⋯ 메뉴 (ux-improvement.md I) */
+.user-acts{white-space:nowrap}details.row-menu{position:relative;display:inline-block}details.row-menu>summary{list-style:none;cursor:pointer}details.row-menu>summary::-webkit-details-marker{display:none}
+details.row-menu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:#fff;border:1px solid var(--line,#e6e8ec);border-radius:10px;box-shadow:0 10px 30px #1b163522;padding:10px;display:grid;gap:6px;min-width:180px;white-space:normal}

@@ -17,7 +17,7 @@ WKNAME['nav-forms']='표준양식';
   if(!report||document.querySelector('#nav button[data-wk="nav-forms"]'))return;
   const forms=report.cloneNode(true);forms.dataset.wk='nav-forms';forms.querySelector('.lb').removeAttribute('id');forms.querySelector('.lb').textContent='표준양식';
   forms.querySelector('svg').innerHTML='<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
-  forms.onclick=()=>go('weekly','nav-forms');(document.querySelector('#nav #navCompany')||report).after(forms);
+  forms.onclick=()=>{pfRoleDefault();go('weekly','nav-forms');};(document.querySelector('#nav #navCompany')||report).after(forms);
 })();
 let WKDEEP=false,WKFROM='',WKPROJ=null;
 {const g0=go;go=function(t,wk){WKFROM=TAB;return g0.apply(this,arguments);};}
@@ -160,3 +160,110 @@ async function sendIssue(id){
   if(!await uiConfirm(`${id} 작업을 GitHub 이슈로 만들까요?\n프로젝트에 연결한 GitHub 저장소에 이슈가 생겨요.`))return;
   try{const r=await api("/automation/api/agent-office/issue",{id});toast(r.message);await load();}catch(e){}   // 실패 안내는 api()가 띄운다
 }
+
+
+// ==== 문서 작성 · 표준양식 (docs/ux-improvement.md 2순위 H) ====
+(()=>{const st=document.createElement('style');st.textContent=`
+  .dsteps{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 2px;font-size:12px}.dsteps i{color:#b7b3c2;font-style:normal}
+  .dstep{padding:2px 8px;border-radius:999px;background:#f1f0f4;color:#8a8597}.dstep.done{background:#e6f4ec;color:#23724f}.dstep.next{background:#efeaff;color:var(--ac);font-weight:700}
+  details.pf{padding:12px 18px}details.pf>summary{cursor:pointer;font-weight:700;list-style:none}details.pf>summary::-webkit-details-marker{display:none}
+  details.pf>summary small{font-weight:400;color:var(--mu);margin-left:8px}.pf .pfbar{display:flex;gap:8px;align-items:center;margin:10px 0 4px;flex-wrap:wrap}
+  .pf details.pfs{border-top:1px solid var(--ln);padding:6px 0}.pf details.pfs>summary{cursor:pointer;font-size:13.5px;padding:4px 0}
+  .pf .pfr{display:flex;align-items:center;gap:8px;padding:5px 0 5px 14px;font-size:13.5px}.pf .pfr .t{flex:1;min-width:0}
+  .pfst{font-size:11.5px;border-radius:999px;padding:1px 8px;background:#f1f0f4;color:#6b6679}.pfst.doing{background:#fff4e5;color:#a86b12}.pfst.done{background:#e6f4ec;color:#23724f}`;document.head.appendChild(st);})();
+// 문서마다 단계 막대: 초안 → 한글 양식 → 받기 → 제출본 확정. 다음에 할 단추 하나만 강조한다. 「받기」는 이 PC에서 한글로 연 적이 있으면 끝난 것으로 본다.
+function docGot(name){try{return !!localStorage.getItem('gailab-docgot|'+(S?.project||'')+'|'+name);}catch(e){return false;}}
+{const od=openDoc;openDoc=function(name,folder){if(!folder){try{localStorage.setItem('gailab-docgot|'+(S?.project||'')+'|'+name,'1');}catch(e){}}const r=od.apply(this,arguments);setTimeout(()=>{if(TAB==='docs')render();},300);return r;};}
+docRow=function(d){
+  const n=esc(d.name),done=d.hwpx_preset||(d.hwpx?d.preset:'');
+  const step=d.submitted?4:(d.hwpx&&docGot(d.name))?3:d.hwpx?2:1;
+  const bar=`<div class="dsteps" aria-label="문서 단계">${['초안','한글 양식','받기','제출본 확정'].map((t,i)=>`<span class="dstep ${i<step?'done':''} ${i===step?'next':''}">${i<step?'✓ ':''}${t}</span>`).join('<i>›</i>')}</div>`;
+  const pri=k=>({1:'conv',2:'open',3:'submit'})[step]===k?'pri':'';
+  return `<div class="doc"><div><a href="#" onclick="viewNote('documents',${jsArg(d.name)});return false"><b>${n}</b></a>
+    <span class="st ${d.status}">${DOCST[d.status]||esc(d.status)}</span>${d.stale?' <span class="stale">⚠ 재작성 필요</span>':''}
+    <div class="muted" style="font-size:13px">${d.origin==='word'?`Word에서 가져옴: ${esc(d.original||'')}`:d.origin==='ai'?`개인 AI 작성 · ${esc(d.by||'')}`:`기준: ${Object.entries(d.based_on).map(([k,v])=>`${esc(k)} ${md(v)}`).join(', ')||'-'}`}${done?` · 한글 양식 <b>${esc(done)}</b>`:''}${verLink(d.versions)}</div>${bar}${subBadge(d.submitted)}</div>
+    <div class="row">${d.hwpx?`<button class="btn sm ${pri('open')}" onclick="openDoc(${jsArg(d.name)})">한글로 열기 (받기)</button><button class="btn sm" onclick="openDoc(${jsArg(d.name)},true)">폴더 열기</button><button class="btn sm ${pri('submit')}" onclick="submitDoc({doc:${jsArg(d.name)}})" title="지금 작업본을 03_제출본에 복사하고 제출 기록을 남겨요">제출본 확정</button>`:''}
+    <button class="btn sm ${pri('conv')}" onclick="openPreview('doc',${jsArg(d.name)},${jsArg(d.preset)},${jsArg(d.name)})">${d.hwpx?'다시 변환':'한글 변환'}</button></div></div>`;
+};
+// 「이 프로젝트에 필요한 양식」: 우리 역할에 맞는 표준양식과 미작성·작성 중·확정 (server/project_forms.py)
+let PF={project:'',data:null,at:0,busy:false,todo:false};
+async function pfLoad(force){
+  const p=S?.project;if(!p||PF.busy)return;if(!force&&PF.project===p&&Date.now()-PF.at<30000)return;
+  PF.busy=true;try{const r=await fetch('/api/project-forms?project='+encodeURIComponent(p));if(r.ok){PF.data=await r.json();PF.project=p;PF.at=Date.now();}}catch(e){}PF.busy=false;
+  if(TAB==='docs')render();
+}
+function pfHtml(){
+  if(!S?.project)return '';
+  if(PF.project!==S.project||!PF.data){pfLoad();return '<div class="card pf muted">이 프로젝트에 필요한 양식을 불러오는 중이에요…</div>';}
+  const d=PF.data,c=d.count,ST={todo:'미작성',doing:'작성 중',done:'확정'},role=d.role?`우리가 ${d.role==='수주'?'수주처':'발주처'}`:'우리 역할 미정 · 모든 양식';
+  const open=(()=>{try{return localStorage.getItem('gailab-pf-open')==='1';}catch(e){return false;}})();
+  const list=d.forms.filter(f=>!PF.todo||f.state!=='done');
+  const groups=Object.entries(d.stages).sort((a,b)=>a[0].localeCompare(b[0])).map(([k,name])=>[k,name,list.filter(f=>f.stage===k)]).filter(g=>g[2].length);
+  const row=f=>`<div class="pfr"><span class="t"><b>${esc(f.code)}</b> ${esc(f.title)}</span><span class="pfst ${f.state}">${ST[f.state]}</span>${f.file?`<button class="btn sm" onclick="openFile(${jsArg(f.file)})" title="${esc(f.file)}">열기</button>`:''}<button class="btn sm" onclick="pfWrite(${jsArg(f.code)},${jsArg(f.title)})" title="대화창이 이 양식으로 쓰는 요청을 넣어 둬요">이 양식으로 쓰기</button></div>`;
+  return `<details class="card pf" ${open?'open':''} ontoggle="try{localStorage.setItem('gailab-pf-open',this.open?'1':'')}catch(e){}"><summary>이 프로젝트에 필요한 양식<small>${esc(role)} · ${d.forms.length}종 · 미작성 ${c.todo} · 작성 중 ${c.doing} · 확정 ${c.done}</small></summary>
+    <div class="pfbar"><label class="tk"><input type="checkbox" ${PF.todo?'checked':''} onchange="PF.todo=this.checked;render()"> 아직 확정 안 된 것만</label><span class="muted" style="font-size:12.5px">${d.role?'':'처음 화면 ⋯ → 우리 역할을 정하면 그 역할의 양식만 보여요. '}02_작업본에 있으면 작성 중, 03_제출본에 있으면 확정이에요(파일 이름에 양식 번호나 이름이 있을 때).</span></div>
+    ${groups.map(([k,name,fs])=>`<details class="pfs" ${fs.some(f=>f.state==='doing')?'open':''}><summary><b>${esc(k)} · ${esc(name)}</b> <span class="muted">${fs.length}종 · 확정 ${fs.filter(f=>f.state==='done').length}</span></summary>${fs.map(row).join('')}</details>`).join('')||'<p class="muted">남은 양식이 없어요.</p>'}</details>`;
+}
+function pfWrite(code,title){
+  const project=$('#proj')?.value||'';
+  if(typeof newChat==='function')newChat();CHAT.proj=project;openChat();if(typeof cxMode==='function')cxMode('chat');
+  const q=`표준양식 ${code} 「${title}」에 맞춰${project?` 「${project}」`:''} 내용으로 써 줘. 일봄 기록·확정된 결정·WBS를 근거로 채우고, 근거 없는 칸은 비워 둔 채 알려 줘. 파일 이름은 「${code}_${title}」로 해 줘.`;
+  setTimeout(()=>{const box=$('#chatQ');if(box){box.value=q;box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();}},60);
+}
+{const base=V.docs;V.docs=function(){
+  let h=base();
+  h=h.replace(/프로젝트 폴더\(<code>[^<]*<\/code>\)의/,'프로젝트 폴더의');
+  const i=h.indexOf('</div></div>');return i<0?pfHtml()+h:h.slice(0,i+12)+pfHtml()+h.slice(i+12);
+};}
+// 표준양식 메뉴를 열 때: 지금 프로젝트의 우리 역할을 기본 거르기로 (같은 사이트라 주간보고 화면과 같은 저장소를 쓴다)
+function pfRoleDefault(){
+  const name=$('#proj')?.value;if(!name)return;
+  const role=(PF.project===name&&PF.data?.role)||(typeof LAND!=='undefined'?(LAND.list||[]).find(p=>p.name===name)?.role:'')||'';
+  if(role){try{localStorage.setItem('gailab-form-role',role);}catch(e){}}
+}
+// 주간보고 화면 안 표준양식의 「이 양식으로 쓰기」
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==$('#wkFrame')?.contentWindow||!e.data?.weeknoteFormWrite)return;
+  const f=e.data.weeknoteFormWrite;pfWrite(String(f.code||''),String(f.title||''));
+});
+
+
+// ==== 직원 관리 · 연결 설정 (docs/ux-improvement.md 2순위 I) ====
+(()=>{const st=document.createElement('style');st.textContent=`
+  #wkUsers .nb{margin-left:auto;background:var(--wa,#c0392b);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;font-weight:700}
+  .setsums{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px}.setsum{font-size:12.5px;border-radius:999px;padding:3px 10px;background:#f1f0f4;color:#6b6679}.setsum.on{background:#e6f4ec;color:#23724f}
+  details.setfold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}details.setfold>summary::-webkit-details-marker{display:none}
+  details.setfold>summary h3{margin:0}details.setfold>summary::after{content:'펼치기';font-size:12px;color:var(--mu)}details.setfold[open]>summary::after{content:'접기'}details.setfold[open]>summary{margin-bottom:10px}
+  details.sethelp{margin:6px 0}details.sethelp>summary{cursor:pointer;font-size:12.5px;color:var(--ac)}
+  .mailoff{border-left:3px solid var(--wa,#c0392b);padding:10px 14px;font-size:13.5px}`;document.head.appendChild(st);})();
+// 왼쪽 메뉴 「직원 관리」에 가입 승인 대기 숫자
+async function usersBadge(){
+  const b=document.querySelector('#nav #wkUsers');if(!b||AUTH?.user?.role!=='admin')return;
+  let n=0;try{const r=await fetch('/api/users/pending-count');if(r.ok)n=(await r.json()).count||0;}catch(e){return;}
+  let i=b.querySelector('.nb');if(!n){i?.remove();return;}if(!i){i=document.createElement('span');i.className='nb';b.appendChild(i);}i.textContent=n;i.title=`가입 승인 대기 ${n}명`;
+}
+setInterval(usersBadge,120000);setTimeout(usersBadge,3000);
+{const g=go;go=function(...a){const r=g.apply(this,a);if(a[0]==='weekly'&&a[1]==='nav-users')setTimeout(usersBadge,4000);return r;};}
+// 연결 설정: 맨 위에 상태 한 줄, 이미 설정한 카드는 접고(펼친 것은 기억), 긴 설명은 「도움말」 안에
+const SETOPEN={};
+document.addEventListener('toggle',e=>{if(e.target.matches?.('details.setfold'))SETOPEN[e.target.dataset.k]=e.target.open;},true);
+{const base=V.settings;V.settings=function(){
+  const html=base();if(AUTH.user?.role!=='admin'||!SET||SET.error)return html;
+  const box=document.createElement('div');box.innerHTML=html;const sums=[];
+  box.querySelectorAll('.card.set').forEach(card=>{
+    const hd=card.querySelector('.hd2'),h=hd?.querySelector('h3'),b=hd?.querySelector('.badge2');if(!hd||!h)return;
+    const key=h.textContent.replace(/\s*\(.*\)\s*$/,'').trim(),on=!!b?.classList.contains('on');
+    sums.push(`<span class="setsum ${on?'on':''}">${esc(key)}: ${esc(b?.textContent||'')}</span>`);
+    const det=document.createElement('details');det.className=card.className+' setfold';det.dataset.k=key;det.open=key in SETOPEN?SETOPEN[key]:!on;
+    const s=document.createElement('summary');s.innerHTML=hd.innerHTML;hd.remove();det.appendChild(s);
+    card.querySelectorAll('p.help').forEach(p=>{if(p.textContent.length>90&&!p.querySelector('input,select,button')){const d=document.createElement('details');d.className='sethelp';d.innerHTML='<summary>도움말</summary>';p.replaceWith(d);d.appendChild(p);}});
+    while(card.firstChild)det.appendChild(card.firstChild);card.replaceWith(det);
+  });
+  const sub=box.querySelector('.sub');if(sub&&sums.length)sub.insertAdjacentHTML('afterend',`<div class="card setsums" aria-label="연결 상태">${sums.join('')}</div>`);
+  return box.innerHTML;
+};}
+// 관리자 현황: 메일 연결이 꺼져 있으면 알려 준다
+{const base=V.home;V.home=function(){
+  const h=base();if(AUTH?.user?.role!=='admin'||!SET||SET.error||SET.mail?.on)return h;
+  return `<div class="card mailoff">메일 연결이 꺼져 있어 새 메일이 들어오지 않고 메일 알림도 오지 않아요. <a href="#" onclick="go('settings');SETOPEN['하이웍스 메일']=true;return false">연결 설정 → 하이웍스 메일</a></div>`+h;
+};}

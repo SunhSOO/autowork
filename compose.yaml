@@ -1,7 +1,7 @@
 name: gailab-weekly-report
 services:
   web:
-    image: gailab-weekly-report:2.21.0-20261202
+    image: gailab-weekly-report:2.22.0-20261202
     build: .
     restart: unless-stopped
     init: true

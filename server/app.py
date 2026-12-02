@@ -174,8 +174,23 @@ def create_app(db_path=None):
         r=c.execute('SELECT created,stage,ok,text,notes FROM connector_reports WHERE user_id=? ORDER BY id DESC LIMIT 1',(uid,)).fetchone()
         loads=lambda v:(json.loads(v) if v else {})
         return {'version':k['client_version'] if k else None,'last_seen':k['last_seen'] if k else None,
+                'outdated':bool(k and connector_outdated(k['client_version'])),'latest':CONNECTOR_VERSION,
                 'online':bool(w and w['seen']>time.time()-60),'engines':loads(w['engines']) if w else {},'notes':loads(w['notes']) if w else {},
                 'report':{'created':r['created'],'stage':r['stage'],'ok':bool(r['ok']),'text':r['text'],'notes':loads(r['notes'])} if r else None}
+    @app.get('/api/users/pending-count')
+    def pending_count(u=Depends(user),c=Depends(db)):
+        # 일봄 왼쪽 메뉴 「직원 관리」의 숫자 배지(가입 승인 대기)
+        if u['role']!='admin': return {'count':0}
+        return {'count':c.execute('SELECT COUNT(*) FROM users WHERE pending=1').fetchone()[0]}
+    @app.post('/api/users/{uid}/notice')
+    def send_notice(uid:int,body:dict,u=Depends(user),c=Depends(db)):
+        # 관리자가 직원에게 안내를 보낸다(지금은 연결 프로그램 업데이트 안내). 직원의 동그라미·종 알림에 뜬다.
+        admin(u)
+        if body.get('kind')!='update': raise HTTPException(422,'보낼 안내를 고르세요.')
+        if not c.execute('SELECT 1 FROM users WHERE id=?',(uid,)).fetchone(): raise HTTPException(404,'직원을 찾을 수 없어요.')
+        from .notices import add_admin_notice
+        add_admin_notice(c,uid,'update','연결 프로그램 업데이트',f'새 연결 프로그램({CONNECTOR_VERSION})을 받아 설치해 주세요 — 내 정보 · AI 연결')
+        audit(c,u,'notice_sent',uid); return {'ok':True}
     @app.get('/api/me/pc')
     def my_pc(u=Depends(user),c=Depends(db)):
         # 대화창이 「내 PC 연결이 켜지면 답해요」에서 멈출 때 원인을 보여 준다(본인 것만).
@@ -576,4 +591,6 @@ def create_app(db_path=None):
     mount_weekly_hints(app,db_path)
     from .search import mount_search
     mount_search(app,db_path)
+    from .project_forms import mount_project_forms
+    mount_project_forms(app,db_path)
     return app
