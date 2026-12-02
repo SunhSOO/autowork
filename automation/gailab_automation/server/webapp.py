@@ -260,8 +260,9 @@ def state(q: dict) -> dict:
     pending = [{"id": c, "topic": m["topic"], "title": m["title"], "old": _s(m.get("old")), "new": _s(m["new"]),
                 "hint": m.get("status_hint"), "reason": m.get("reason"),
                 "sources": [unlink(s) for s in m.get("sources", [])],
-                "tasks": [t for t, tm in tasks.items() if unlink(tm.get("decision_ref") or "") == m["topic"]]}
-               for c, m, _ in st["pending"]]
+                "tasks": [t for t, tm in tasks.items() if unlink(tm.get("decision_ref") or "") == m["topic"]],
+                "evidence": _evidence(body)}
+               for c, m, body in st["pending"]]
     decisions = []
     for t, m in dec.items():
         _, body = p.get("decisions", t)
@@ -738,7 +739,7 @@ def set_mail(b: dict) -> dict:
     local_settings.update(CFG["_base"], {"mail": mail, "secrets": {"HIWORKS_PASSWORD": pw} if pw else {}})
     _reload()
     MAIL_AUTO.update(fails=0, paused=False)
-    return {"message": f"하이웍스 메일 연결 성공 — 받은편지함 메일 {n}건. {mail_minutes()}분마다 최근 {days}일 메일을 자동으로 가져와 「메일과 기록」에 저장해요 (서버 메일은 지우지 않음)"}
+    return {"message": f"하이웍스 메일 연결 성공 — 받은편지함 메일 {n}건. {mail_minutes()}분마다 최근 {days}일 메일을 자동으로 가져와 「기록」에 저장해요 (서버 메일은 지우지 않음)"}
 
 
 # ---------------- 하이웍스 메일 자동 가져오기 ----------------
@@ -1152,6 +1153,19 @@ def kordoc_install(b: dict) -> dict:
 
 
 # 질문하기 화면의 준비 상태 (Claude Code 설치·로그인 여부).
+# 변경 후보 노트의 「## 근거」 줄: '- 2026-11-28 [[meeting-…]] (confirmed) — "원문 문장"' → 화면이 원문을 인용해 보여 준다.
+EVIDENCE = re.compile(r'^- (\d{4}-\d{2}-\d{2}) (?:근거 추가: )?\[\[([^\]]+)\]\] \(([^)]*)\) — "(.*)"$')
+
+
+def _evidence(body: str) -> list[dict]:
+    out = []
+    for line in (body or "").splitlines():
+        m = EVIDENCE.match(line.strip())
+        if m and m[4].strip():
+            out.append({"date": m[1], "source": m[2], "hint": m[3], "quote": m[4].strip()})
+    return out[:5]
+
+
 def personal_ai() -> dict:
     """질문하기 대화창 준비 상태: 이 PC에 Claude Code가 설치·로그인돼 있는지 (발표자료 슬라이드 23~26)."""
     cli = claude_cli()

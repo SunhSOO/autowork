@@ -13,7 +13,7 @@ const CHAT_EXAMPLES=[
   ['에이전트',[['내 팀 현황 알려 줘',1],['팀에 맡겨 줘: ',0]]],
 ];
 // 화면: [이름, 메뉴(tab), 주간보고 하위 메뉴(wk), 프로젝트 필요]
-const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['자료 넣기','upload','',1],records:['메일과 기록','records','',1],
+const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['기록 (자료 넣기)','records','',1],records:['기록','records','',1],
   docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],ai:['AI 평가','ai','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
   agents:['에이전트 오피스','agents','',0],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
   account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
