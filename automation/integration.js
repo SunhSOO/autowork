@@ -112,7 +112,7 @@ api=async function(path,body){
   return result;
 };
 
-// 일정과 업무의 작업마다 「이슈로」 단추: 프로젝트에 연결한 GitHub 저장소에 이슈를 만든다 (server/agent_office.py).
+// 일정과 업무의 작업 ⋯ 메뉴 「GitHub 이슈로 만들기」(index.html wbsMenu): 프로젝트에 연결한 GitHub 저장소에 이슈를 만든다 (server/agent_office.py).
 // 왼쪽 아래: 로그아웃 단추가 메뉴 단추 모양(너비 100%)을 물려받아 이름이 한 글자씩 꺾이던 것을 막고, AI 표시를 알아보기 쉽게 쓴다.
 (()=>{
   const st=document.createElement('style');
@@ -128,18 +128,6 @@ api=async function(path,body){
     hint.dataset.done=hint.textContent;
   }).observe(hint,{childList:true,characterData:true,subtree:true});
 })();
-const companyTasksView=V.tasks;
-if(companyTasksView)V.tasks=function(){
-  const html=companyTasksView();
-  const byId=Object.fromEntries((S?.tasks||[]).map(t=>[t.id,t]));
-  return html.replace(/<button class="btn sm" title="이 작업을 지워요 \(되돌릴 수 없어요\)" onclick="deleteTask\(([^)]*)\)">삭제<\/button>/g,(all,arg)=>{
-    let id='';try{id=JSON.parse(arg.replace(/&quot;/g,'"').replace(/^'|'$/g,'"'));}catch(e){return all;}
-    const t=byId[id];
-    const issue=t?.github_url?`<a class="btn sm" href="${esc(t.github_url)}" target="_blank" rel="noopener" title="연결된 GitHub 이슈·PR 열기">GitHub ↗</a>`
-      :t?.github?'':`<button class="btn sm" title="이 작업을 프로젝트에 연결한 GitHub 저장소의 이슈로 만들어요" onclick="sendIssue(${arg})">이슈로</button>`;
-    return issue+all;
-  });
-};
 async function sendIssue(id){
   if(!await uiConfirm(`${id} 작업을 GitHub 이슈로 만들까요?\n프로젝트에 연결한 GitHub 저장소에 이슈가 생겨요.`))return;
   try{const r=await api("/automation/api/agent-office/issue",{id});toast(r.message);await load();}catch(e){}   // 실패 안내는 api()가 띄운다

@@ -148,6 +148,11 @@ tr.late td{color:var(--wa)}.nw{white-space:nowrap}
 .aigrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:8px}.aich{border:1px solid var(--ln);border-radius:8px;padding:10px 12px;background:var(--card)}
 .aich .l{font-size:12px;color:var(--mu)}.aich .v{font-size:20px;font-weight:700}.aok{color:#1a7f4b}.ang{color:var(--wa)}
 tr.phase td{background:var(--row);border-top:2px solid var(--ln)}
+.wbsbar{justify-content:space-between;gap:8px;margin:0 0 8px;flex-wrap:wrap}.wbsf{display:flex;flex-wrap:wrap;gap:2px}.wbsf .pill{cursor:pointer;font:inherit;font-size:12px}.wbsf .pill.on{background:var(--ac);border-color:var(--ac);color:#fff}.wbsf .pill.on .muted{color:#ffffffcc}
+.wbs td.ed{cursor:pointer;border-radius:4px}.wbs td.ed:hover,.wbs td.ed:focus-visible{background:var(--row);outline:1px dashed var(--ln2)}.wbs td.editing{background:#fffbea}
+.wbs .caret{display:inline-block;width:18px;border:0;background:none;padding:0;margin-right:2px;cursor:pointer;color:var(--mu);font-size:12px;text-align:center}
+.pbar{display:inline-block;width:64px;height:6px;border-radius:3px;background:var(--ln);vertical-align:middle;overflow:hidden}.pbar i{display:block;height:100%;background:var(--ac)}
+.st{font-size:12px;border-radius:20px;padding:2px 9px;background:var(--row);color:var(--mu)}.st-in_progress{background:#e8f0ff;color:#2856b8}.st-done{background:#e6f4ec;color:#23724f}
 .aitbl{width:100%;border-collapse:collapse;font-size:14px}.aitbl th,.aitbl td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--ln)}.aitbl th{color:var(--mu);font-weight:500;font-size:12px}
 .pvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 12px}.pvgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}.pvgrid input,.pvgrid select{font-size:13px;width:100%;min-width:0;box-sizing:border-box}.pvgrid>label{min-width:0}   /* 칸 안에 맞게 줄어들게 (입력칸 기본 너비 때문에 창 밖으로 나가지 않도록) */
 /* 팀 기여도 표: 숫자 옆의 작은 막대 (칸마다 가장 큰 값을 기준으로 길이를 정함) */
@@ -384,6 +389,8 @@ const $ = s => document.querySelector(s);
 let AIE = {}, AIDAYS = 0, AIBUSY = '';   // AI 평가 화면: 모델별 편집 중인 설정, 평가 기간, 평가 중인 모델
 let S = null, TAB = 'home', SET = null, SETLOG = {}, CM = null, CMPR = 'all', CMTIMER = null, CMBUSY = false, CMMODE = 'map', CMP = null, CMLASTPR = 'all', CMVIEW = 'arch', CMENTRY = 0;
 // localStorage 래퍼. 개인 설정(내 이름 등)만 저장하고, 막힌 환경(시크릿 창)에서는 조용히 무시한다.
+document.addEventListener('click', e=>{ document.querySelectorAll('details.more[open]').forEach(d=>{ if(!d.contains(e.target)) d.open=false; }); });
+addEventListener('scroll', ()=>document.querySelectorAll('details.more[open] .menu[style*="fixed"]').forEach(m=>m.closest('details').open=false), true);
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 // 서버 데이터를 HTML 에 넣기 전에 반드시 거치는 이스케이프 (< > & " ' 변환). 템플릿에 값을 넣을 때 빼먹으면 화면이 깨지거나 스크립트가 실행될 수 있다.
 const jsArg = value => esc(JSON.stringify(String(value ?? '')));
@@ -660,9 +667,10 @@ tasks(){
       <label>번호</label><input type="text" id="atId" placeholder="비우면 자동으로 매겨요 (예: WBS-5, WBS-1.1.3)" maxlength="30">
     </div>
     <div class="acts"><button class="btn" onclick="toggleAddTask()">취소</button><button class="btn pri" onclick="addTask()">추가</button></div></div>` : '';
-  return `<div class="row" style="justify-content:space-between"><div><h2>일정과 업무</h2><p class="sub">담당·진행률 칸을 고치면 바로 저장되고 이력에 남아요. 하위 작업은 <b>상위 작업</b> 칸으로 묶어요(1.1.1 → 1.1 → 1.).</p></div>
+  return `<div class="row" style="justify-content:space-between"><div><h2>일정과 업무</h2><p class="sub">고칠 칸을 누르면 그 칸만 고칠 수 있어요. <b>Enter</b>로 저장, <b>Esc</b>로 취소해요. 상위 작업 바꾸기·삭제는 줄 끝 <b>⋯</b>에 있어요.</p></div>
     <div class="row" style="gap:8px"><button class="btn" onclick="ghLoad()" title="연결한 GitHub 저장소의 이미 완성된 코드(병합된 PR·main 커밋)와 이슈 중 아직 WBS 에 없는 것을 후보로 가져와요">GitHub에서 후보 가져오기</button><button class="btn" onclick="togglePhases()" title="WBS 의 단계(1단계, 2단계 …) 이름을 정해요. 발주처 제출 엑셀에도 같이 쓰여요">단계 이름 편집</button>${canAdd?'<button class="btn" onclick="toggleAddTask()">＋ 작업 추가</button>':''}</div></div>${addForm}${phaseForm()}
-  <div class="card" style="overflow-x:auto"><table><tr><th>ID</th><th>작업</th><th>상위 작업</th><th>담당</th><th>기간</th><th>진행률</th><th>상태</th><th></th></tr>
+  ${wbsBar()}
+  <div class="card wbs" style="overflow-x:auto"><table><tr><th>ID</th><th>작업</th><th>담당</th><th>기간</th><th>진행률</th><th>상태</th><th></th></tr>
   ${wbsBody(canAdd)}</table>
   <datalist id="ownerList">${[...new Set(S.tasks.flatMap(t=>String(t.owner||'').split(',').map(x=>x.trim()).filter(Boolean)))].map(o=>`<option value="${esc(o)}">`).join('')}</datalist></div>`;
 },
@@ -1324,20 +1332,118 @@ async function reject(i){
 }
 
 // 작업 상태 변경 (변경한 사람 이름이 이력에 남는다).
-// 일정과 업무의 작업 한 줄 (담당·기간·진행률·상태를 바로 고침).
-const taskRow = (t, canAdd, info) => `<tr class="${t.late?'late':''}"><td class="muted nw">${esc(t.id)}</td><td style="padding-left:${8+((info?.level||1)-1)*18}px">${info?.has_kids?`<b>${esc(t.name)}</b>`:esc(t.name)}${t.decision_ref?` <span class="pill">${esc(t.decision_ref)}</span>`:''}</td>
-    <td class="nw">${parentSelect(t, info)}</td>
-    <td class="nw"><input type="text" list="ownerList" value="${esc(t.owner||'')}" placeholder="담당" style="width:90px" title="담당을 바꾸고 Enter 또는 다른 곳을 누르면 저장돼요" onchange="setOwner(${jsArg(t.id)},this.value)"></td><td class="nw">${EDITDATES===t.id ? `<input type="date" id="edS" value="${esc(t.start||'')}" title="시작"> ~ <input type="date" id="edD" value="${esc(t.due||'')}" title="기한"> <button class="btn sm pri" onclick="saveDates(${jsArg(t.id)})">저장</button> <button class="btn sm" onclick="editDates(null)">취소</button>`
-      : `${t.start?md(t.start)+' ~ ':''}<b>${md(t.due)}</b>${t.late?' <span class="flag">기한 초과</span>':''}${canAdd?` <button class="btn sm" title="기간 수정" style="padding:2px 8px" onclick="editDates(${jsArg(t.id)})">✎</button>`:''}`}</td>
-    <td class="nw">${info?.has_kids?`<span class="muted" title="하위 작업 진행률의 평균이에요 (직접 입력하지 않아요)">${info.progress}% · 평균</span>`:`<input type="number" min="0" max="100" step="5" value="${t.progress}" style="width:62px" title="진행률(%)을 고치고 Enter 또는 다른 곳을 누르면 저장돼요 (100%면 완료로 바뀌어요)" onchange="setProgress(${jsArg(t.id)},this.value)"> %`}</td>
-    <td><select onchange="setStatus(${jsArg(t.id)},this.value)">${['todo','in_progress','done'].map(s=>`<option value="${s}" ${t.status===s?'selected':''}>${ST[s]}</option>`).join('')}</select></td>
-    ${canAdd?`<td class="nw"><button class="btn sm" title="이 작업을 지워요 (되돌릴 수 없어요)" onclick="deleteTask(${jsArg(t.id)})">삭제</button></td>`:'<td></td>'}</tr>`;
+// 일정과 업무의 WBS 표 (docs/ux-improvement.md E): 기본은 읽기 표. 칸을 누르면 그 칸만 고치고 Enter 저장·Esc 취소.
+// 상위 작업 바꾸기·기간·이슈·삭제는 줄 끝 ⋯ 메뉴. 상위 작업은 접고 펼 수 있고(이 PC 에 기억), 위쪽 필터로 내 작업·기한 지남·이번 주 마감·상태만 볼 수 있다.
+let WBSEDIT = null;   // 고치는 중인 칸 {id, f: owner|progress|status|dates}
+let WBSF = store.get('gailab_wbsf') || 'all';
+const WBSFOLD = new Set((()=>{ try{ return JSON.parse(store.get('gailab_wbsfold')||'[]'); }catch(e){ return []; } })());
+const WBSFS = [['all','전체'],['mine','내 작업'],['late','기한 지남'],['week','이번 주 마감'],['todo','시작 전'],['in_progress','진행 중'],['done','완료']];
+function wbsWeekEnd(){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+(7-(d.getDay()||7))); return d; }
+function wbsToday(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function wbsOwners(t){ return String(t.owner||'').split(/[,/]/).map(x=>x.trim()).filter(Boolean); }
+function wbsLate(t){ return t.status!=='done' && (t.late || (t.due && String(t.due).slice(0,10) < wbsToday())); }
+function wbsMatch(t, f){
+  if(f==='mine'){ const me=by(); return !!me && wbsOwners(t).includes(me); }
+  if(f==='late') return wbsLate(t);
+  if(f==='week'){ if(t.status==='done'||!t.due) return false; const d=new Date(String(t.due).slice(0,10)+'T00:00:00'); return !isNaN(d) && d<=wbsWeekEnd() && String(t.due).slice(0,10)>=wbsToday(); }
+  if(f in ST) return t.status===f;
+  return true;
+}
+function wbsFilter(f){ WBSF=f; store.set('gailab_wbsf', f); WBSEDIT=null; render(); }
+function wbsBar(){
+  const n = f => (S.tasks||[]).filter(t=>wbsMatch(t,f)).length;
+  const kids = (S.wbs?.rows||[]).filter(r=>r.has_kids || r.kind==='phase').length;
+  return `<div class="row wbsbar"><div class="wbsf" role="group" aria-label="작업 거르기">${WBSFS.map(([k,l])=>`<button class="pill${WBSF===k?' on':''}" aria-pressed="${WBSF===k}" onclick="wbsFilter('${k}')">${l}${k==='all'?'':` <span class="muted">${n(k)}</span>`}</button>`).join('')}</div>
+    ${WBSF==='all'&&kids?`<div class="row" style="gap:6px"><button class="btn sm" onclick="wbsFoldAll(true)">모두 접기</button><button class="btn sm" onclick="wbsFoldAll(false)">모두 펼치기</button></div>`:''}</div>`;
+}
+function wbsFoldSave(){ store.set('gailab_wbsfold', JSON.stringify([...WBSFOLD])); }
+function wbsKey(r){ return r.kind==='phase' ? 'phase:'+r.number : r.id; }
+function wbsFold(key){ WBSFOLD.has(key) ? WBSFOLD.delete(key) : WBSFOLD.add(key); wbsFoldSave(); render(); }
+function wbsFoldAll(on){ WBSFOLD.clear(); if(on) (S.wbs?.rows||[]).forEach(r=>{ if(r.kind==='phase'||r.has_kids) WBSFOLD.add(wbsKey(r)); }); wbsFoldSave(); render(); }
+const wbsCaret = (r, kids) => kids ? `<button class="caret" aria-expanded="${!WBSFOLD.has(wbsKey(r))}" title="${WBSFOLD.has(wbsKey(r))?'펼치기':'접기'}" onclick="event.stopPropagation();wbsFold(${jsArg(wbsKey(r))})">${WBSFOLD.has(wbsKey(r))?'▸':'▾'}</button>` : '<span class="caret"></span>';
+const wbsBarHtml = (p, avg) => `<span class="pbar" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,+p||0))}%"></i></span> <b>${+p||0}%</b>${avg?' <span class="muted" title="하위 작업 진행률의 평균이에요 (직접 입력하지 않아요)">평균</span>':''}`;
+const wbsSt = s => `<span class="st st-${esc(s||'todo')}">${esc(ST[s]||s||'시작 전')}</span>`;
+// 칸 하나: 고치는 중이 아니면 누르면 고치기 시작하는 읽기 칸.
+function wbsCell(t, f, view, edit, can=true){
+  if(WBSEDIT && WBSEDIT.id===t.id && WBSEDIT.f===f) return `<td class="nw editing">${edit}</td>`;
+  return can ? `<td class="nw ed" title="눌러서 고치기" onclick="wbsEdit(${jsArg(t.id)},'${f}')">${view}</td>` : `<td class="nw">${view}</td>`;
+}
+function wbsEdit(id, f){
+  WBSEDIT = id ? {id, f} : null; render();
+  if(id) setTimeout(()=>{ const el=document.querySelector('td.editing input,td.editing button.on,td.editing select'); el?.focus(); if(el?.select) el.select(); }, 0);
+}
+// Enter 저장, Esc 취소 (입력칸·단추 공통).
+function wbsKeyDown(e, id, f){
+  if(e.key==='Escape'){ e.preventDefault(); wbsEdit(null); return; }
+  if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); wbsSave(id, f); }
+}
+async function wbsSave(id, f, v){
+  const t = S.tasks.find(x=>x.id===id); if(!t) return wbsEdit(null);
+  if(f==='owner'){ const val=($('#wbsIn')?.value||'').trim(); if(val===(t.owner||'').trim()) return wbsEdit(null); WBSEDIT=null; return setOwner(id, val); }
+  if(f==='progress'){
+    const val=($('#wbsIn')?.value||'').trim(); if(val==='' || +val===+t.progress) return wbsEdit(null);
+    if(+val>=100 && t.status!=='done' && !await uiConfirm(`${id} 진행률이 100%가 돼요.\n완료로 바꿀까요?`)) return;
+    WBSEDIT=null; return setProgress(id, val);
+  }
+  if(f==='status'){ if(v===t.status) return wbsEdit(null); WBSEDIT=null; return setStatus(id, v); }
+  if(f==='dates'){ WBSEDIT=null; return saveDates(id); }
+}
+// 줄 끝 ⋯ 메뉴: 상위 작업 바꾸기, 기간 고치기, GitHub 이슈, 삭제. 표가 가로 스크롤 상자라서 메뉴는 화면 기준(fixed)으로 띄운다.
+function wbsMenuPos(d){
+  if(!d.open) return;
+  document.querySelectorAll('details.more[open]').forEach(x=>{ if(x!==d) x.open=false; });
+  const ps=d.querySelector('.psel'); if(ps && !ps.firstChild){ const t=S.tasks.find(x=>x.id===ps.dataset.id), info=(S.wbs?.rows||[]).find(r=>r.id===ps.dataset.id); if(t) ps.innerHTML=parentSelect(t, info); }
+  const m=d.querySelector('.menu'), r=d.querySelector('summary').getBoundingClientRect();
+  m.style.position='fixed'; m.style.right=Math.max(8, innerWidth-r.right)+'px'; m.style.left='auto';
+  const h=m.offsetHeight||220; m.style.top=(r.bottom+4+h>innerHeight ? Math.max(8, r.top-4-h) : r.bottom+4)+'px';
+}
+function wbsMenu(t, info, canAdd){
+  if(!canAdd) return '<td></td>';
+  const issue = typeof sendIssue!=='function' ? '' : t.github_url ? `<a class="btn sm" href="${esc(t.github_url)}" target="_blank" rel="noopener" title="연결된 GitHub 이슈·PR 열기">GitHub ↗</a>`
+    : t.github ? '' : `<button class="btn sm" title="이 작업을 프로젝트에 연결한 GitHub 저장소의 이슈로 만들어요" onclick="sendIssue(${jsArg(t.id)})">GitHub 이슈로 만들기</button>`;
+  return `<td class="nw ctl"><details class="more" ontoggle="wbsMenuPos(this)"><summary class="btn sm" title="상위 작업 바꾸기, 기간, 삭제" aria-label="${esc(t.id)} 더 보기">⋯</summary><div class="menu">
+    <label>상위 작업 바꾸기</label><span class="psel" data-id="${esc(t.id)}"></span>
+    <button class="btn sm" onclick="wbsEdit(${jsArg(t.id)},'dates')">기간 고치기</button>${issue}
+    <button class="btn sm warn" title="이 작업을 지워요 (되돌릴 수 없어요)" onclick="deleteTask(${jsArg(t.id)})">작업 삭제</button></div></details></td>`;
+}
+const taskRow = (t, canAdd, info) => {
+  const kids = !!info?.has_kids, k = jsArg(t.id), key = `onkeydown="wbsKeyDown(event,${k},'${'@'}')"`;
+  const kd = f => key.replace('@', f);
+  const dates = `${t.start?md(t.start)+' ~ ':''}<b>${md(t.due)}</b>${wbsLate(t)?' <span class="flag">기한 지남</span>':''}`;
+  return `<tr class="${wbsLate(t)?'late':''}"><td class="muted nw">${esc(t.id)}</td>
+    <td style="padding-left:${4+((info?.level||1)-1)*18}px">${WBSF==='all'?wbsCaret(info||{id:t.id}, kids):''}${kids?`<b>${esc(t.name)}</b>`:esc(t.name)}${t.decision_ref?` <span class="pill">${esc(t.decision_ref)}</span>`:''}</td>
+    ${wbsCell(t,'owner', t.owner?esc(t.owner):'<span class="muted">미정</span>',
+      `<input type="text" id="wbsIn" list="ownerList" value="${esc(t.owner||'')}" placeholder="담당 (쉼표로 여러 명)" style="width:130px" ${kd('owner')}> <button class="btn sm pri" onclick="wbsSave(${k},'owner')">저장</button> <button class="btn sm" onclick="wbsEdit(null)">취소</button>`, canAdd)}
+    ${wbsCell(t,'dates', dates,
+      `<input type="date" id="edS" value="${esc(t.start||'')}" title="시작" ${kd('dates')}> ~ <input type="date" id="edD" value="${esc(t.due||'')}" title="기한" ${kd('dates')}> <button class="btn sm pri" onclick="wbsSave(${k},'dates')">저장</button> <button class="btn sm" onclick="wbsEdit(null)">취소</button>`, canAdd)}
+    ${kids ? `<td class="nw">${wbsBarHtml(info.progress, true)}</td>` : wbsCell(t,'progress', wbsBarHtml(t.progress),
+      `<input type="number" id="wbsIn" min="0" max="100" step="5" value="${t.progress}" style="width:66px" ${kd('progress')}> % <button class="btn sm pri" onclick="wbsSave(${k},'progress')">저장</button> <button class="btn sm" onclick="wbsEdit(null)">취소</button>`, canAdd)}
+    ${wbsCell(t,'status', wbsSt(t.status),
+      `<span class="seg" style="margin:0">${Object.keys(ST).map(s=>`<button class="${t.status===s?'on':''}" ${kd('status')} onclick="wbsSave(${k},'status','${s}')">${ST[s]}</button>`).join('')}</span> <button class="btn sm" ${kd('status')} onclick="wbsEdit(null)">취소</button>`, canAdd)}
+    ${wbsMenu(t, info, canAdd)}</tr>`;
+};
 // 표 본문: 서버가 준 WBS 트리 순서(S.wbs.rows)대로. 상위 작업이 없는 번호 묶음의 머리 줄(단계)은 작업이 아니라서 회색 줄로 보여 준다.
+// 필터를 쓰면 맞는 작업만 (단계 줄·접기 없이) 보여 준다.
 function wbsBody(canAdd){
   const by = Object.fromEntries(S.tasks.map(t=>[t.id,t])), rows = S.wbs?.rows || S.tasks.map(t=>({kind:'task', id:t.id, level:1}));
-  return rows.map(r=> r.kind==='phase'
-    ? `<tr class="phase"><td colspan="8"><b>${esc(r.number)} ${esc(r.title)}</b> <span class="muted">· 진행률 ${r.progress}%</span></td></tr>`
-    : by[r.id] ? taskRow(by[r.id], canAdd, r) : '').join('');
+  if(WBSF!=='all'){
+    const hit = rows.filter(r=>r.kind!=='phase' && by[r.id] && wbsMatch(by[r.id], WBSF));
+    return hit.length ? hit.map(r=>taskRow(by[r.id], canAdd, {...r, level:1})).join('') : `<tr><td colspan="7" class="muted">「${esc((WBSFS.find(x=>x[0]===WBSF)||[])[1]||'')}」에 맞는 작업이 없어요.</td></tr>`;
+  }
+  const out = []; let hidePhase = false, hideLevel = null;
+  for(const r of rows){
+    if(r.kind==='phase'){
+      hideLevel = null; hidePhase = WBSFOLD.has(wbsKey(r));
+      out.push(`<tr class="phase"><td colspan="7">${wbsCaret(r, true)}<b>${esc(r.number)} ${esc(r.title)}</b> <span class="muted">· 진행률 ${r.progress}%</span></td></tr>`);
+      continue;
+    }
+    if(hidePhase) continue;
+    if(hideLevel!==null){ if((r.level||1) > hideLevel) continue; hideLevel = null; }
+    if(!by[r.id]) continue;
+    out.push(taskRow(by[r.id], canAdd, r));
+    if(r.has_kids && WBSFOLD.has(r.id)) hideLevel = r.level||1;
+  }
+  return out.join('');
 }
 // 작업 삭제: 확인 → (하위가 있으면) 하위도 지울지 → (GitHub 에서 온 작업이면) 후보에서 제외할지 순서로 묻는다. 되돌릴 수 없다.
 // 동기화는 삭제를 전달하지 않아서, 드라이브를 쓰는 팀이면 다른 팀원 PC 에는 남아 있고 되살아날 수 있다 → 확인창에 적어 둔다.
@@ -1358,7 +1464,7 @@ function parentSelect(t, info){
   const rows = (S.wbs?.rows||[]).filter(r=>r.id), par = Object.fromEntries(rows.map(r=>[r.id, r.parent]));
   const isDesc = id => { for(let c=par[id], n=0; c && n<10; c=par[c], n++) if(c===t.id) return true; return false; };
   const auto = info?.parent_set ? '(자동으로 되돌리기)' : `자동 · ${info?.parent||'맨 위'}`;
-  return `<select onchange="setParent(${jsArg(t.id)},this.value)" title="이 작업이 어느 작업의 하위인지 정해요. 자동은 번호 앞부분으로 판단해요."><option value="">${esc(auto)}</option>${S.tasks.filter(x=>x.id!==t.id && !isDesc(x.id)).map(x=>`<option value="${esc(x.id)}" ${info?.parent_set&&info.parent===x.id?'selected':''}>${esc(x.id)} ${esc(x.name||'')}</option>`).join('')}</select>`;
+  return `<select class="sm" style="max-width:260px" onchange="setParent(${jsArg(t.id)},this.value)" title="이 작업이 어느 작업의 하위인지 정해요. 자동은 번호 앞부분으로 판단해요."><option value="">${esc(auto)}</option>${S.tasks.filter(x=>x.id!==t.id && !isDesc(x.id)).map(x=>`<option value="${esc(x.id)}" ${info?.parent_set&&info.parent===x.id?'selected':''}>${esc(x.id)} ${esc(x.name||'')}</option>`).join('')}</select>`;
 }
 // 상위 작업 연결 (서버가 고리·4단계 초과를 막고, 번호가 안 맞으면 알려 줌)
 async function setParent(id, parent){
@@ -1474,7 +1580,7 @@ let EDITDATES=null;  // 일정과 업무: 기간을 고치는 중인 작업 번�
 function editDates(id){ EDITDATES=id; render(); if(id) setTimeout(()=>$('#edD')?.focus(), 0); }
 async function saveDates(id){
   let who=by(); if(!who){ who=await uiPrompt('변경하는 사람 이름','')||''; if(!who) return; store.set('gailab_by',who); }
-  try{ const r=await api('/api/task-dates',{id, start:($('#edS')?.value||'').trim(), due:($('#edD')?.value||'').trim(), by:who}); toast(r.message); EDITDATES=null; await load(); }catch(e){}
+  try{ const r=await api('/api/task-dates',{id, start:($('#edS')?.value||'').trim(), due:($('#edD')?.value||'').trim(), by:who}); toast(r.message); EDITDATES=null; WBSEDIT=null; await load(); }catch(e){}
 }
 // 작업 추가 입력 칸이 펼쳐져 있는지.
 let ADDTASK=false;   // 일정과 업무: '작업 추가' 입력 칸을 펼쳤는지
