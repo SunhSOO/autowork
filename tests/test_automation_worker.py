@@ -19,9 +19,9 @@ def test_worker_runs_isolated_cli_and_automation_bridge(installer,tmp_path):
     c.post('/api/automation/worker/poll',json={'ready':True},headers=headers)
     job=c.post('/api/automation/jobs',json={'project':'자동화 검증','message':'질문 공백과 한글'}).json()
     c.post('/api/automation/worker/poll',json={'ready':True},headers=headers)
-    req={'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'list_projects','arguments':{'project':'outside'}}}
+    req={'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'work_list_tasks','arguments':{}}}
     result=subprocess.run([command,'--automation-mcp',credential,job['id']],input=json.dumps(req)+'\n',capture_output=True,encoding='utf-8',timeout=15)
-    assert json.loads(json.loads(result.stdout)['result']['content'][0]['text'])==[{'name':'자동화 검증','status':None}]
+    assert json.loads(json.loads(result.stdout)['result']['content'][0]['text'])['project']=='자동화 검증'   # project를 빠뜨리면 이 대화의 프로젝트
     c.post('/api/automation/worker/event',json={'id':job['id'],'event':{'t':'done','text':'ok'}},headers=headers)
     # A fake CLI exercises the installed worker protocol without accessing a real Claude account.
     source=tmp_path/'Fake.cs'; fake=tmp_path/'Fake CLI.exe'
