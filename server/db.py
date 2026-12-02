@@ -34,6 +34,7 @@ def initialize(path):
         # Additive, idempotent migration: never assign an invented team to existing users.
         for table, columns in {
             'connections': {'client_version': 'TEXT'},
+            'projects': {'ilbom_project': 'TEXT'},
             'automation_jobs': {'agent_task_id': 'INTEGER', 'engine': "TEXT NOT NULL DEFAULT 'claude'", 'model': "TEXT NOT NULL DEFAULT ''", 'conversation': 'TEXT', 'effort': "TEXT NOT NULL DEFAULT ''"},
             'automation_workers': {'engines': 'TEXT', 'models': 'TEXT'},
             'agents': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},

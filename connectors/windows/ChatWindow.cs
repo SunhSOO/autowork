@@ -37,7 +37,7 @@ partial class Setup {
         public ChatHost(string credential) {
             this.credential=credential; ShowInTaskbar=false; FormBorderStyle=FormBorderStyle.None; Opacity=0; Size=new Size(1,1);
             icon=new NotifyIcon{Text=ChatTitle,Visible=false};
-            try { icon.Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { icon.Icon=SystemIcons.Application; }
+            icon.Icon=AppIcon(SystemInformation.SmallIconSize);
             var menu=new ContextMenuStrip();
             menu.Items.Add("대화창 열기·닫기",null,(s,e)=>Toggle());
             menu.Items.Add("일봄 전체 화면 열기",null,(s,e)=>OpenFull());
@@ -102,7 +102,31 @@ partial class Setup {
     }
     // --chat <연결 파일>: 알림 영역 없이 대화창만 한 번 연다(바로 가기·지원용).
     static int OpenChatOnce(string credential) {
-        try { using(var host=new ChatHost(credential)) host.OpenWindow(ChatUrl(credential)); return 0; } catch { return 1; }
+        try {
+            IntPtr found=FindChat();   // 이미 열려 있으면 앞으로
+            if(found!=IntPtr.Zero && !Title(found).Contains("로그인 필요")) { ShowWindow(found,9); SetForegroundWindow(found); if(GetForegroundWindow()!=found) SwitchToThisWindow(found,true); return 0; }
+            if(found!=IntPtr.Zero) PostMessage(found,0x0010,IntPtr.Zero,IntPtr.Zero);
+            using(var host=new ChatHost(credential)) host.OpenWindow(ChatUrl(credential)); return 0;
+        } catch { return 1; }
+    }
+    // exe에 넣은 일봄 아이콘(ilbom.ico)에서 맞는 크기를 꺼낸다. 없으면 exe 아이콘.
+    static Icon AppIcon(Size size) {
+        try { using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("ilbom.ico")) if(s!=null) return new Icon(s,size); } catch { }
+        try { return Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { return SystemIcons.Application; }
+    }
+    // 시작 메뉴의 「일봄 대화」 바로 가기. 찾아서 작업 표시줄에 고정할 수 있다. 연결이 켜질 때마다 맞춰 둔다.
+    static void EnsureShortcut(string credential) {
+        try {
+            string dir=Environment.GetFolderPath(Environment.SpecialFolder.Programs), link=Path.Combine(dir,ChatTitle+".lnk");
+            string exe=Assembly.GetExecutingAssembly().Location;
+            var type=Type.GetTypeFromProgID("WScript.Shell"); if(type==null) return;
+            object shell=Activator.CreateInstance(type);
+            object sc=type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{link});
+            Action<string,object> set=(name,value)=>sc.GetType().InvokeMember(name,BindingFlags.SetProperty,null,sc,new[]{value});
+            set("TargetPath",exe); set("Arguments","--chat "+Quote(credential)); set("IconLocation",exe+",0");
+            set("Description","일봄 대화창 열기 (Ctrl+Alt+B)"); set("WorkingDirectory",Path.GetDirectoryName(exe));
+            sc.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,sc,null);
+        } catch { }
     }
     static string Title(IntPtr hWnd) { var b=new StringBuilder(256); GetWindowText(hWnd,b,b.Capacity); return b.ToString(); }
     static IntPtr FindChat() {
@@ -123,6 +147,7 @@ partial class Setup {
     }
     // 연결(--worker)이 시작할 때 부른다. 아이콘이 어떤 이유로 실패해도 업무자동화 연결은 그대로 돈다.
     static void StartChatTray(string credential) {
+        EnsureShortcut(credential);
         var ui=new Thread(()=>{
             try {
                 Application.EnableVisualStyles();

@@ -271,7 +271,12 @@ def create_app(db_path=None):
         r=change_own_report(c,pid,u,body,delete=True); audit(c,u,'report_deleted',r['id']); return r
     @app.post('/api/projects/{pid}/submit')
     def submit(pid:int,body:dict,u=Depends(user),c=Depends(db)):
-        r=submit_report(c,pid,u,body); audit(c,u,'report_submitted',r['id']); return r
+        r=submit_report(c,pid,u,body); audit(c,u,'report_submitted',r['id'])
+        # 제출한 보고를 일봄 프로젝트 기록에도 남긴다(값만 읽고, 쓰기는 따로 — server/weekly_bridge.py)
+        if getattr(app.state,'automation',None) is not None:
+            from .weekly_bridge import sync_later
+            sync_later(c,app.state.automation,r['id'])
+        return r
     @app.get('/api/projects/{pid}/review')
     def get_review(pid:int,week:str,u=Depends(user),c=Depends(db)): return review(c,pid,u,week)
     @app.put('/api/projects/{pid}/targets')
@@ -433,7 +438,7 @@ def create_app(db_path=None):
         rows=c.execute('SELECT id,app,label,last_seen,client_version FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
         outdated=[{**dict(r),'windows':r['label'].startswith('Windows 통합 연결')} for r in rows if connector_outdated(r['client_version'])]
         return {'latest':CONNECTOR_VERSION,'outdated':outdated,
-                'changes':['일봄 대화창에서 AI 모델(Opus·Sonnet·Haiku)을 골라 답하게 해요','Claude 대화창에 일정 달력·WBS 간트가 그려져요','대화창에 파일을 끌어다 놓아 프로젝트 자료로 넣어요','「PC에 저장해 줘」로 문서를 다운로드 폴더에 받아요']}
+                'changes':['작업 표시줄 오른쪽 일봄 아이콘이나 Ctrl+Alt+B로 대화창을 바로 열어요','시작 메뉴에 「일봄 대화」가 생겨 작업 표시줄에 고정할 수 있어요','대화창에서 모델과 노력(생각 깊이)을 골라요. Codex는 내 PC의 모델 목록이 그대로 보여요']}
     # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
     @app.post('/api/connector/ui')
     def connector_ui(request:Request):

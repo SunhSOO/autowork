@@ -346,6 +346,8 @@ if($('#landing')?.classList.contains('show')&&$('#landing .lbody'))homeDock();
 const CX_SOLO=new URLSearchParams(location.search).get('chat')==='solo';
 if(CX_SOLO){
   document.body.classList.add('cx-solo');document.title='일봄 대화';
+  document.querySelectorAll('link[rel~="icon"]').forEach(x=>x.remove());
+  const ic=document.createElement('link');ic.rel='icon';ic.href='/static/ilbom-icon.png';document.head.appendChild(ic);
   const st=document.createElement('style');
   st.textContent=`body.cx-solo>*:not(#chatPanel):not(#toast):not(dialog){display:none!important}
   body.cx-solo #chatPanel{display:block!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;margin:0!important}

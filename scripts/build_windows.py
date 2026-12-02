@@ -15,5 +15,5 @@ with tempfile.TemporaryDirectory() as directory:
     compiler=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     subprocess.run([str(compiler),'/nologo','/target:winexe','/optimize+','/utf8output',
         '/reference:System.Web.Extensions.dll','/reference:System.Web.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Security.dll','/reference:System.Management.dll',
-        '/resource:'+str(resource)+',tools.json','/out:'+str(dest/'GailabSetup.exe'),str(dest/'Setup.cs'),str(dest/'Worker.cs'),str(dest/'ChatWindow.cs')],check=True)
+        '/resource:'+str(resource)+',tools.json','/resource:'+str(dest/'ilbom.ico')+',ilbom.ico','/win32icon:'+str(dest/'ilbom.ico'),'/out:'+str(dest/'GailabSetup.exe'),str(dest/'Setup.cs'),str(dest/'Worker.cs'),str(dest/'ChatWindow.cs')],check=True)
 print('Windows installer built (no personal credentials).')

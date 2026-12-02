@@ -73,10 +73,10 @@ setTop=function(mode){
   if(TAB!=='agents')return companySetTop(mode);
   $('#tcrumb').innerHTML='<strong>에이전트 오피스</strong>';$('#tmode').hidden=true;
 };
-// 메뉴: 현황 바로 아래에 둔다(아래쪽에 있으면 화면 밖으로 밀려 안 보였다).
+// 메뉴: 「팀과 AI」 묶음 맨 위(프로젝트 메뉴 바로 아래라 화면 밖으로 밀리지 않는다).
 (()=>{
   if(document.querySelector('#nav button[data-tab="agents"]'))return;
-  const home=document.querySelector('#nav button[data-tab="home"]');if(!home)return;
+  const home=document.querySelector('#nav #navTeam')||document.querySelector('#nav button[data-tab="home"]');if(!home)return;
   const b=document.createElement('button');b.dataset.tab='agents';b.title='대표 에이전트에게 일을 맡기고, 분야별 팀을 꾸려요';
   b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><span class="lb">에이전트 오피스</span><span class="cnt" id="agNavBadge" style="background:var(--ac)" hidden></span>';
   b.onclick=()=>go('agents');home.after(b);
