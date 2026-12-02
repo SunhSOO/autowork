@@ -673,12 +673,12 @@ def set_task_status(p: Project, tid: str, status: str, by: str, today: dt.date, 
     if status == "done":
         m["progress"] = 1.0
     elif m.get("progress") is not None and not (0 < float(m["progress"]) < 1):
-        del m["progress"]   # 100%(또는 0%)로 적어 둔 값이 새 상태와 어긋나므로 지움 → 상태의 기본 진행율을 씀
+        del m["progress"]   # 100%(또는 0%)로 적어 둔 값이 새 상태와 어긋나므로 지움 → 상태의 기본 진행률을 씀
     p.put("tasks", tid, m, body + f"- {today} 상태 {old} → {status} by {by} {note}\n")
     p.log(f"{link(tid)} 상태 {old} → {status} (by {by}) {note}", today)
 
 
-# 작업의 진행율(0~1). 노트에 progress 가 있으면 그 값, 없으면 상태로 정한다 (완료 100% · 진행중 50% · 미착수 0%).
+# 작업의 진행률(0~1). 노트에 progress 가 있으면 그 값, 없으면 상태로 정한다 (완료 100% · 진행중 50% · 미착수 0%).
 TASK_PROGRESS = {"done": 1.0, "in_progress": 0.5, "todo": 0.0}
 
 
@@ -691,19 +691,19 @@ def task_progress(meta: dict) -> float:
     return TASK_PROGRESS.get(meta.get("status"), 0.0)
 
 
-# 진행율 입력값(퍼센트)을 검사한다. '70', '70%', '70.5' 모두 받는다. 0~100 밖이거나 숫자가 아니면 안내 메시지와 함께 거절.
+# 진행률 입력값(퍼센트)을 검사한다. '70', '70%', '70.5' 모두 받는다. 0~100 밖이거나 숫자가 아니면 안내 메시지와 함께 거절.
 def parse_percent(v) -> float:
     try:
         x = float(str(v).strip().rstrip("%").strip())
     except ValueError:
-        raise SystemExit("진행율은 0~100 사이 숫자로 입력하세요. 예: 70") from None
+        raise SystemExit("진행률은 0~100 사이 숫자로 입력하세요. 예: 70") from None
     if not 0 <= x <= 100:
-        raise SystemExit("진행율은 0~100 사이로 입력하세요.")
+        raise SystemExit("진행률은 0~100 사이로 입력하세요.")
     return x
 
 
-# 진행율 입력. 100% 면 완료, 0% 보다 크면 (미착수였다면) 진행중, 0% 인데 완료였다면 미착수로 상태도 맞춘다. 이력과 변경 기록에 남긴다.
-# 반환: 저장된 진행율(퍼센트). 예: set_task_progress(p, 'WBS-2.2', '70%', '담당B', today) → 70
+# 진행률 입력. 100% 면 완료, 0% 보다 크면 (미착수였다면) 진행중, 0% 인데 완료였다면 미착수로 상태도 맞춘다. 이력과 변경 기록에 남긴다.
+# 반환: 저장된 진행률(퍼센트). 예: set_task_progress(p, 'WBS-2.2', '70%', '담당B', today) → 70
 def set_task_progress(p: Project, tid: str, percent, by: str, today: dt.date) -> int:
     got = p.get("tasks", tid)
     if not got:
@@ -721,8 +721,8 @@ def set_task_progress(p: Project, tid: str, percent, by: str, today: dt.date) ->
         m["status"] = "todo"
     new = round(x)
     extra = f", 상태 {state} → {m['status']}" if m["status"] != state else ""
-    p.put("tasks", tid, m, body + f"- {today} 진행율 {old}% → {new}%{extra} by {by}\n")
-    p.log(f"{link(tid)} 진행율 {old}% → {new}%{extra} (by {by})", today)
+    p.put("tasks", tid, m, body + f"- {today} 진행률 {old}% → {new}%{extra} by {by}\n")
+    p.log(f"{link(tid)} 진행률 {old}% → {new}%{extra} (by {by})", today)
     return new
 
 

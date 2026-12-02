@@ -144,7 +144,7 @@ def main():
     assert "연결했어요" in webapp.act("/api/github/match", {"p": "정수장A", "login": "carol", "name": "박신입", "token": tok})["message"], "관리자 비밀번호가 있으면 로그인 후에만 연결"
     print("3b) 팀원 매칭 OK")
 
-    # 4) 등록: 고친 값 사용, 번호·상위 작업, 주소는 서버가 다시 만듦, 상태·진행율·이력·링크
+    # 4) 등록: 고친 값 사용, 번호·상위 작업, 주소는 서버가 다시 만듦, 상태·진행률·이력·링크
     core.add_task(cfg, p, "데이터 구축 묶음", "담당A", TODAY, task_id="WBS-9", force=True)
     picks = [{"number": 11, "name": "요구사항 분석(수정)", "id": "WBS-1.1.3", "owner": "담당A", "start": "2026-10-01", "due": "2026-10-30", "status": "in_progress", "url": "https://evil.example/x"},
              {"number": 12, "name": "로그인 만들기", "id": "", "owner": "", "start": "2026-10-02", "due": "2026-10-05", "status": "done"},

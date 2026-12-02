@@ -1,4 +1,4 @@
-"""작업 진행율 시험 — 입력 검사, 상태와의 연동, 이력, CSV 가져오기, 화면 데이터, 엑셀 반영 (임시 폴더에서만 동작).
+"""작업 진행률 시험 — 입력 검사, 상태와의 연동, 이력, CSV 가져오기, 화면 데이터, 엑셀 반영 (임시 폴더에서만 동작).
 
     python tests/test_task_progress.py
 """
@@ -58,8 +58,8 @@ def main():
     r = webapp.act("/api/task-progress", {"p": "정수장A", "id": "WBS-2.2", "progress": "70", "by": "담당B", "today": TODAY.isoformat()})
     assert "70%" in r["message"] and row("WBS-2.2")["progress"] == 70 and row("WBS-2.2")["status"] == "in_progress"
     meta, body = p.get("tasks", "WBS-2.2")
-    assert meta["progress"] == 0.7 and "진행율 50% → 70% by 담당B" in body
-    assert "진행율 50% → 70%" in (p.root / "log.md").read_text(encoding="utf-8")
+    assert meta["progress"] == 0.7 and "진행률 50% → 70% by 담당B" in body
+    assert "진행률 50% → 70%" in (p.root / "log.md").read_text(encoding="utf-8")
     bad(lambda: webapp.act("/api/task-progress", {"p": "정수장A", "id": "WBS-2.2", "progress": "150", "by": "x"}), "0~100")
     bad(lambda: webapp.act("/api/task-progress", {"p": "정수장A", "id": "없는작업", "progress": "10", "by": "x"}), "찾을 수 없어요")
     assert row("WBS-2.2")["progress"] == 70, "잘못된 입력은 저장하지 않음"
@@ -90,9 +90,9 @@ def main():
     assert got == {"WBS-8.1": 70, "WBS-8.2": 70, "WBS-8.3": 70, "WBS-8.4": 100, "WBS-8.5": 0}, got
     print("5) CSV 가져오기 OK")
 
-    # 6) 엑셀에 직접 입력한 진행율이 그대로 들어감
+    # 6) 엑셀에 직접 입력한 진행률이 그대로 들어감
     r = webapp.act("/api/wbs/xlsx", {"p": "정수장A", "today": TODAY.isoformat(), "version": "0.0.1", "writer": "담당A"})
-    ws = load_workbook(r["path"]).worksheets[1]   # WBS 시트: 작업명은 A~D 열(레벨), 진행율은 G 열
+    ws = load_workbook(r["path"]).worksheets[1]   # WBS 시트: 작업명은 A~D 열(레벨), 진행률은 G 열
     prog = {}
     for row in ws.iter_rows(min_row=3):
         name = next((c.value for c in row[:4] if c.value), None)

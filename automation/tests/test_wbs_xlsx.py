@@ -78,9 +78,9 @@ def main():
     assert nodes["WBS-8"]["level"] == 1 and nodes["WBS-9"]["level"] == 1, "자기 자신·없는 작업을 가리키는 연결은 무시"
     print("2) 트리 OK")
 
-    # 3) 진행율
+    # 3) 진행률
     assert wx.progress_of({"status": "done"}) == 1 and wx.progress_of({"status": "in_progress"}) == 0.5 and wx.progress_of({"status": "todo", "progress": 0.7}) == 0.7
-    print("3) 진행율 OK")
+    print("3) 진행률 OK")
 
     # 4) 통합: 샘플 프로젝트 → 엑셀 (화면 API)
     webapp._reload()
@@ -124,7 +124,7 @@ def main():
     ws = wb["정수장A_WBS_2026"]
     merged = {str(m) for m in ws.merged_cells.ranges}
     assert {"A1:D2", "E1:E2", "F1:F2", "G1:G2", "H1:H2", "M1:M2"} <= merged, merged   # 9~10월 = 4칸 → 링크는 M
-    assert [ws[c].value for c in ("A1", "E1", "F1", "G1", "H1", "M1")] == ["작업명", "시작일", "종료일", "진행율", "비고", "노션 링크"]
+    assert [ws[c].value for c in ("A1", "E1", "F1", "G1", "H1", "M1")] == ["작업명", "시작일", "종료일", "진행률", "비고", "노션 링크"]
     assert (ws["I1"].value, ws["K1"].value, ws["J1"].value) == ("9월", "10월", None), "월은 왼쪽 칸에만 (병합 없음)"
     assert [ws[c].value for c in ("I2", "J2", "K2", "L2")] == ["12주", "34주", "12주", "34주"]
     assert rgb(ws["G1"]) == rgb(ws["H1"]) == "96ACE4" and rgb(ws["I1"]) == rgb(ws["L2"]) == "A0B4E6"
@@ -136,7 +136,7 @@ def main():
     assert link and ws.column_dimensions[link[0]].width == 33.13, "노션 링크 열 너비"
     print("4c) WBS 머리 OK")
 
-    # 계층: 레벨 = 열 위치, 번호는 글자에 직접, 날짜는 하위 min/max, 진행율 수식
+    # 계층: 레벨 = 열 위치, 번호는 글자에 직접, 날짜는 하위 min/max, 진행률 수식
     assert ws["A3"].value == "1. 분석 및 설계" and ws["B4"].value == "1.1 과업지시서 분석" and ws["A5"].value == "2. 상세 설계"
     assert ws["B6"].value == "2.1 API 설계" and ws["B7"].value == "2.2 기능 구현" and ws["A8"].value == "3. 통합 및 테스트" and ws["A11"].value == "4. 문서화 및 이관"
     assert ws["B3"].value is None and ws["A4"].value is None, "레벨이 다른 열은 비어 있음"
@@ -162,7 +162,7 @@ def main():
     assert edge(ws["E4"], "left") == "thin" and edge(ws["G4"], "bottom") == "thin" and edge(ws["I4"], "top") == "thin" and edge(ws["H4"], "left") is None
     print("4f) 테두리 OK")
 
-    # 조건부서식: 진행율 칸 G3:G12, 우선순위 순서, 범례와 같은 색, 하루짜리 작업도 0 으로 나누지 않는 경과율
+    # 조건부서식: 진행률 칸 G3:G12, 우선순위 순서, 범례와 같은 색, 하루짜리 작업도 0 으로 나누지 않는 경과율
     cf = list(ws.conditional_formatting)
     assert len(cf) == 1 and str(cf[0].sqref) == "G3:G12", [str(c.sqref) for c in cf]
     rules = sorted(cf[0].rules, key=lambda x: x.priority)

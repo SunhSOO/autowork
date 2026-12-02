@@ -65,7 +65,7 @@ def main():
     assert (row("WBS-9")["level"], row("WBS-9.1")["level"], row("WBS-9.1.1")["level"]) == (1, 2, 3)
     assert row("WBS-9.1.1")["parent"] == "WBS-9.1" and row("WBS-9.1.1")["parent_set"] is False and row("WBS-9")["has_kids"] and not row("WBS-9.1.2")["has_kids"]
     core.set_task_progress(p, "WBS-9.1.1", "100", by, TODAY)
-    assert row("WBS-9.1")["progress"] == 50 and row("WBS-9")["progress"] == 50, "상위 진행율 = 바로 아래 자식 평균"
+    assert row("WBS-9.1")["progress"] == 50 and row("WBS-9")["progress"] == 50, "상위 진행률 = 바로 아래 자식 평균"
     st = webapp.state({"p": "정수장A", "today": TODAY.isoformat()})
     assert st["kpi"]["total"] == 6 + 2, "숫자 카드는 하위가 없는 작업만 센다 (샘플 6 + 세부 2)"
     print("2) 자동 연결·평균 OK")

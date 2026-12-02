@@ -31,7 +31,7 @@ partial class Setup {
         int end=bytes.Length-Marker.Length-4;
         if(end<1 || Utf8.GetString(bytes,bytes.Length-Marker.Length,Marker.Length)!=Marker) throw new Exception("웹페이지에서 본인 전용 연결 프로그램을 다시 다운로드해 주세요.");
         int length=BitConverter.ToInt32(bytes,end);
-        if(length<1 || length>65536 || length>end) throw new Exception("연결 파일이 손상되었습니다. 다시 다운로드해 주세요.");
+        if(length<1 || length>65536 || length>end) throw new Exception("연결 파일이 손상됐어요. 다시 다운로드해 주세요.");
         baseLength=end-length;
         return Read(Utf8.GetString(bytes,baseLength,length));
     }
@@ -40,7 +40,7 @@ partial class Setup {
     }
     static object Api(string url,string token,string route,object args,int timeout=15000) {
         Uri uri;
-        if(!Uri.TryCreate(url,UriKind.Absolute,out uri) || (uri.Scheme!="http" && uri.Scheme!="https") || uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="") throw new Exception("서버 주소가 올바르지 않습니다.");
+        if(!Uri.TryCreate(url,UriKind.Absolute,out uri) || (uri.Scheme!="http" && uri.Scheme!="https") || uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="") throw new Exception("서버 주소가 올바르지 않아요.");
         var req=(HttpWebRequest)WebRequest.Create(new Uri(uri,route));
         req.Method="POST"; req.AllowAutoRedirect=false; req.Timeout=timeout; req.ReadWriteTimeout=timeout;
         req.ContentType="application/json"; req.Headers["Authorization"]="Bearer "+token; req.Headers["X-Gailab-Connector"]=Version;
@@ -48,7 +48,7 @@ partial class Setup {
         try {
             using(var stream=req.GetRequestStream()) stream.Write(body,0,body.Length);
             using(var res=(HttpWebResponse)req.GetResponse()) {
-                if((int)res.StatusCode!=200) throw new Exception("서버 응답을 확인할 수 없습니다.");
+                if((int)res.StatusCode!=200) throw new Exception("서버 응답을 확인할 수 없어요.");
                 using(var reader=new StreamReader(res.GetResponseStream(),Utf8)) return Json.DeserializeObject(reader.ReadToEnd());
             }
         } catch(WebException ex) {
@@ -67,10 +67,10 @@ partial class Setup {
             }
             if(code>=400 && code<500 && !String.IsNullOrWhiteSpace(detail))
                 throw new Exception("HTTP "+code+" · "+detail.Replace(token,"[연결 키]")+(code==404 && route.EndsWith("/get_writing_request") ? " 웹에서 로그인한 보고 계정과 whoami 결과를 비교하세요. 계정이 다르면 본인 계정으로 연결 프로그램을 다시 받고 Claude를 완전히 종료한 뒤 설치·재실행해 주세요." : ""));
-            if(code==401) throw new Exception("연결 키가 만료되었거나 해제됐습니다. 웹에서 프로그램을 다시 받아 실행해 주세요.");
-            if(code==403) throw new Exception("이 작업을 실행할 권한이 없습니다.");
-            if(code!=0) throw new Exception("보고 서버가 HTTP "+code+" 오류를 반환했습니다. 관리자에게 오류 코드와 작업 내용을 알려 주세요.");
-            throw new Exception("보고 서버에 연결하지 못했습니다. 회사 네트워크와 서버 실행 상태를 확인해 주세요.");
+            if(code==401) throw new Exception("연결 키가 만료되었거나 해제됐어요. 웹에서 프로그램을 다시 받아 실행해 주세요.");
+            if(code==403) throw new Exception("이 작업을 실행할 권한이 없어요.");
+            if(code!=0) throw new Exception("보고 서버가 HTTP "+code+" 오류를 반환했어요. 관리자에게 오류 코드와 작업 내용을 알려 주세요.");
+            throw new Exception("보고 서버에 연결하지 못했어요. 회사 네트워크와 서버 실행 상태를 확인해 주세요.");
         }
     }
     static void PrivateDir(string path) {
@@ -89,15 +89,15 @@ partial class Setup {
         edit.Original=edit.Existed ? File.ReadAllText(path,Utf8) : null;
         Dictionary<string,object> config;
         try { config=edit.Existed ? Read(edit.Original) : new Dictionary<string,object>(); }
-        catch { throw new Exception("기존 설정 파일 형식을 확인해 주세요. 변경하지 않았습니다: "+path); }
+        catch { throw new Exception("기존 설정 파일 형식을 확인해 주세요. 변경하지 않았어요: "+path); }
         object raw;
         var servers=config.TryGetValue("mcpServers",out raw) ? raw as Dictionary<string,object> : new Dictionary<string,object>();
-        if(servers==null) throw new Exception("기존 mcpServers 설정 형식이 올바르지 않습니다: "+path);
+        if(servers==null) throw new Exception("기존 mcpServers 설정 형식이 올바르지 않아요: "+path);
         if(servers.TryGetValue(ServerName,out raw)) {
             var old=raw as Dictionary<string,object>;
             string oldCommand=old!=null && old.ContainsKey("command") ? S(old,"command") : "";
             if(!oldCommand.StartsWith(ownedDir+System.IO.Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
-                throw new Exception("같은 이름의 기존 연결이 있어 덮어쓰지 않았습니다: "+ServerName);
+                throw new Exception("같은 이름의 기존 연결이 있어 덮어쓰지 않았어요: "+ServerName);
             // 바꿔 끼우는 이전 연결의 키 파일. 설치가 끝나면 서버에서 그 연결을 해제한다.
             object oldArgs; var list=old.TryGetValue("args",out oldArgs) ? oldArgs as object[] : null;
             if(list!=null && list.Length==2 && Convert.ToString(list[0])=="--mcp") edit.OldCredential=Convert.ToString(list[1]);
@@ -115,7 +115,7 @@ partial class Setup {
                 try {
                     File.WriteAllText(temporary,edit.Updated,Utf8);
                     if(File.Exists(edit.PathName)!=edit.Existed || (edit.Existed && File.ReadAllText(edit.PathName,Utf8)!=edit.Original))
-                        throw new Exception("Claude가 설정을 변경했습니다. 앱을 종료한 후 다시 실행해 주세요.");
+                        throw new Exception("Claude가 설정을 변경했어요. 앱을 종료한 후 다시 실행해 주세요.");
                     if(edit.Existed) {
                         edit.Backup=edit.PathName+".gailab-"+Guid.NewGuid().ToString("N")+".bak";
                         File.Replace(temporary,edit.PathName,edit.Backup);
@@ -164,7 +164,7 @@ partial class Setup {
     // close=true(사용자가 버튼으로 동의)면 창을 닫고, 남은 백그라운드 프로세스는 끝낸다. 다시 열 Claude Desktop 경로를 돌려준다.
     static string EnsureClaudeClosed(string testRoot,bool close) {
         if(testRoot!=null) {
-            if(File.Exists(Path.Combine(testRoot,"claude-running"))) throw new ClaudeRunning("Claude Desktop 또는 Code가 실행 중입니다. 완전히 종료한 뒤 다시 확인을 누르세요.");
+            if(File.Exists(Path.Combine(testRoot,"claude-running"))) throw new ClaudeRunning("Claude Desktop 또는 Code가 실행 중이에요. 완전히 종료한 뒤 다시 확인을 누르세요.");
             return null;
         }
         var processes=ClaudeProcesses();
@@ -173,14 +173,14 @@ partial class Setup {
             var paths=processes.Select(PathOf).ToList();
             string desktop=paths.FirstOrDefault(IsDesktop);
             if(!close) throw new ClaudeRunning("실행 중인 Claude: "+String.Join(", ",paths.Select(Describe).Distinct())+"\r\n\r\n"
-                +"‘Claude 종료 후 설정’을 누르면 이 프로그램이 Claude를 완전히 종료하고 연결을 등록한 뒤 Claude Desktop을 다시 엽니다. 작성 중인 내용이 있으면 먼저 저장하세요.\r\n\r\n"
-                +"Claude가 켜진 채로 설정하면 Claude가 종료하면서 이전 설정으로 되돌릴 수 있어 아직 바꾸지 않았습니다.");
+                +"‘Claude 종료 후 설정’을 누르면 이 프로그램이 Claude를 완전히 종료하고 연결을 등록한 뒤 Claude Desktop을 다시 열어요. 작성 중인 내용이 있으면 먼저 저장하세요.\r\n\r\n"
+                +"Claude가 켜진 채로 설정하면 Claude가 종료하면서 이전 설정으로 되돌릴 수 있어 아직 바꾸지 않았어요.");
             foreach(var p in processes) { try { p.CloseMainWindow(); } catch { } }
             WaitGone(6000);
             foreach(var p in ClaudeProcesses()) { try { p.Kill(); } catch { } p.Dispose(); }
             WaitGone(10000);
             var left=ClaudeProcesses(); bool stuck=left.Count>0; foreach(var p in left) p.Dispose();
-            if(stuck) throw new ClaudeRunning("Claude를 종료하지 못했습니다. 작업 관리자 → 세부 정보에서 claude.exe를 끝낸 뒤 ‘Claude 종료 후 설정’을 다시 눌러 주세요.");
+            if(stuck) throw new ClaudeRunning("Claude를 종료하지 못했어요. 작업 관리자 → 세부 정보에서 claude.exe를 끝낸 뒤 ‘Claude 종료 후 설정’을 다시 눌러 주세요.");
             return desktop;
         } finally { foreach(var p in processes) p.Dispose(); }
     }
@@ -218,14 +218,14 @@ partial class Setup {
         // Authenticate BOTH personal tokens before touching any app configuration.
         foreach(string kind in new[]{"desktop","code"}) {
             var who=Obj(Call(url,S(data,kind+"Token"),"whoami",new {}));
-            if(S(Obj(who["user"]),"username")!=username) throw new Exception("보고 계정 정보가 일치하지 않습니다. 다시 다운로드해 주세요.");
+            if(S(Obj(who["user"]),"username")!=username) throw new Exception("보고 계정 정보가 일치하지 않아요. 다시 다운로드해 주세요.");
         }
         string roaming=testRoot==null ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) : Path.Combine(testRoot,"Roaming");
         string local=testRoot==null ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) : Path.Combine(testRoot,"Local");
         string home=testRoot==null ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : Path.Combine(testRoot,"Home");
         string configDir=testRoot==null ? Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") : null;
         // Refuse ambiguous non-default installations rather than writing a config Claude won't read.
-        if(!String.IsNullOrEmpty(configDir)) throw new Exception("이 PC는 CLAUDE_CONFIG_DIR 사용자 지정 설정을 사용합니다. 관리자에게 연결 설정을 요청해 주세요.");
+        if(!String.IsNullOrEmpty(configDir)) throw new Exception("이 PC는 CLAUDE_CONFIG_DIR 사용자 지정 설정을 사용해요. 관리자에게 연결 설정을 요청해 주세요.");
         string owned=Path.Combine(local,"GailabWeeklyReport");
         string run=Path.Combine(owned,Guid.NewGuid().ToString("N"));
         string binary=Path.Combine(run,"GailabConnector.exe");
@@ -260,20 +260,20 @@ partial class Setup {
         if(old.Count>0) { try { Api(url,S(data,"desktopToken"),"/api/connector/retire",new { tokens=old.Distinct().ToArray() }); } catch { } }
         if(testRoot==null) {
             StartWorker(binary,codeCred);
-            result+="업무자동화 PC 연결 등록 완료 (Windows 로그인 시 자동 시작)\r\n";
+            result+="일봄 PC 연결 등록 완료 (Windows 로그인 시 자동 시작)\r\n";
             string desktop=reopen ?? FindDesktop();
             if(Launch(desktop)) {
                 if(DesktopLoaded(desktopCred,45000))
-                    result="연결 완료 — Claude Desktop이 주간보고 연결을 불러온 것을 확인했습니다.\r\n\r\n"+result;
+                    result="연결 완료 — Claude Desktop이 일봄 연결을 불러온 것을 확인했어요.\r\n\r\n"+result;
                 else {
                     bool kept=edits.Where(e=>File.Exists(e.PathName)).Any(e=>File.ReadAllText(e.PathName,Utf8).Contains(ServerName));
-                    result="확인 필요 — Claude Desktop을 열었지만 45초 안에 주간보고 연결이 시작되지 않았습니다.\r\n"
-                        +(kept ? "Claude Desktop 설정 → 개발자 → 로컬 MCP 서버에 gailab-weekly-report가 보이는지 확인하고, 없으면 이 화면을 관리자에게 보내 주세요.\r\n" : "Claude가 설정 파일을 되돌렸습니다. 이 프로그램을 다시 실행해 주세요.\r\n")
+                    result="확인 필요 — Claude Desktop을 열었지만 45초 안에 일봄 연결이 시작되지 않았어요.\r\n"
+                        +(kept ? "Claude Desktop 설정 → 개발자 → 로컬 MCP 서버에 gailab-weekly-report가 보이는지 확인하고, 없으면 이 화면을 관리자에게 보내 주세요.\r\n" : "Claude가 설정 파일을 되돌렸어요. 이 프로그램을 다시 실행해 주세요.\r\n")
                         +"설정 파일: "+String.Join(", ",edits.Take(edits.Count-1).Select(e=>e.PathName))+"\r\n\r\n"+result;
                 }
             } else result+="\r\nClaude Desktop을 직접 열어 주세요.\r\n";
         }
-        return result+"\r\n새 대화에서 “주간보고 연결을 확인해 줘”라고 요청하면 계정이 표시됩니다.\r\nVS Code·터미널의 Claude Code는 새 세션을 열어 사용하세요.\r\n\r\n웹 브라우저의 claude.ai에는 이 PC 연결이 적용되지 않습니다.\r\n다운로드한 파일은 본인 전용입니다. 설치 후 삭제해도 연결은 유지됩니다.";
+        return result+"\r\n새 대화에서 “일봄 연결을 확인해 줘”라고 요청하면 계정이 표시돼요.\r\nVS Code·터미널의 Claude Code는 새 세션을 열어 사용하세요.\r\n\r\n웹 브라우저의 claude.ai에는 이 PC 연결이 적용되지 않아요.\r\n다운로드한 파일은 본인 전용이에요. 설치 후 삭제해도 연결은 유지돼요.";
     }
     static readonly System.Text.RegularExpressions.Regex WorkTool=new System.Text.RegularExpressions.Regex(@"\Awork_[a-z0-9_]{1,60}\z");
     static object ToolResult(object data,bool error) {
@@ -289,20 +289,20 @@ partial class Setup {
     // 다른 사이트의 파일을 받게 만들 수 없도록 보고 서버의 /dl/ 링크만 받는다.
     static object SaveToPc(string server,object link) {
         Uri baseUri,uri;
-        if(!Uri.TryCreate(server,UriKind.Absolute,out baseUri)) throw new Exception("서버 주소가 올바르지 않습니다.");
+        if(!Uri.TryCreate(server,UriKind.Absolute,out baseUri)) throw new Exception("서버 주소가 올바르지 않아요.");
         if(!Uri.TryCreate(Convert.ToString(link),UriKind.Absolute,out uri)) throw new Exception("도구가 돌려준 받기 링크를 그대로 넣어 주세요.");
         if(Uri.Compare(uri,baseUri,UriComponents.SchemeAndServer,UriFormat.Unescaped,StringComparison.OrdinalIgnoreCase)!=0 || !uri.AbsolutePath.StartsWith("/dl/"))
-            throw new Exception("회사 보고 서버의 받기 링크만 PC에 저장할 수 있습니다.");
+            throw new Exception("회사 보고 서버의 받기 링크만 PC에 저장할 수 있어요.");
         var req=(HttpWebRequest)WebRequest.Create(uri); req.Method="GET"; req.AllowAutoRedirect=false; req.Timeout=120000; req.ReadWriteTimeout=120000;
         byte[] data; string disposition;
         try {
             using(var res=(HttpWebResponse)req.GetResponse()) {
-                if((int)res.StatusCode!=200) throw new Exception("파일을 받지 못했습니다.");
+                if((int)res.StatusCode!=200) throw new Exception("파일을 받지 못했어요.");
                 disposition=res.Headers["Content-Disposition"] ?? "";
                 using(var stream=res.GetResponseStream()) using(var copy=new MemoryStream()) { stream.CopyTo(copy); data=copy.ToArray(); }
             }
         } catch(WebException ex) {
-            string reason="파일을 받지 못했습니다.";
+            string reason="파일을 받지 못했어요.";
             var response=ex.Response as HttpWebResponse;
             if(response!=null) try {
                 using(var reader=new StreamReader(response.GetResponseStream(),Utf8)) {
@@ -327,10 +327,10 @@ partial class Setup {
             if(File.Exists(target)) continue;
             try {
                 using(var file=new FileStream(target,FileMode.CreateNew,FileAccess.Write)) file.Write(data,0,data.Length);
-                return new Dictionary<string,object>{{"saved",target},{"size",data.Length},{"message","다운로드 폴더에 저장했습니다: "+target}};
-            } catch(IOException) { if(!File.Exists(target)) throw new Exception("다운로드 폴더에 저장하지 못했습니다."); }
+                return new Dictionary<string,object>{{"saved",target},{"size",data.Length},{"message","다운로드 폴더에 저장했어요: "+target}};
+            } catch(IOException) { if(!File.Exists(target)) throw new Exception("다운로드 폴더에 저장하지 못했어요."); }
         }
-        throw new Exception("같은 이름의 파일이 너무 많습니다. 다운로드 폴더를 정리해 주세요.");
+        throw new Exception("같은 이름의 파일이 너무 많아요. 다운로드 폴더를 정리해 주세요.");
     }
     // 서버가 localFiles로 표시한 인자는 이 PC의 파일 경로 목록이다. 파일을 읽어 {name,data}로 바꿔 보내고, 읽지 못한 파일은 {name,error}로 알린다.
     // 대화가 엉뚱한 파일(키·설정 파일 등)을 보내게 만들 수 없도록 문서 형식만 읽고 개수와 크기를 제한한다.
@@ -338,22 +338,22 @@ partial class Setup {
     const long MB=1024*1024;
     static object[] ReadFiles(object value) {
         var list=value as object[];
-        if(list==null || list.Length<1 || list.Length>20) throw new Exception("파일은 한 번에 1~20개까지 넣을 수 있습니다.");
+        if(list==null || list.Length<1 || list.Length>20) throw new Exception("파일은 한 번에 1~20개까지 넣을 수 있어요.");
         var result=new List<object>(); long total=0;
         foreach(var item in list) {
             string file=item as string, name=null, error=null; byte[] data=null;
             try {
-                if(String.IsNullOrWhiteSpace(file) || !Path.IsPathRooted(file)) error="파일의 전체 경로가 필요합니다.";
+                if(String.IsNullOrWhiteSpace(file) || !Path.IsPathRooted(file)) error="파일의 전체 경로가 필요해요.";
                 else {
                     name=Path.GetFileName(file); var info=new FileInfo(file);
-                    if(!Docs.Contains(Path.GetExtension(name))) error="문서 파일만 넣을 수 있습니다. (메일 .eml, 텍스트, CSV, Word, PDF, 엑셀, 한글)";
-                    else if(!info.Exists) error="이 PC에서 파일을 찾을 수 없습니다.";
+                    if(!Docs.Contains(Path.GetExtension(name))) error="문서 파일만 넣을 수 있어요. (메일 .eml, 텍스트, CSV, Word, PDF, 엑셀, 한글)";
+                    else if(!info.Exists) error="이 PC에서 파일을 찾을 수 없어요.";
                     else if(info.Length>20*MB) error="20MB가 넘는 파일은 웹의 자료 넣기에서 올려 주세요.";
-                    else if(total+info.Length>40*MB) error="한 번에 보내는 파일 합계가 40MB를 넘습니다. 나눠서 요청해 주세요.";
+                    else if(total+info.Length>40*MB) error="한 번에 보내는 파일 합계가 40MB를 넘어요. 나눠서 요청해 주세요.";
                     else { data=File.ReadAllBytes(file); total+=data.Length; }
                 }
             } catch(Exception ex) {
-                error=ex is IOException || ex is UnauthorizedAccessException ? "파일을 읽지 못했습니다. 다른 프로그램에서 열려 있으면 닫고 다시 시도해 주세요." : "파일의 전체 경로가 필요합니다.";
+                error=ex is IOException || ex is UnauthorizedAccessException ? "파일을 읽지 못했어요. 다른 프로그램에서 열려 있으면 닫고 다시 시도해 주세요." : "파일의 전체 경로가 필요해요.";
             }
             if(String.IsNullOrEmpty(name)) {
                 name=Convert.ToString(item) ?? "";
@@ -428,7 +428,7 @@ partial class Setup {
                 else if(method=="tools/call") {
                     string name=par!=null && par.ContainsKey("name") ? S(par,"name") : "";
                     bool work=job==null && WorkTool.IsMatch(name);
-                    if(!names.Contains(name) && !work) result=ToolResult("지원하지 않는 도구입니다.",true);
+                    if(!names.Contains(name) && !work) result=ToolResult("지원하지 않는 도구예요.",true);
                     else try {
                         object arguments=par.ContainsKey("arguments") ? par["arguments"] : new {};
                         if(work) {
@@ -469,7 +469,7 @@ partial class Setup {
             if(args.Length==2) lines.Add("연결 실행 확인("+args[1]+"): "+DesktopLoaded(args[1],3000));
             string report=String.Join("\r\n",lines);
             try { using(var output=new StreamWriter(Console.OpenStandardOutput(),Utf8){AutoFlush=true}) output.WriteLine(report); } catch { }
-            if(args.Length==1) MessageBox.Show(report,"지아이랩 주간보고 · Claude 확인");
+            if(args.Length==1) MessageBox.Show(report,"일봄 연결 프로그램 · Claude 확인");
             return 0;
         }
         if(args.Length==1 && args[0]=="--test-close" && !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("GAILAB_TEST_CLAUDE_NAME"))) {
@@ -496,17 +496,17 @@ partial class Setup {
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         using(var mutex=new Mutex(false,"Local\\GailabWeeklyReportSetup")) {
             bool acquired=false; try { acquired=mutex.WaitOne(0); } catch(AbandonedMutexException) { acquired=true; }
-            if(!acquired) { MessageBox.Show("연결 프로그램이 이미 실행 중입니다.","지아이랩 주간보고"); return 1; }
+            if(!acquired) { MessageBox.Show("연결 프로그램이 이미 실행 중이에요.","일봄 연결 프로그램"); return 1; }
             try {
-                var form=new Form { Text="지아이랩 주간보고 · Claude 통합 연결",ClientSize=new Size(640,440),StartPosition=FormStartPosition.CenterScreen,Font=new Font("맑은 고딕",10),MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog };
-                var text=new TextBox { Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=SystemColors.Control,Location=new Point(24,24),Size=new Size(590,345),Text="Claude Desktop과 Code 연결을 설정하고 있습니다.\r\n잠시 기다려 주세요." };
+                var form=new Form { Text="일봄 연결 프로그램",ClientSize=new Size(640,440),StartPosition=FormStartPosition.CenterScreen,Font=new Font("맑은 고딕",10),MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog };
+                var text=new TextBox { Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=SystemColors.Control,Location=new Point(24,24),Size=new Size(590,345),Text="Claude Desktop과 Code 연결을 설정하고 있어요.\r\n잠시 기다려 주세요." };
                 var close=new Button { Text="닫기",Enabled=false,Location=new Point(510,385),Size=new Size(100,32) };
                 var retry=new Button { Text="다시 확인",Visible=false,Location=new Point(330,385),Size=new Size(170,32) };
                 bool busy=true, running=false; close.Click+=(s,e)=>form.Close(); form.FormClosing+=(s,e)=>{ if(busy)e.Cancel=true; };
                 form.Controls.Add(text); form.Controls.Add(close); form.Controls.Add(retry);
                 Func<bool,Task> install=async closeApps=> {
                     busy=true;close.Enabled=false;retry.Visible=false;
-                    text.Text=closeApps ? "Claude를 종료하고 연결을 등록하고 있습니다.\r\n등록 후 Claude Desktop을 다시 열고 연결이 뜨는지 확인합니다(최대 1분)." : "Claude 연결을 확인하고 있습니다.";
+                    text.Text=closeApps ? "Claude를 종료하고 연결을 등록하고 있어요.\r\n등록 후 Claude Desktop을 다시 열고 연결이 뜨는지 확인해요(최대 1분)." : "Claude 연결을 확인하고 있어요.";
                     try { text.Text=await Task.Run(()=>Install(null,closeApps)); running=false; }
                     catch(ClaudeRunning ex) { text.Text="연결 설정 대기\r\n\r\n"+ex.Message;running=true;retry.Text="Claude 종료 후 설정";retry.Visible=true; }
                     catch(Exception ex) { text.Text="연결 설정 실패\r\n\r\n"+ex.Message;running=false;retry.Text="다시 확인";retry.Visible=true; }

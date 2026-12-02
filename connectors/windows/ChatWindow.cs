@@ -149,7 +149,7 @@ partial class Setup {
     static string ChatUrl(string credential) {
         var config=Credential(credential);
         string path=S(Obj(Api(S(config,"url"),S(config,"token"),"/api/connector/chat-login",new {})),"path");
-        if(!path.StartsWith("/chat/open?code=")) throw new Exception("입장 주소가 올바르지 않습니다.");
+        if(!path.StartsWith("/chat/open?code=")) throw new Exception("입장 주소가 올바르지 않아요.");
         return S(config,"url").TrimEnd('/')+path;
     }
     // --chat <연결 파일>: 알림 영역 없이 대화창만 한 번 연다(바로 가기·지원용).

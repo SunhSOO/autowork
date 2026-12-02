@@ -112,6 +112,14 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cx-bar{display:flex;align-items:center;gap:8px;margin-top:6px}
   .cx-bar select{border:0;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;background:#f3f1f6;color:#4b4659;max-width:240px;cursor:pointer;outline:0}
   .cx-bar select:disabled{cursor:not-allowed;opacity:.6}
+  .cx-att{width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:#6b6679;cursor:pointer;display:grid;place-items:center;flex:none}
+  .cx-att:hover{background:#f3f1f6}.cx-att svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .cx-files{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}.cx-files:empty{display:none}
+  .cx-file{display:inline-flex;align-items:center;gap:6px;max-width:260px;background:#f3f1f6;border-radius:8px;padding:4px 6px 4px 10px;font-size:12px;color:#4b4659}
+  .cx-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cx-file small{color:#8a8597}
+  .cx-file button{border:0;background:transparent;color:#8a8597;cursor:pointer;font-size:13px;padding:0 2px}
+  .cx-files select{border:0;border-radius:8px;background:#fff3d6;font-size:12px;padding:4px 8px}
+  .cx-box.drop{outline:2px dashed var(--ac);outline-offset:2px}
   .cx-bar select:hover{background:#ebe8f1}
   .cx-bar .hint{font-size:11.5px;line-height:1.35;color:#8a8597;flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .cx-bar #cxModel{max-width:min(240px,44%)}.cx-bar #cxEffort{max-width:120px}
@@ -270,11 +278,11 @@ chatPanelRender=function(){
       <div class="who"><b>${esc(LEADNAME||'대표 에이전트')}</b><div class="muted" id="cpProj"></div></div>
       <div class="row" style="gap:6px"><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
       <div id="cpSetup"></div><div id="chatLog" class="chat-log">${chatHtml()}</div>
-      <div class="cx-foot"><div class="cx-box"><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)"></textarea>
-        <div class="cx-bar"><select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select><select id="cxEffort" onchange="cxEffort(this.value)" hidden></select><span class="hint" id="cxHint"></span>
+      <div class="cx-foot"><div class="cx-box" id="cxBox"><div class="cx-files" id="cxFiles"></div><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)" onpaste="cxPaste(event)"></textarea>
+        <div class="cx-bar"><button class="cx-att" onclick="$('#cxFile').click()" title="파일 첨부 — 끌어다 놓거나 붙여 넣어도 돼요" aria-label="파일 첨부"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-7.9"/></svg></button><input type="file" id="cxFile" multiple hidden accept=".hwp,.hwpx,.docx,.pdf,.xlsx,.xls,.pptx,.txt,.md,.csv,.eml,.json" onchange="cxAddFiles(this.files);this.value=''"><select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select><select id="cxEffort" onchange="cxEffort(this.value)" hidden></select><span class="hint" id="cxHint"></span>
         <button class="cx-send" id="chatSend" onclick="sendChat()" aria-label="보내기">${CX_SEND}</button></div></div>
         <div class="cx-note">AI 답은 틀릴 수 있어요. 바꾸는 일은 실행 전에 꼭 확인하세요.</div></div></section></div>`;
-  const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();
+  const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();cxDrawFiles();cxDropZone();
   const el=$('#chatLog');if(el)el.scrollTop=CHAT.msgs.length?el.scrollHeight:0;   // 빈 대화는 맨 위(인사·예시)부터
   cxLoadOptions();
 };
@@ -377,3 +385,48 @@ if(CX_SOLO){
     const t=setInterval(()=>{if(typeof AUTH!=='undefined'&&AUTH?.user&&typeof enterProject==='function'&&$('#landing')){clearInterval(t);CHAT.proj=want.proj;cxGo(want.key,want.proj);}},400);
     setTimeout(()=>clearInterval(t),20000);})();
 }
+
+// ---- 첨부: 대화창에 파일을 올리면 그 프로젝트의 01_수신원본에 원본 그대로 저장하고(server/chat_attach.py),
+// 보내는 메시지에 「[첨부] …」 줄을 붙여 대표 에이전트가 읽기·양식에 맞춰 쓰기·자료로 넣기를 하게 한다.
+let CXFILES=[],CXFPROJ='';
+const CXF_OK=/\.(hwpx?|docx|pdf|xlsx?|pptx|txt|md|csv|eml|json)$/i;
+function cxSize(n){return n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';}
+function cxAddFiles(list){
+  const add=[...(list||[])];let bad=add.filter(f=>!CXF_OK.test(f.name)).map(f=>f.name);
+  for(const f of add){if(!CXF_OK.test(f.name))continue;if(f.size>20*1048576){bad.push(f.name+' (20MB 넘음)');continue;}if(CXFILES.length>=10)break;CXFILES.push(f);}
+  if(bad.length)toast('올릴 수 없는 파일: '+bad.join(', ')+' — 한글·Word·PDF·엑셀·PPT·텍스트·CSV·메일만 돼요',true);
+  cxDrawFiles();cxSendState();$('#chatQ')?.focus();
+}
+function cxDrawFiles(){
+  const box=$('#cxFiles');if(!box)return;
+  const proj=chatProject(),projs=(typeof LAND!=='undefined'&&LAND.list||[]).map(p=>p.name);
+  if(!proj&&!CXFPROJ&&projs.length)CXFPROJ='';
+  box.innerHTML=CXFILES.map((f,i)=>`<span class="cx-file" title="${esc(f.name)}"><span>${esc(f.name)}</span><small>${cxSize(f.size)}</small><button onclick="cxDropFile(${i})" aria-label="첨부 빼기">✕</button></span>`).join('')
+    +(CXFILES.length&&!proj?`<select onchange="CXFPROJ=this.value" title="첨부를 넣을 프로젝트"><option value="">넣을 프로젝트 고르기</option>${projs.map(n=>`<option ${CXFPROJ===n?'selected':''}>${esc(n)}</option>`).join('')}</select>`:'');
+}
+function cxDropFile(i){CXFILES.splice(i,1);cxDrawFiles();cxSendState();}
+function cxPaste(e){const fs=[...(e.clipboardData?.files||[])];if(fs.length){e.preventDefault();cxAddFiles(fs);}}
+function cxDropZone(){
+  const box=$('#cxBox'),panel=$('#chatPanel');if(!panel||panel.dataset.drop)return;panel.dataset.drop='1';
+  panel.addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();$('#cxBox')?.classList.add('drop');}});
+  panel.addEventListener('dragleave',e=>{if(!panel.contains(e.relatedTarget))$('#cxBox')?.classList.remove('drop');});
+  panel.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length){e.preventDefault();$('#cxBox')?.classList.remove('drop');cxAddFiles(e.dataTransfer.files);}});
+}
+function cxRead(f){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(f);});}
+const cxSendNoFiles=sendChat;
+sendChat=async function(text){
+  if(!CXFILES.length||!chatReady())return cxSendNoFiles(text);   // PC가 준비 안 됐으면 올리지 않고 안내만
+  if(CHAT.busy)return;
+  const q=$('#chatQ'),msg=String(text??q?.value??'').trim(),proj=chatProject()||CXFPROJ;
+  if(!proj)return toast('첨부를 넣을 프로젝트를 먼저 골라 주세요.',true);
+  const btn=$('#chatSend');if(btn)btn.disabled=true;toast(`파일 ${CXFILES.length}개를 올리는 중이에요…`);
+  let saved;
+  try{
+    const files=await Promise.all(CXFILES.map(async f=>({name:f.name,data:await cxRead(f)})));
+    const r=await fetch('/api/chat-attach',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:proj,files})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||'파일을 올리지 못했어요.');saved=j.files;
+  }catch(e){if(btn)btn.disabled=false;return toast(String(e.message||e),true);}
+  CXFILES=[];cxDrawFiles();if(q){q.value='';cxGrow(q);}
+  const line=`[첨부] 프로젝트 「${proj}」에 올린 파일: ${saved.map(x=>x.file).join(', ')}`;
+  return cxSendNoFiles(`${msg||'첨부한 파일을 확인해 줘.'}\n\n${line}`);
+};

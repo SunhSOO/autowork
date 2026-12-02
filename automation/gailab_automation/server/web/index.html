@@ -88,8 +88,7 @@ td select{background:var(--card)}
 tr.late td{color:var(--wa)}.nw{white-space:nowrap}
 .flag{font-size:12px;color:var(--wa)}
 .chat-log{max-height:62vh;min-height:180px;overflow:auto;padding:4px 2px;display:flex;flex-direction:column;gap:10px}
-.chat.off{opacity:.6}.chat-empty{padding:14px 4px}.chat-empty .pill{cursor:pointer}.chat-empty .pill:hover{border-color:var(--ac);color:var(--ac)}
-.msg{max-width:88%;padding:10px 14px;border-radius:12px;font-size:14px;line-height:1.6}.msg.u{align-self:flex-end;background:var(--ac-bg);white-space:normal}
+.chat.off{opacity:.6}.msg{max-width:88%;padding:10px 14px;border-radius:12px;font-size:14px;line-height:1.6}.msg.u{align-self:flex-end;background:var(--ac-bg);white-space:normal}
 .msg.a{align-self:flex-start;background:var(--row);white-space:normal;max-width:96%}.msg.a ul,.msg.a ol{margin:4px 0;padding-left:22px}.msg.a li ul,.msg.a li ol{margin:2px 0}.msg.a li{margin:3px 0}.msg .gap{height:6px}.msg code{font-size:12.5px}
 .msg .ch{font-weight:700;font-size:14.5px;margin:10px 0 2px}.msg .ch:first-child{margin-top:0}.msg hr{border:0;border-top:1px solid var(--ln2);margin:10px 0}
 .msg .cq{background:var(--card);border:1px solid var(--ln2);border-radius:8px;padding:6px 10px;margin:6px 0;font-size:13.5px}
@@ -104,13 +103,11 @@ tr.late td{color:var(--wa)}.nw{white-space:nowrap}
 .cpanel{position:fixed;right:24px;bottom:92px;width:min(560px,calc(100vw - 32px));height:min(820px,calc(100vh - 116px));background:var(--card);border:1px solid var(--ln2);border-radius:14px;box-shadow:0 12px 40px rgba(20,30,60,.3);z-index:26;display:none;overflow:hidden}
 .cpanel.on{display:block}#chatPanelBody{height:100%;display:flex;flex-direction:column;padding:12px 14px 14px}
 .cpanel .cp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}.cpanel .cp-head .muted{font-size:12px}
-.cpanel .chat-log{flex:1;max-height:none;min-height:0}.cpanel .chat-in textarea{min-height:44px;max-height:120px}
-body:has(#landing.show) .fab,body:has(#landing.show) .cpanel{display:none}
+.cpanel .chat-log{flex:1;max-height:none;min-height:0}.cpanel body:has(#landing.show) .fab,body:has(#landing.show) .cpanel{display:none}
 /* 대화창의 실행 카드: AI 가 준비한 실행 내용을 보여 주고, 사람이 '실행'을 눌러야 실제로 바뀐다 */
 .acard{margin-top:8px;padding:10px 12px;border:1px solid var(--ln2);border-radius:10px;background:var(--card);font-size:13.5px}
 .acard .ah{font-weight:700;color:var(--ac);margin-bottom:4px}.acard.danger{border-color:var(--wa)}.acard.danger .ah{color:var(--wa)}
 .acard .aw{color:var(--wa);font-size:12.5px;margin-top:4px}.acard .acts{display:flex;gap:6px;margin-top:8px}.acard .aok{color:var(--ok);margin-top:6px;font-weight:600}
-.chat-in{display:flex;gap:8px;margin-top:10px;align-items:flex-end}.chat-in textarea{flex:1;min-height:44px;resize:vertical}
 .doc{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;background:var(--row);border-radius:6px;margin-bottom:6px}
 .doc a{color:var(--tx);text-decoration:none}.doc a:hover{color:var(--ac)}
 .st{font-size:11px;border-radius:4px;padding:1px 7px;margin-left:4px;font-weight:600}.st.draft{background:var(--ac-bg);color:var(--ac)}.st.superseded{background:var(--card);color:var(--mu)}.st.submitted{background:var(--ok-bg);color:var(--ok)}
@@ -620,7 +617,7 @@ review(){
   }
   return h;
 },
-// 일정과 업무: 작업 표(상위 작업·담당·기간·진행율·상태를 바로 고침), 작업 추가, 단계 이름 편집.
+// 일정과 업무: 작업 표(상위 작업·담당·기간·진행률·상태를 바로 고침), 작업 추가, 단계 이름 편집.
 tasks(){
   if(S.empty||S.error) return need();
   const canAdd = true;
@@ -699,15 +696,7 @@ function chatReady(){ const ai=($('#landing')?.classList.contains('show')&&LAND.
 function chatContext(){ return $('#landing')?.classList.contains('show') ? '' : ($('#proj').value||S?.project||''); }
 function chatProject(){ if(CHAT.proj===undefined) CHAT.proj = chatContext(); return CHAT.proj; }
 // 준비가 안 됐을 때 보여 주는 설치 안내 (패널 위쪽)
-function chatSetupHtml(){
-  if(chatReady()) return '';
-  const ai=S?.personal_ai||{}, ok=(b,x)=>`<span class="pill ${b?'conf':''}">${b?'✔':'○'} ${x}</span>`;
-  const code=x=>`<div class="row" style="gap:8px;margin:6px 0"><code style="flex:1;padding:8px 10px;background:var(--row);border-radius:6px;font-size:12.5px;white-space:pre-wrap">${esc(x)}</code><button class="btn sm" onclick="copyText(this.previousElementSibling.textContent)">복사</button></div>`;
-  return `<div class="card" style="margin:0 0 8px;padding:10px 12px"><div class="row" style="justify-content:space-between"><b>처음 한 번만 준비하세요</b><div>${ok(ai.cli,'설치')}${ok(ai.login,'로그인')}</div></div>
-    <p class="muted" style="margin:8px 0 4px;font-size:12.5px">대화는 이 PC에 로그인된 <b>내 Claude Code</b>(Pro·Max·Team 구독)로 답해요. API 키는 쓰지 않아요. 명령 프롬프트에서 차례로:</p>
-    ${ai.cli?'':code('curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd')}${code('claude')}
-    <p class="muted" style="font-size:12px;margin:0">${ai.cli?'':'설치 후 창을 새로 열고 '}<code>claude</code>를 실행해 로그인한 뒤 창을 닫고, 이 화면을 새로 고침하세요.</p></div>`;
-}
+function chatSetupHtml(){ return ''; }   // automation/integration.js가 바꿔 쓴다(원래 본문은 지움)
 // 패널의 위쪽(프로젝트 이름·설치 안내)·입력칸 상태만 새로 고친다 (화면이 다시 그려질 때 쓰던 글이 지워지지 않게 대화·입력은 건드리지 않는다)
 function chatPanelTop(){
   if(!$('#cpProj')) return;
@@ -716,15 +705,7 @@ function chatPanelTop(){
   const q=$('#chatQ'); if(q){ q.disabled=!chatReady(); q.placeholder = chatReady()?'예: 최종보고서 납기 언제야? 왜 바뀌었어?  (Enter 보내기 · Shift+Enter 줄바꿈)':'위의 준비를 마치면 여기서 바로 물어볼 수 있어요'; }
   const b=$('#chatSend'); if(b) b.disabled = CHAT.busy || !chatReady();
 }
-function chatPanelRender(){
-  const keep=$('#chatQ')?.value||'';
-  $('#chatPanelBody').innerHTML = `<div class="cp-head"><div><b>대화</b><div class="muted" id="cpProj"></div></div>
-    <div class="row" style="gap:6px"><button class="btn sm" onclick="newChat()" ${CHAT.busy?'disabled':''}>새 대화</button><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
-    <div id="cpSetup"></div><div id="chatLog" class="chat-log">${chatHtml()}</div>
-    <div class="chat-in"><textarea id="chatQ" rows="2" onkeydown="chatKey(event)"></textarea><button class="btn pri" id="chatSend" onclick="sendChat()">${CHAT.busy?'답하는 중…':'보내기'}</button></div>`;
-  $('#chatQ').value=keep; chatPanelTop();
-  const el=$('#chatLog'); if(el) el.scrollTop=el.scrollHeight;
-}
+function chatPanelRender(){  }   // automation/chat.js가 바꿔 쓴다(원래 본문은 지움)
 let CHATOPEN = false;
 let MAILRUN = null;   // 마지막으로 본 '메일 자동 가져오기' 횟수 (늘어나면 새 메일 알림)
 function openChat(){ CHATOPEN=true; chatPanelRender(); $('#chatPanel').classList.add('on'); $('#chatFab').classList.add('on'); setTimeout(()=>$('#chatQ')?.focus(),0); }
@@ -754,17 +735,10 @@ function cancelAction(mi, ai){
   const a = CHAT.msgs[mi]?.actions?.[ai]; if(!a || a.state!=='pending') return;
   a.state = 'cancel'; noteAction(`'${a.label}' 카드는 사용자가 취소함 (실행되지 않음)`); drawChat();
 }
-function chatHtml(){
-  if(!CHAT.msgs.length) return `<div class="chat-empty"><p class="muted" style="margin:0 0 8px">${esc(S?.title||'')} 프로젝트에 대해 물어보세요.<br>기록 조회·메모 기록·문서 초안 등록, 작업 등록·수정·삭제 요청("WBS-2.3 등록해 줘")을 할 수 있어요. 실행은 카드의 <b>실행</b>을 눌러야 돼요. 확정·반려·제출본 확정은 화면에서 직접 해요.</p>${chatQs().map(q=>`<button class="pill" onclick="sendChat(this.textContent)">${esc(q)}</button>`).join('')}</div>`;
-  return CHAT.msgs.map((m,mi)=> m.role==='u' ? `<div class="msg u">${esc(m.text).replace(/\n/g,'<br>')}</div>`
-    : `<div class="msg a">${m.tools.length?`<div class="tools">${m.tools.map((x,i)=>`<span>${i===m.tools.length-1&&m.busy&&!m.text?'⋯':'✔'} ${esc(x)}</span>`).join('')}</div>`:''}
-       ${m.text?chatMd(m.text):m.busy?'<span class="muted">생각하는 중…</span>':''}${(m.actions||[]).map((a,ai)=>actionCard(mi,ai,a)).join('')}${m.err?`<div class="cerr">✖ ${esc(m.err)}</div>`:''}</div>`).join('');
-}
-function drawChat(){ $('#chatFab')?.classList.toggle('busy', CHAT.busy);   // 패널이 닫혀 있어도 답하는 중이면 버튼에 점을 보여 준다
-  const el=$('#chatLog'); if(!el) return; const stick = el.scrollHeight-el.scrollTop-el.clientHeight<80; el.innerHTML=chatHtml(); if(stick) el.scrollTop=el.scrollHeight;
-  const b=$('#chatSend'); if(b){ b.disabled=CHAT.busy||!chatReady(); b.textContent=CHAT.busy?'답하는 중…':'보내기'; } }
+function chatHtml(){ return ''; }   // automation/chat.js가 바꿔 쓴다(원래 본문은 지움)
+function drawChat(){  }   // automation/chat.js가 바꿔 쓴다(원래 본문은 지움)
 function chatKey(e){ if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendChat(); } }
-function newChat(){ if(CHAT.busy) return; CHAT={sid:'', msgs:[], busy:false, note:''}; chatPanelRender(); }
+function newChat(){  }   // automation/chat.js가 바꿔 쓴다(원래 본문은 지움)
 // 질문을 서버(/api/chat)로 보내고, 줄 단위(JSON)로 오는 진행 상황(도구 사용·글자 조각·완료)을 받는 대로 화면에 그린다.
 async function sendChat(text){
   if(!chatReady()){ toast('먼저 내 PC를 연결하세요 (대화창 안내).', true); if(!CHATOPEN) openChat(); return; }
@@ -880,7 +854,7 @@ async function admLogin(){
     if(TAB==='contrib') await loadContrib(false); else render(); }
   catch(e){ ADM.err=e.message; render(); }
 }
-function admLock(){ ADM.token=''; ADM.data=null; try{ sessionStorage.removeItem('gailab_adm'); }catch(e){} render(); }
+function admLock(){  }   // automation/integration.js가 바꿔 쓴다(원래 본문은 지움)
 // 기여도 불러오기. refresh=true 일 때만 GitHub 를 다시 부른다 (아니면 저장된 결과 사용 — 호출 한도 아끼기). 로그인이 풀렸으면 다시 잠근다.
 // 종합 기여도 항목 (서버 contrib.METRICS 와 같은 이름·순서). 가중치를 [적용]하면 서버가 검사·저장하고 새 값으로 다시 계산해 준다.
 const CONTRIB_METRICS = ['담당','완료','커밋','PR','리뷰'];
@@ -937,7 +911,7 @@ V.settings = function(){
     <ol><li>${ok(d.libs,'필요한 프로그램')} ${d.libs?'':'<button class="btn sm" onclick="installPkg(\'drive\')">설치</button>'}</li>
       <li>${ok(d.credentials,'credentials.json')} — <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud</a>에서 Drive API 사용 설정 → OAuth 클라이언트 ID(<b>데스크톱 앱</b>) → JSON 다운로드
         <input type="file" id="dCred" accept=".json" style="margin-top:4px"></li>
-      <li>업로드할 드라이브 폴더를 열고 주소 복사</li><li>${ok(d.login,'구글 로그인')} — 아래 버튼을 누르면 브라우저에 로그인 창이 떠요</li></ol>
+      <li>업로드할 드라이브 폴더를 열고 주소 복사</li><li>${ok(d.login,'구글 로그인')} — 아래 버튼에서 연결 프로그램을 받아 실행하세요</li></ol>
     <div class="grid-f"><label>폴더 주소</label><input type="text" id="dFolder" value="${esc(d.folder)}" placeholder="https://drive.google.com/drive/folders/...">
       <label></label><label class="chk"><input type="checkbox" id="dShared" ${d.shared?'checked':''}> 회사 공유 드라이브 폴더예요</label></div>
     <div class="acts">${d.on?`<button class="btn warn" onclick="saveDrive(false)">끄기</button>`:''}<button class="btn" onclick="saveDrive(true)">저장</button><button class="btn pri" onclick="driveLogin()">구글 로그인 및 연결 테스트</button></div>${log('drive')}</div>
@@ -973,9 +947,7 @@ V.settings = function(){
   <div class="card set"><div class="hd2"><h3>AI (메일 분석·보고서 요약)</h3>${badge(a.active!=='none','사용 중: '+aiName(a.active),'사용 안 함 (규칙 기반)')}</div>
     <div class="grid-f"><label>사용할 AI</label><select id="aProv">${[['auto','자동 (API 키 → Claude Code → 규칙)'],['claude-code','Claude Code (내 계정, 키 필요 없음) · 추천'],['anthropic','Claude API 키'],['openai','OpenAI API 키'],['none','사용 안 함 (규칙 기반)']].map(([v,t])=>`<option value="${v}" ${a.provider===v?'selected':''}>${t}</option>`).join('')}</select>
       <label>Claude Code</label><div>${ok(a.claude.cli,'설치')} &nbsp; ${ok(a.claude.login,'로그인')}${a.claude.cli?'':` <a href="#" onclick="openChat();return false">설치 방법</a>`}</div></div>
-    <p class="help"><b>추천: Claude Code (내 계정)</b> — 이 PC에 로그인한 Claude Code(Pro·Max·Team 구독)로 처리해서 <b>API 키와 별도 요금이 필요 없어요</b>. 대화창에 쓰는 그 계정이에요.
-      버튼을 누를 때마다 몇 초씩 걸리고, 각자 PC의 start.bat에서 쓸 때만 해당돼요 (팀 공용 서버라면 회사 API 키를 쓰세요).
-      Claude Code가 응답하지 않으면 자동으로 규칙 기반으로 처리해요.</p>
+    <p class="help">회사 서버에는 Claude Code가 없어서 <b>API 키를 넣었을 때만</b> AI로 처리하고, 넣지 않으면 규칙으로 처리해요. 직원 대화창은 각자 PC의 Claude·Codex가 답하므로 이 설정과 상관없어요.</p>
     <ul class="help" style="margin:4px 0 8px;padding-left:18px">
       <li><b>자료 넣기</b>: 메일·회의록에서 날짜 외의 변경(범위·담당자·산출물)도 후보로 찾기</li>
       <li><b>문서 작성</b>: 주간보고 초안의 요약 문단 쓰기</li>
@@ -1006,7 +978,7 @@ function saveMail(){ setAct('mail','/api/settings/mail',{host:$('#mHost').value,
 function saveGithub(){ setAct('github','/api/settings/github',{project:$('#proj').value||S?.project, repo:$('#gRepo').value, token:$('#gTok').value}); }
 // 볼트 동기화 켜기/끄기 (켜면 서버가 바로 한 번 맞춘다).
 // 관리자 비밀번호(처음 정하기·바꾸기)와 GitHub 아이디 표 저장. 비밀번호가 이미 있으면 현재 비밀번호를 서버가 확인한다.
-function saveAdmin(){ setAct('admin','/api/settings/admin',{current:$('#adCur')?.value||'', new:$('#adNew').value, ids:$('#adIds').value}); }
+function saveAdmin(){  }   // automation/integration.js가 바꿔 쓴다(원래 본문은 지움)
 function setVaultSync(on){ setAct('sync','/api/settings/vault-sync',{on}); }
 // '지금 동기화': 서버가 끝날 때까지 기다렸다가 결과 메시지를 돌려준다.
 async function syncNow(){ toast('동기화 중...'); setAct('sync','/api/vault-sync',{}); }
@@ -1269,11 +1241,7 @@ function setTop(mode){
 let WKVIEW = 'nav-projects', WKLOADED = false;
 const WKNAME = {'nav-projects':'주간보고 작성','nav-reporting':'보고서','nav-users':'직원 관리','nav-account':'내 정보 · AI 연결'};
 function openWeekly(action){ $('#landing').classList.remove('show'); go('weekly', action); }
-function wkNav(action){
-  const fr = $('#wkFrame');
-  if(!WKLOADED){ WKLOADED = true; fr.onload = () => wkClick(action); fr.src = '/wk/'; return; }
-  wkClick(action);
-}
+function wkNav(action){  }   // automation/integration.js가 바꿔 쓴다(원래 본문은 지움)
 // 주간보고 화면 안의 (숨겨 둔) 메뉴 단추를 누른다. 화면이 아직 준비 중이면 잠깐 기다린다.
 function wkClick(action, tries=0){
   let d=null; try{ d = $('#wkFrame').contentDocument; }catch(e){}
@@ -1327,7 +1295,7 @@ async function reject(i){
 }
 
 // 작업 상태 변경 (변경한 사람 이름이 이력에 남는다).
-// 일정과 업무의 작업 한 줄 (담당·기간·진행율·상태를 바로 고침).
+// 일정과 업무의 작업 한 줄 (담당·기간·진행률·상태를 바로 고침).
 const taskRow = (t, canAdd, info) => `<tr class="${t.late?'late':''}"><td class="muted nw">${esc(t.id)}</td><td style="padding-left:${8+((info?.level||1)-1)*18}px">${info?.has_kids?`<b>${esc(t.name)}</b>`:esc(t.name)}${t.decision_ref?` <span class="pill">${esc(t.decision_ref)}</span>`:''}</td>
     <td class="nw">${parentSelect(t, info)}</td>
     <td class="nw"><input type="text" list="ownerList" value="${esc(t.owner||'')}" placeholder="담당" style="width:90px" title="담당을 바꾸고 Enter 또는 다른 곳을 누르면 저장돼요" onchange="setOwner(${jsArg(t.id)},this.value)"></td><td class="nw">${EDITDATES===t.id ? `<input type="date" id="edS" value="${esc(t.start||'')}" title="시작"> ~ <input type="date" id="edD" value="${esc(t.due||'')}" title="기한"> <button class="btn sm pri" onclick="saveDates(${jsArg(t.id)})">저장</button> <button class="btn sm" onclick="editDates(null)">취소</button>`
@@ -1462,7 +1430,7 @@ async function ghIgnore(){
   if(!confirm(`${rows.length}건을 WBS 후보에서 뺄까요?\n다시 후보로 나오지 않아요 (팀원 화면에서도).`)) return;
   try{ const r = await api('/api/github/ignore', {numbers:nums, shas, by:who}); toast(r.message); await ghLoad(); }catch(e){}
 }
-// 진행율 변경 (0~100). 100% 면 서버가 상태도 완료로 맞추고, 값이 잘못되면 안내를 띄운 뒤 원래 값으로 되돌린다.
+// 진행률 변경 (0~100). 100% 면 서버가 상태도 완료로 맞추고, 값이 잘못되면 안내를 띄운 뒤 원래 값으로 되돌린다.
 async function setProgress(id,v){
   let who=by(); if(!who){ who=prompt('변경하는 사람 이름','')||''; if(!who){ render(); return; } store.set('gailab_by',who); }
   try{ const r=await api('/api/task-progress',{id, progress:v, by:who}); toast(r.message); }catch(e){}

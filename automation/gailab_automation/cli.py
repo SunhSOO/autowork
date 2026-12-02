@@ -51,7 +51,7 @@ def main(argv=None):
     # 작업 변경 (모두 이력에 남는다).
     s = sub.add_parser("task-status", help="작업 상태 변경"); s.add_argument("id"); s.add_argument("status", choices=["todo", "in_progress", "done"])
     s.add_argument("--by", required=True); s.add_argument("--note", default="")
-    s = sub.add_parser("task-progress", help="작업 진행율 변경 (0~100)"); s.add_argument("id"); s.add_argument("percent", help="진행율 퍼센트. 예: 70")
+    s = sub.add_parser("task-progress", help="작업 진행률 변경 (0~100)"); s.add_argument("id"); s.add_argument("percent", help="진행률 퍼센트. 예: 70")
     s = sub.add_parser("task-parent", help="상위 작업 연결 (WBS 트리)"); s.add_argument("id"); s.add_argument("parent", help="상위 작업 번호. 비우려면 ''")
     s = sub.add_parser("task-delete", help="작업 삭제 (되돌릴 수 없음)"); s.add_argument("id"); s.add_argument("--with-children", action="store_true", help="하위 작업도 함께 삭제")
     s.add_argument("--exclude-github", action="store_true", help="GitHub 에서 가져온 작업이면 후보에서 제외"); s.add_argument("--by", required=True)
@@ -131,7 +131,7 @@ def main(argv=None):
     elif a.cmd == "task-dates":
         print("✔", core.set_task_dates(cfg, p(), a.id, a.start, a.due, a.by, today))
     elif a.cmd == "task-progress":
-        print(f"✔ {a.id} 진행율 → {core.set_task_progress(p(), a.id, a.percent, a.by, today)}%")
+        print(f"✔ {a.id} 진행률 → {core.set_task_progress(p(), a.id, a.percent, a.by, today)}%")
     elif a.cmd == "task-parent":
         print("✔", core.set_task_parent(p(), a.id, a.parent, a.by, today))
     elif a.cmd == "task-delete":

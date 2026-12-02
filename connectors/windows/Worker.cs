@@ -20,7 +20,7 @@ partial class Setup {
             int port=((IPEndPoint)listener.LocalEndpoint).Port;
             var auth=Obj(Api(S(payload,"url"),S(payload,"token"),"/api/automation/google/start",new {port=port}));
             Uri url=new Uri(S(auth,"url"));
-            if(url.Scheme!="https" || url.Host!="accounts.google.com")throw new Exception("Google 로그인 주소가 올바르지 않습니다.");
+            if(url.Scheme!="https" || url.Host!="accounts.google.com")throw new Exception("Google 로그인 주소가 올바르지 않아요.");
             Process.Start(new ProcessStartInfo(url.AbsoluteUri){UseShellExecute=true});
             DateTime until=DateTime.UtcNow.AddMinutes(10);
             while(DateTime.UtcNow<until) {
@@ -34,13 +34,13 @@ partial class Setup {
                     var query=HttpUtility.ParseQueryString(new Uri("http://127.0.0.1"+target).Query);
                     string state=query["state"],code=query["code"];
                     bool valid=state==S(auth,"state") && !String.IsNullOrEmpty(code);
-                    string html="<html><meta charset='utf-8'><body>"+(valid?"로그인을 확인하고 있습니다. 연결 프로그램 창에서 결과를 확인하세요.":"로그인을 확인하지 못했습니다. Google 로그인 창에서 다시 진행하세요.")+"</body></html>";
+                    string html="<html><meta charset='utf-8'><body>"+(valid?"로그인을 확인하고 있어요. 연결 프로그램 창에서 결과를 확인하세요.":"로그인을 확인하지 못했어요. Google 로그인 창에서 다시 진행하세요.")+"</body></html>";
                     byte[] bytes=Utf8.GetBytes(html),header=Utf8.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "+bytes.Length+"\r\nConnection: close\r\n\r\n");
                     stream.Write(header,0,header.Length);stream.Write(bytes,0,bytes.Length);stream.Flush();
                     if(valid) return S(Obj(Api(S(payload,"url"),S(payload,"token"),"/api/automation/google/finish",new {state=state,code=code})),"message");
                 }
             }
-            throw new Exception("Google 로그인 대기 시간이 초과되었습니다. 웹에서 새 연결 프로그램을 받아 주세요.");
+            throw new Exception("Google 로그인 대기 시간이 초과됐어요. 웹에서 새 연결 프로그램을 받아 주세요.");
         } finally { listener.Stop(); }
     }
     static string WorkerKey { get { return "Local\\GailabAutomation-"+WindowsIdentity.GetCurrent().User.Value; } }
@@ -61,7 +61,7 @@ partial class Setup {
             using(var mutex=new Mutex(false,WorkerKey)) {
                 bool held=false;
                 try { held=mutex.WaitOne(20000); } catch(AbandonedMutexException) { held=true; }
-                if(!held) throw new Exception("기존 업무자동화 연결이 응답하지 않습니다. 잠시 후 다시 설치해 주세요.");
+                if(!held) throw new Exception("기존 업무자동화 연결이 응답하지 않아요. 잠시 후 다시 설치해 주세요.");
                 stop.Reset(); mutex.ReleaseMutex();
             }
         }
@@ -212,7 +212,7 @@ partial class Setup {
             Engine engine; engines.TryGetValue(kind,out engine);
             string name=kind=="codex"?"Codex":kind=="gemini"?"Gemini":"Claude Code";
             if(engine==null || engine.Exe==null || !engine.Ready)
-                throw new Exception("이 PC에서 "+name+"를 쓸 수 없습니다. "+(kind=="gemini"?"Gemini는 API 키(GEMINI_API_KEY)나 회사 Google Cloud 설정이 필요합니다.":name+" 설치와 로그인을 확인하세요."));
+                throw new Exception("이 PC에서 "+name+"를 쓸 수 없어요. "+(kind=="gemini"?"Gemini는 API 키(GEMINI_API_KEY)나 회사 Google Cloud 설정이 필요해요.":name+" 설치와 로그인을 확인하세요."));
             string projectKey;
             using(var hash=SHA256.Create()) projectKey=BitConverter.ToString(hash.ComputeHash(Utf8.GetBytes(S(job,"project")))).Replace("-","");
             string workspace=Path.Combine(Path.GetDirectoryName(credential),"workspace",projectKey);
@@ -223,7 +223,7 @@ partial class Setup {
             DateTime began=DateTime.UtcNow;
             Func<string> readLine=()=>{
                 var line=proc.StandardOutput.ReadLineAsync();
-                while(!line.Wait(500)) if(stop.WaitOne(0) || (DateTime.UtcNow-began).TotalSeconds>600) throw new Exception("PC 연결이 중지되었거나 응답 시간이 초과되었습니다.");
+                while(!line.Wait(500)) if(stop.WaitOne(0) || (DateTime.UtcNow-began).TotalSeconds>600) throw new Exception("PC 연결이 중지되었거나 응답 시간이 초과됐어요.");
                 return line.Result;
             };
             var text=new StringBuilder(); DateTime sent=DateTime.UtcNow;
@@ -257,10 +257,10 @@ partial class Setup {
                     if(type=="item.started" && itemType=="mcp_tool_call") emit(new {t="tool",name=item.ContainsKey("tool")?S(item,"tool"):"",label="프로젝트 기록 확인"});
                     if(type=="item.completed" && itemType=="agent_message" && item.ContainsKey("text")) { text.Append(S(item,"text")).Append("\n\n"); flush(); }
                     if(type=="turn.completed") finished=true;
-                    if(type=="turn.failed" || type=="error") failure=e.ContainsKey("message")?S(e,"message"):"Codex 작업이 실패했습니다.";
+                    if(type=="turn.failed" || type=="error") failure=e.ContainsKey("message")?S(e,"message"):"Codex 작업이 실패했어요.";
                 }
-                if(!proc.WaitForExit(5000)) throw new Exception("Codex 응답을 마무리하지 못했습니다.");
-                if(failure!=null || !finished || proc.ExitCode!=0) throw new Exception("Codex 작업을 완료하지 못했습니다. Codex 로그인(codex login)과 사용량을 확인하세요.");
+                if(!proc.WaitForExit(5000)) throw new Exception("Codex 응답을 마무리하지 못했어요.");
+                if(failure!=null || !finished || proc.ExitCode!=0) throw new Exception("Codex 작업을 완료하지 못했어요. Codex 로그인(codex login)과 사용량을 확인하세요.");
                 result=File.Exists(last)?File.ReadAllText(last,Utf8):"";
             } else if(kind=="gemini") {
                 // Gemini: 이 요청만의 폴더에 설정(.gemini/settings.json)과 지침(GEMINI.md)을 두고 실행한다.
@@ -293,8 +293,8 @@ partial class Setup {
                     if(type=="error") throw new Exception("Gemini 오류: "+(e.ContainsKey("message")?S(e,"message"):"알 수 없음"));
                 }
                 flush();
-                if(!proc.WaitForExit(5000)) throw new Exception("Gemini 응답을 마무리하지 못했습니다.");
-                if(status!="success" || proc.ExitCode!=0) throw new Exception("Gemini 작업을 완료하지 못했습니다. Gemini API 키(GEMINI_API_KEY)와 사용량을 확인하세요.");
+                if(!proc.WaitForExit(5000)) throw new Exception("Gemini 응답을 마무리하지 못했어요.");
+                if(status!="success" || proc.ExitCode!=0) throw new Exception("Gemini 작업을 완료하지 못했어요. Gemini API 키(GEMINI_API_KEY)와 사용량을 확인하세요.");
                 result=answer.ToString();
             } else {
                 string conf=Path.Combine(root,"mcp.json"), prompt=Path.Combine(root,"prompt.txt"); made.Add(conf); made.Add(prompt);
@@ -312,7 +312,7 @@ partial class Setup {
                     if(type=="system" && e.ContainsKey("subtype") && S(e,"subtype")=="init") {
                         var servers=e.ContainsKey("mcp_servers")? e["mcp_servers"] as object[] : null;
                         connected=servers!=null && servers.Any(s=>S(Obj(s),"name")=="gailab" && S(Obj(s),"status")=="connected");
-                        if(!connected) throw new Exception("업무 도구에 연결하지 못했습니다. 최신 연결 프로그램으로 다시 연결하세요.");
+                        if(!connected) throw new Exception("업무 도구에 연결하지 못했어요. 최신 연결 프로그램으로 다시 연결하세요.");
                     }
                     if(type=="stream_event") {
                         var ev=Obj(e["event"]);
@@ -337,9 +337,9 @@ partial class Setup {
                     if(type=="result") final=e;
                 }
                 flush();
-                if(!proc.WaitForExit(5000))throw new Exception("Claude 응답을 마무리하지 못했습니다.");
+                if(!proc.WaitForExit(5000))throw new Exception("Claude 응답을 마무리하지 못했어요.");
                 if(!connected || final==null || (final.ContainsKey("is_error") && Convert.ToBoolean(final["is_error"])) || proc.ExitCode!=0)
-                    throw new Exception("Claude 작업을 완료하지 못했습니다. Claude Code 로그인 상태를 확인한 뒤 새 대화로 다시 시도하세요.");
+                    throw new Exception("Claude 작업을 완료하지 못했어요. Claude Code 로그인 상태를 확인한 뒤 새 대화로 다시 시도하세요.");
                 result=final.ContainsKey("result")?S(final,"result"):"";
             }
             flush();

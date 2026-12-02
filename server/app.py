@@ -35,7 +35,7 @@ def create_app(db_path=None):
             if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않아요.'},status_code=403)
             if not request.headers.get('authorization','').startswith('Bearer ') and request.headers.get('x-requested-with')!='Weeknote': return JSONResponse({'detail':'올바른 보고 사이트에서 요청해 주세요.'},status_code=403)
             size=request.headers.get('content-length','0')
-            limit=150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
+            limit=150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload','/api/chat-attach') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
             if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 커요.'},status_code=413)
         if request.url.path in ['/api/login','/api/signup','/api/setup','/api/recovery/username','/api/recovery/password'] and request.method=='POST':
             key=(request.client.host,request.url.path); q=attempts[key]; t=time.time()
@@ -530,4 +530,6 @@ def create_app(db_path=None):
     mount_chat_window(app,db_path)
     from .notices import mount_notices
     mount_notices(app,db_path)
+    from .chat_attach import mount_attach
+    mount_attach(app,db_path)
     return app

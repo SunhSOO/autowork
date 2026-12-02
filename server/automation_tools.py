@@ -286,6 +286,22 @@ def add_files(ctx,a):
     return {'project':name,'added':added,'failed':len(results)-added,'results':results}
 
 
+@tool('work_record_file','프로젝트 폴더에 이미 있는 파일(대화창에 첨부한 파일 등)을 자료(메일과 기록)로 등록합니다. 변경 후보가 있으면 검토 대기로 쌓입니다. '
+      '사용자가 자료·기록으로 넣으라고 했을 때만 부릅니다.',
+      {'project':PROJECT,'file':{'type':'string','description':'프로젝트 폴더 안 경로. 예: 01_수신원본/2026-12-02_회의록.docx'},
+       'kind':{'type':'string','enum':['auto','mail','meeting','call','kakao','sow'],'description':'기본 auto'},
+       'date':{'type':'string','format':'date','description':'기록 날짜 YYYY-MM-DD (비우면 오늘)'}},['project','file'],write=True)
+def record_file(ctx,a):
+    name=ctx.project(a)
+    def read(w):
+        path=ctx.runtime.file(w,ctx.runtime.project(w,name),a['file'].replace(chr(92),'/'))
+        if not path.is_file(): raise HTTPException(404,'파일이 없습니다. 첨부 줄의 경로를 확인하세요.')
+        if path.stat().st_size>20*1024*1024: raise HTTPException(413,'20MB가 넘는 파일은 자료로 넣을 수 없습니다.')
+        return path.name,base64.b64encode(path.read_bytes()).decode()
+    shown,data=ctx.locked(read)
+    return add_files(ctx,{'project':name,'files':[{'name':shown,'data':data}],'kind':a.get('kind'),'date':a.get('date')})
+
+
 def hangul_text(w,ext,data):
     import tempfile
     from pathlib import Path

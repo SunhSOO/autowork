@@ -72,7 +72,7 @@ def main():
             pass
     print("3) 실행(사람이 누른 뒤) OK")
 
-    # 4) 수정 기능: 상태·담당·기간·진행율·상위. 말하지 않은 값은 그대로 둔다
+    # 4) 수정 기능: 상태·담당·기간·진행률·상위. 말하지 않은 값은 그대로 둔다
     actions.execute(cfg, p, "set_status", prep("set_status", id="wbs 2.3", status="진행 중")["params"], "담당B", TODAY)
     assert p.tasks()["WBS-2.3"]["status"] == "in_progress"
     actions.execute(cfg, p, "set_owner", prep("set_owner", id="2.3", owner="담당C")["params"], "담당B", TODAY)
@@ -83,7 +83,7 @@ def main():
     assert str(p.tasks()["WBS-2.3"]["start"]) == "2026-10-20" and str(p.tasks()["WBS-2.3"]["due"]) == "2026-10-30", "기한은 그대로"
     actions.execute(cfg, p, "set_progress", prep("set_progress", id="WBS-2.3", percent="70%")["params"], "담당B", TODAY)
     assert round(core.task_progress(p.tasks()["WBS-2.3"]) * 100) == 70
-    # 하위가 있는 작업은 진행율을 직접 못 바꾼다 (하위의 평균으로 계산됨)
+    # 하위가 있는 작업은 진행률을 직접 못 바꾼다 (하위의 평균으로 계산됨)
     core.add_task(cfg, p, "하위", "담당B", TODAY, task_id="WBS-2.3.1", force=True)
     r = prep("set_progress", id="WBS-2.3", percent=10)
     assert r["status"] == "invalid" and "하위 작업" in r["error"], r

@@ -461,7 +461,7 @@ def _act(path: str, b: dict) -> dict:
         return {"message": core.set_task_dates(CFG, p, b["id"], b.get("start") or "", b.get("due") or "", b["by"], today)}
     if path == "/api/task-progress":
         pct = core.set_task_progress(p, b["id"], b.get("progress"), b["by"], today)
-        return {"message": f"{b['id']} 진행율 {pct}%"}
+        return {"message": f"{b['id']} 진행률 {pct}%"}
     if path == "/api/chat/execute":   # 대화창의 실행 카드에서 사용자가 '실행'을 누름 (AI 가 아니라 사람이 누른 요청만 여기로 온다)
         return {"message": actions.execute(CFG, p, b.get("action") or "", b.get("params") or {}, b.get("by") or "", today)}
     if path == "/api/task-delete":   # 작업 삭제 (하위 포함 여부·GitHub 후보 제외 여부는 화면에서 물어 보고 보낸다)

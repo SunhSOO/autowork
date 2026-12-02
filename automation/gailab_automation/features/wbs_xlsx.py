@@ -3,12 +3,12 @@
 파일 이름: <프로젝트명>_WBS_<버전>_<월>_<일>.xlsx   예) 정수장A_WBS_0.0.2_10_13.xlsx  (files/<프로젝트>/02_작업본/ 에 저장)
 시트 두 개 (발주처가 쓰는 양식)
   개정이력                       — 제목 · 버전 이력(날짜 · 버전 · 작성자 · 승인자 · 내용) · 색상 범례
-  <프로젝트>_WBS_<연도>           — 작업명(A~D 열: 레벨은 '몇 번째 열에 쓰느냐') · 시작일 · 종료일 · 진행율 · 비고 · 간트(한 달 = 2칸) · 노션 링크
+  <프로젝트>_WBS_<연도>           — 작업명(A~D 열: 레벨은 '몇 번째 열에 쓰느냐') · 시작일 · 종료일 · 진행률 · 비고 · 간트(한 달 = 2칸) · 노션 링크
     · 레벨: L1(단계)=A열, L2=B열, L3=C열, L4=D열. 번호는 글자에 직접 들어간다 (예: '1.1.1 킥오프').
-    · 상위 레벨의 날짜 = 하위 작업의 가장 빠른 시작·가장 늦은 종료, 진행율 = 바로 아래 자식의 AVERAGE 수식 (행이 늘어도 빠뜨리지 않게 자동 생성)
+    · 상위 레벨의 날짜 = 하위 작업의 가장 빠른 시작·가장 늦은 종료, 진행률 = 바로 아래 자식의 AVERAGE 수식 (행이 늘어도 빠뜨리지 않게 자동 생성)
     · 간트 = 날짜로 계산해 칸 배경을 칠한다 (1~15일 / 16일~말일). 색은 레벨별 (L1 진회색 · L2 회색 · L3~L4 연회색)
-    · 진행율 칸에는 조건부서식: 업무지연 · 경고 · 주의 · 완료 · 진행중 (범례와 같은 색)
-읽기만 한다: 엑셀을 만들어도 노트·WBS 는 바뀌지 않는다 (진행율은 작업 노트의 값에서 가져옴).
+    · 진행률 칸에는 조건부서식: 업무지연 · 경고 · 주의 · 완료 · 진행중 (범례와 같은 색)
+읽기만 한다: 엑셀을 만들어도 노트·WBS 는 바뀌지 않는다 (진행률은 작업 노트의 값에서 가져옴).
 엑셀 쓰기는 openpyxl 이 필요하다 (requirements.txt). 없으면 설치 안내와 함께 거절한다.
 """
 from __future__ import annotations
@@ -303,7 +303,7 @@ def build(cfg: dict, p: Project, out_path: Path, opts: dict, today: dt.date, pre
     wsw.sheet_view.zoomScale = 80
     blue, gantt_blue = solid("96ACE4"), solid("A0B4E6")
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
-    for rng, text, fill in (("A1:D2", "작업명", None), ("E1:E2", "시작일", None), ("F1:F2", "종료일", None), ("G1:G2", "진행율", blue), ("H1:H2", "비고", blue),
+    for rng, text, fill in (("A1:D2", "작업명", None), ("E1:E2", "시작일", None), ("F1:F2", "종료일", None), ("G1:G2", "진행률", blue), ("H1:H2", "비고", blue),
                             (f"{L(link_col)}1:{L(link_col)}2", "노션 링크", None)):
         wsw.merge_cells(rng)
         first = rng.split(":")[0]
@@ -375,7 +375,7 @@ def build(cfg: dict, p: Project, out_path: Path, opts: dict, today: dt.date, pre
         for c in (1, 2, 3, 4):
             wsw.cell(r, c).border = Border(left=thin if c == 1 else None, right=thin if c == 4 else None,
                                            top=thin if lv == 1 else None, bottom=thin if r == last_row else None)
-    # 조건부서식 (진행율 칸): 우선순위 순서. 경과율 = (오늘−시작)/(종료−시작+1) → 하루짜리 작업도 0 으로 나누지 않는다.
+    # 조건부서식 (진행률 칸): 우선순위 순서. 경과율 = (오늘−시작)/(종료−시작+1) → 하루짜리 작업도 0 으로 나누지 않는다.
     el = "(TODAY()-E3)/(F3-E3+1)"
     rng = f"G3:G{last_row}"
     rules = [("FF0000", "AND(G3<1,F3<TODAY())"), ("FFB689", f"AND(G3<1,G3<={el}/3,F3>=TODAY())"), ("FFF7CC", f"AND(G3<1,G3<={el}/2,F3>=TODAY())"),
@@ -395,12 +395,12 @@ def build(cfg: dict, p: Project, out_path: Path, opts: dict, today: dt.date, pre
     return {"path": str(out_path), "revisions": len(rows), "tasks": sum(1 for n in flat if n["kind"] == "task")}
 
 
-# 노드의 진행율(%): 가장 아래 작업은 자기 값, 위쪽은 바로 아래 자식 값의 평균 (엑셀의 AVERAGE 수식과 같은 계산).
+# 노드의 진행률(%): 가장 아래 작업은 자기 값, 위쪽은 바로 아래 자식 값의 평균 (엑셀의 AVERAGE 수식과 같은 계산).
 def _pct(n: dict) -> float:
     return sum(_pct(k) for k in n["kids"]) / len(n["kids"]) if n["kids"] else 100 * core.task_progress(n["meta"])
 
 
-# 일정과 업무 화면용 WBS 정보: 단계 이름 목록 + 트리 순서의 줄 목록(레벨·번호·진행율·상위 연결). 엑셀과 같은 build_tree 규칙을 쓴다.
+# 일정과 업무 화면용 WBS 정보: 단계 이름 목록 + 트리 순서의 줄 목록(레벨·번호·진행률·상위 연결). 엑셀과 같은 build_tree 규칙을 쓴다.
 def view(p: Project, files_dir) -> dict:
     tasks = p.tasks()
     phases = load_phases(p, Path(files_dir) / p.name)
