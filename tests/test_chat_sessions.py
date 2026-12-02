@@ -57,6 +57,7 @@ def test_sessions_list_open_continue_and_delete(env):
     opened = e.get('/api/chat-sessions/' + CID).json()
     assert [t['q'] for t in opened['turns']] == ['이번 주 현황 알려 줘', '그중 제일 급한 건?']
     assert opened['turns'][0]['a'] == '이번 주는 3건 마감입니다.' and opened['turns'][0]['tools'] == ['프로젝트 현황']
+    assert opened['turns'][0]['id'] == job['id']   # 화면이 답을 기다리던 질문을 다시 따라갈 때 쓴다
     assert (opened['engine'], opened['project']) == ('codex', '세션 시험')
     # 다른 직원은 보지도 지우지도 못한다
     assert f.get('/api/chat-sessions').json()['sessions'] == []

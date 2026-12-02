@@ -223,7 +223,23 @@ async function cxOpen(id){
   let d;try{const r=await fetch('/api/chat-sessions/'+encodeURIComponent(id));if(!r.ok)throw 0;d=await r.json();}catch(e){return toast('대화를 열지 못했어요.',true);}
   const msgs=[];d.turns.forEach(t=>{msgs.push({role:'u',text:t.q});msgs.push({role:'a',text:t.a||'',tools:t.tools||[],ai:{engine:t.engine,model:t.model,effort:t.effort||''},err:t.status==='done'?'':(t.err||(t.status==='error'?'답을 받지 못했어요':''))});});
   CHAT={sid:d.session||'',cid:d.id,proj:d.project||'',msgs,busy:false,note:'',ai:{engine:d.engine,model:d.model||'',effort:d.effort||''}};
-  chatPanelRender();if(window.innerWidth<760)cxSide(false);
+  const lastTurn=d.turns[d.turns.length-1];
+  if(lastTurn&&['queued','running'].includes(lastTurn.status)){const m=msgs[msgs.length-1];m.busy=true;m.err='';CHAT.busy=true;cxFollow(lastTurn.id,m);}
+  cxKeep();chatPanelRender();if(window.innerWidth<760&&!CX_SOLO)cxSide(false);
+}
+// 다른 곳(새로고침 전·다른 창)에서 보낸 질문의 답을 끝날 때까지 받아 온다.
+async function cxFollow(jid,m){
+  const cid=CHAT.cid;
+  for(let i=0;i<900&&CHAT.cid===cid;i++){
+    await new Promise(r=>setTimeout(r,1500));
+    let j;try{const r=await fetch('/api/automation/jobs/'+encodeURIComponent(jid));if(!r.ok)break;j=await r.json();}catch(e){continue;}
+    let text='',tools=[],err='',doneText='';
+    for(const ev of j.events||[]){if(ev.t==='text')text+=ev.v;else if(ev.t==='tool')tools.push(ev.label||'기록 확인');else if(ev.t==='done')doneText=ev.text||'';else if(ev.t==='error'||ev.t==='warn')err=ev.v;else if(ev.t==='session')CHAT.sid=ev.id;}
+    m.text=text.trim()?text:doneText;m.tools=tools;m.err=err;
+    if(!['queued','running'].includes(j.status)){m.busy=false;if(CHAT.cid===cid)CHAT.busy=false;break;}
+    if(CHAT.cid===cid&&typeof drawChat==='function')drawChat();
+  }
+  if(CHAT.cid===cid){m.busy=false;CHAT.busy=false;if(typeof drawChat==='function')drawChat();cxSendState();cxLoadList();}
 }
 async function cxDelete(id){
   const s=CXLIST.find(x=>x.id===id);if(!confirm(`'${s?.title||'이 대화'}' 대화를 지울까요? 대화 내용이 목록에서 사라지고 되돌릴 수 없어요. (대화로 바꾼 작업·문서는 그대로 남아요)`))return;
@@ -430,3 +446,34 @@ sendChat=async function(text){
   const line=`[첨부] 프로젝트 「${proj}」에 올린 파일: ${saved.map(x=>x.file).join(', ')}`;
   return cxSendNoFiles(`${msg||'첨부한 파일을 확인해 줘.'}\n\n${line}`);
 };
+
+// ---- 대화 이어 보기: 대화창마다 지금 대화를 기억한다 ----
+// 브라우저 탭은 탭마다(sessionStorage), PC 대화창은 창 하나로(localStorage — 그 창만 쓰는 브라우저 프로필).
+// 처음 화면·프로젝트마다 마지막 대화를 따로 기억해 새로고침·다시 열기·프로젝트 바꾸기에도 그 대화로 돌아온다.
+const CXKEEP_KEY='gailab-chat-keep';
+function cxStore(){try{return CX_SOLO?localStorage:sessionStorage;}catch(e){return null;}}
+function cxKeepMap(){try{return JSON.parse(cxStore()?.getItem(CXKEEP_KEY)||'{}')||{};}catch(e){return {};}}
+function cxScope(){try{return chatContext()||'home';}catch(e){return 'home';}}
+function cxKeep(){
+  if(!CHAT.cid)return;const m=cxKeepMap();m[cxScope()]=CHAT.cid;m.last=CHAT.cid;
+  try{cxStore()?.setItem(CXKEEP_KEY,JSON.stringify(m));}catch(e){}
+}
+function cxForget(){const m=cxKeepMap();const c=m[cxScope()];delete m[cxScope()];if(m.last===c)delete m.last;try{cxStore()?.setItem(CXKEEP_KEY,JSON.stringify(m));}catch(e){}}
+let CXRESTORING=false;
+async function cxRestore(scopeOnly){
+  if(CXRESTORING||CHAT.busy||CHAT.msgs.length)return;
+  const m=cxKeepMap(),id=m[cxScope()]||(scopeOnly?'':m.last);if(!id)return;
+  CXRESTORING=true;
+  try{const r=await fetch('/api/chat-sessions/'+encodeURIComponent(id));if(r.status===404){const k=cxKeepMap();for(const x in k)if(k[x]===id)delete k[x];cxStore()?.setItem(CXKEEP_KEY,JSON.stringify(k));return;}}catch(e){return;}finally{CXRESTORING=false;}
+  if(!CHAT.msgs.length&&!CHAT.busy)await cxOpen(id);
+}
+// 보낸 뒤·새 대화를 누를 때 기억을 고친다.
+{const keepSend=sendChat;sendChat=async function(text){const r=keepSend(text);setTimeout(cxKeep,1200);const out=await r;cxKeep();return out;};}
+{const keepNew=newChat;newChat=function(){if(CHAT.busy)return;cxForget();return keepNew();};}
+// 처음 그려질 때(로그인 직후)와 왼쪽 위에서 프로젝트를 바꿀 때 그 자리의 마지막 대화로.
+{const boot=setInterval(()=>{   // 로그인하고 처음 화면이나 프로젝트 화면이 뜨면 한 번(대화창이 닫혀 있어도 — 답을 기다리던 대화는 이어서 받는다)
+  if(typeof AUTH==='undefined'||!AUTH?.user)return;
+  const ready=$('#landing')?.classList.contains('show')||(typeof S!=='undefined'&&S?.project);if(!ready)return;
+  clearInterval(boot);cxRestore(false);},300);
+ setTimeout(()=>clearInterval(boot),60000);}
+$('#proj')?.addEventListener('change',()=>setTimeout(()=>cxRestore(true),50));

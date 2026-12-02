@@ -137,7 +137,7 @@ def turns(c, user, cid):
     out = []
     for r in rows:
         text, tools, err, actions = answer_of(r['events'])
-        out.append({'q': clean(r['message']), 'a': text, 'tools': tools, 'err': err, 'actions': actions, 'status': r['status'], 'created': r['created'],
+        out.append({'id': r['id'], 'q': clean(r['message']), 'a': text, 'tools': tools, 'err': err, 'actions': actions, 'status': r['status'], 'created': r['created'],
                     'engine': r['engine'] or 'claude', 'model': r['model'] or '', 'effort': r['effort'] or ''})
     last = c.execute("SELECT session FROM automation_jobs WHERE id=?", (rows[-1]['id'],)).fetchone()
     return {'id': cid, 'project': rows[0]['project'] or '', 'session': last['session'] if last else '', 'turns': out,
