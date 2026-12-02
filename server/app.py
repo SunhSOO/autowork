@@ -19,7 +19,7 @@ from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
-from . import automation_tools, chat_tools, chat_links
+from . import automation_tools, chat_tools, chat_links, form_tools
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):

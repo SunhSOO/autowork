@@ -2,6 +2,7 @@ fastapi==0.133.0
 uvicorn==0.41.0
 argon2-cffi==25.1.0
 openpyxl==3.1.5
+lxml==6.2.1
 reportlab==5.1.0
 httpx==0.28.1
 pytest==9.0.2
