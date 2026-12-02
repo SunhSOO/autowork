@@ -566,4 +566,6 @@ def create_app(db_path=None):
     mount_notices(app,db_path)
     from .chat_attach import mount_attach
     mount_attach(app,db_path)
+    from .today import mount_today
+    mount_today(app,db_path)
     return app

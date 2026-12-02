@@ -528,3 +528,66 @@ document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.
 
 // ---- 주간보고 화면(아래 고정 줄이 있음)에서는 대화 단추를 위로 ----
 {const tabGo=go;go=function(...a){const r=tabGo.apply(this,a);document.body.classList.toggle('tab-weekly',a[0]==='weekly');return r;};}
+
+// ---- 처음 화면: 오늘 할 일 카드·프로젝트 진행률·다음 마감·검토 대기(server/today.py, docs/ux-improvement.md 2순위 A) ----
+let TODAY=null,TODAY_AT=0;
+(()=>{const st=document.createElement('style');st.textContent=`
+  .tdcard{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:16px 18px;margin:0 0 24px}
+  .tdcard h3{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:baseline}.tdcard h3 small{font-weight:400;color:var(--mu);font-size:12px}
+  .tdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 22px}.tdgrp b{display:block;font-size:12.5px;color:var(--mu);margin:0 0 4px}
+  .td-it{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:8px;cursor:pointer;font:inherit;color:inherit;line-height:1.45}
+  .td-it:hover,.td-it:focus{background:var(--row)}.td-it small{color:var(--mu)}.td-none{color:var(--mu);padding:4px 0}
+  .badge.red{background:#fcebec;color:#ae525c}.pbar{display:inline-block;width:64px;height:6px;border-radius:4px;background:#ecebf2;vertical-align:middle;overflow:hidden}.pbar i{display:block;height:100%;background:var(--ac)}
+  #landing .cpanel.mini{height:auto!important}#landing .cpanel.mini .cx-side,#landing .cpanel.mini #chatLog{display:none}
+  #landing .cpanel.mini .cx{grid-template-columns:1fr}.cx-minirow{display:flex;flex-wrap:wrap;gap:6px;padding:4px 18px 0;max-width:820px;margin:0 auto;width:100%}
+  .cx-minirow button{border:1px solid var(--ln);background:var(--card);border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--tx)}.cx-minirow button:hover{background:var(--row)}
+  .cx-minirow .rc{border-style:dashed}`;document.head.appendChild(st);})();
+async function todayLoad(force){if(!force&&TODAY&&Date.now()-TODAY_AT<30000)return TODAY;try{const r=await fetch('/api/today');if(r.ok){TODAY=await r.json();TODAY_AT=Date.now();}}catch(e){}return TODAY;}
+function tdDay(x){const d=new Date(x+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;}
+function pjProg(n){const p=TODAY?.projects?.[n];if(!p||p.progress==null)return '<span class="muted">—</span>';return `<span class="pbar" title="작업 진행률 ${p.progress}%"><i style="width:${p.progress}%"></i></span> <span class="small">${p.progress}%</span>`;}
+function pjDue(n){const p=TODAY?.projects?.[n];if(!p)return '<span class="muted">—</span>';
+  return `${p.overdue?`<span class="badge red" title="기한이 지난 작업">지남 ${p.overdue}</span> `:''}${p.next_due?esc(tdDay(p.next_due)):'<span class="muted">—</span>'}${p.pending?` <span class="badge orange" title="검토 대기 변경 후보">검토 ${p.pending}</span>`:''}`;}
+function todayHtml(t){
+  if(!t)return '<div class="tdcard"><h3>오늘 할 일</h3><div class="td-none">불러오는 중이에요.</div></div>';
+  const it=(kind,p,a,b,c='')=>`<button class="td-it" data-k="${kind}" data-p="${esc(p||'')}" data-x="${esc(c)}" onclick="todayGo(this)">${a}<small> · ${esc(b)}</small></button>`;
+  const late=t.mine.filter(x=>x.state==='overdue'),soon=t.mine.filter(x=>x.state==='soon');
+  const g=[];
+  if(late.length)g.push(`<div class="tdgrp"><b>기한 지남</b>${late.map(x=>it('task',x.project,`<span class="badge red">${esc(tdDay(x.due))}</span> ${esc(x.id)} ${esc(x.name)}`,x.project)).join('')}</div>`);
+  if(soon.length)g.push(`<div class="tdgrp"><b>이번 주 마감</b>${soon.map(x=>it('task',x.project,`${esc(tdDay(x.due))} ${esc(x.id)} ${esc(x.name)}`,x.project)).join('')}</div>`);
+  if(t.weekly.length)g.push(`<div class="tdgrp"><b>이번 주 주간보고</b>${t.weekly.map(x=>it('weekly',x.project,`${esc(x.project)}`,x.state)).join('')}</div>`);
+  if(t.admin){const a=[];
+    Object.entries(t.projects||{}).filter(([,p])=>p.pending).forEach(([n,p])=>a.push(it('review',n,`검토 대기 ${p.pending}건`,n)));
+    if(t.admin.signups)a.push(it('signup','',`가입 승인 대기 ${t.admin.signups}명`,'직원 관리'));
+    t.admin.missing.forEach(m=>a.push(it('missing',m.project,`주간보고 미제출 ${m.missing}명`,`${m.project} (${m.members}명 중)`)));
+    if(a.length)g.push(`<div class="tdgrp"><b>관리자 확인</b>${a.join('')}</div>`);}
+  return `<div class="tdcard" id="todayCard"><h3>오늘 할 일<small>${esc(MYNAME||'')} · 내 담당 작업과 이번 주 보고</small></h3>${g.length?`<div class="tdgrid">${g.join('')}</div>`:'<div class="td-none">오늘 처리할 일이 없어요.</div>'}</div>`;
+}
+async function todayGo(b){
+  const k=b.dataset.k,p=b.dataset.p;
+  if(k==='task'||k==='review'){if(typeof enterProject==='function'&&await enterProject(p)===false)return;go(k==='task'?'tasks':'review');}
+  else if(k==='weekly'||k==='missing')openWeekly('nav-projects');
+  else if(k==='signup')openWeekly('nav-users');
+}
+function todayMount(){
+  const panel=$('#chatPanel'),body=$('#landing .lbody');if(!body||!$('#landing')?.classList.contains('show'))return;
+  let box=$('#todayBox');if(!box){box=document.createElement('div');box.id='todayBox';}
+  if(panel&&panel.parentElement===body)panel.after(box);else body.prepend(box);
+  box.innerHTML=todayHtml(TODAY);
+  todayLoad().then(t=>{if(!t)return;const b=$('#todayBox');if(b)b.innerHTML=todayHtml(t);if(typeof drawList==='function')drawList();});
+}
+// 처음 화면의 대화창: 쓰기 전에는 한 줄 입력칸과 최근 대화·추천 질문만(누르면 펼침).
+let CXEXP=false;
+function cxMini(){
+  const panel=$('#chatPanel');if(!panel)return;const on=!!panel.closest('#landing')&&!CHAT.msgs.length&&!CHAT.busy&&!CXEXP;
+  panel.classList.toggle('mini',on);let row=$('#cxMiniRow');
+  if(!on){row?.remove();return;}
+  if(!row){row=document.createElement('div');row.id='cxMiniRow';row.className='cx-minirow';const foot=$('#chatPanel .cx-foot');foot?.parentElement?.insertBefore(row,foot);}
+  const recent=(CXLIST||[]).slice(0,3).map(s=>`<button class="rc" onclick="CXEXP=true;cxOpen('${esc(s.id)}')" title="이어서 대화">${esc(s.title.slice(0,24))}</button>`).join('');
+  const chips=CHAT_EXAMPLES.flatMap(([,xs])=>xs).filter(([,g])=>g).slice(0,4).map(([x])=>`<button onclick="CXEXP=true;chatExample(this)">${esc(x.trim())}</button>`).join('');
+  row.innerHTML=recent+chips;
+}
+document.addEventListener('focusin',e=>{if(e.target?.id==='chatQ'&&e.target.closest('#landing')&&!CXEXP){CXEXP=true;cxMini();}});
+{const miniRender=chatPanelRender;chatPanelRender=function(){miniRender();cxMini();};}
+{const miniDraw=drawChat;drawChat=function(){miniDraw();cxMini();};}
+{const miniList=cxLoadList;cxLoadList=async function(...a){const r=await miniList.apply(this,a);cxMini();return r;};}
+{const tdLanding=drawLanding;drawLanding=function(){tdLanding();todayMount();cxMini();};}

@@ -294,17 +294,17 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <button data-tab="upload"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span class="lb">자료 넣기</span></button>
     <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
     <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
-    <div class="nav-lbl nav-sec" id="navTeam">팀과 AI</div>
-    <button data-tab="contrib"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 11.5a3 3 0 1 0 0-6M17.5 20a5 5 0 0 0-2-4"/></svg><span class="lb">팀 기여도</span></button>
     <button data-tab="code"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></svg><span class="lb">개발 구조</span><span class="cnt" id="cntCode"></span></button>
     <button data-tab="ai"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/><path d="m17 6 2 2 3-4"/></svg><span class="lb">AI 평가</span></button>
-    <div class="nav-lbl nav-sec wk-only" hidden>주간보고</div>
+    <div class="nav-lbl nav-sec wk-only" hidden id="navMine">내 업무</div>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span class="lb">주간보고 작성</span></button>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-reporting"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-2"/></svg><span class="lb" id="wkRepLb">보고서</span></button>
+    <div class="nav-lbl nav-sec" id="navCompany">회사 공통</div>
     <button id="wkUsers" hidden data-tab="weekly" data-wk="nav-users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span class="lb">직원 관리</span></button>
+    <button data-tab="contrib"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 11.5a3 3 0 1 0 0-6M17.5 20a5 5 0 0 0-2-4"/></svg><span class="lb">팀 기여도</span></button>
+    <button data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8 11 16M16.5 8 13 16M8.5 6h7"/></svg><span class="lb">연결 설정</span><span class="dotrow" id="conn"></span></button>
     <div class="nav-sep"></div>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-account"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lb">내 정보 · AI 연결</span></button>
-    <button data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8 11 16M16.5 8 13 16M8.5 6h7"/></svg><span class="lb">연결 설정</span><span class="dotrow" id="conn"></span></button>
     <div class="foot"><div id="members"></div><div id="modeHint"></div></div>
     <div class="profile" id="profile"></div>
   </nav>
@@ -1658,9 +1658,9 @@ function drawList(){
       + `<button class="btn sm pri" data-n="${esc(p.name)}" onclick="enterProject(this.dataset.n)">열기</button>`;
   const rows = shown.map(p=>`<tr><td><button class="pname" data-n="${esc(p.name)}" onclick="enterProject(this.dataset.n)" title="이 프로젝트로 들어가요">${esc(p.name)}</button>${p.title&&p.title!==p.name?`<div class="small">${esc(p.title)}</div>`:''}</td>
       <td><span class="badge ${PSTB[p.status]||'gray'}">${esc(PST[p.status]||'진행 중')}</span>${p.role?` <span class="badge gray" title="이 프로젝트에서 우리 회사의 역할">${esc(PROLE[p.role])}</span>`:''}</td>
-      <td class="nw muted">${esc(p.updated||'—')}</td><td class="ctl">${ctl(p)}</td></tr>`).join('');
-  box.innerHTML = `<table class="ptable"><thead><tr><th>프로젝트</th><th>상태</th><th>마지막 변경</th><th></th></tr></thead><tbody>${rows ||
-    `<tr><td colspan="4" class="muted">${LAND.q?'검색 결과가 없어요.':esc(PST[LAND.filter]||'')+' 상태인 프로젝트가 없어요.'}</td></tr>`}</tbody></table>`;
+      <td class="nw">${pjProg(p.name)}</td><td class="nw">${pjDue(p.name)}</td><td class="nw muted">${esc(p.updated||'—')}</td><td class="ctl">${ctl(p)}</td></tr>`).join('');
+  box.innerHTML = `<table class="ptable"><thead><tr><th>프로젝트</th><th>상태</th><th>진행률</th><th>다음 마감 · 검토 대기</th><th>마지막 변경</th><th></th></tr></thead><tbody>${rows ||
+    `<tr><td colspan="6" class="muted">${LAND.q?'검색 결과가 없어요.':esc(PST[LAND.filter]||'')+' 상태인 프로젝트가 없어요.'}</td></tr>`}</tbody></table>`;
 }
 // 시작 화면용 POST (api() 와 달리 오류를 토스트로만 띄우지 않고 그대로 돌려줘서, 관리자 로그인이 필요하면 비밀번호 칸을 보여 줄 수 있게).
 async function landPost(path, body){

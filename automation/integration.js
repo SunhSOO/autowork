@@ -17,7 +17,7 @@ WKNAME['nav-forms']='표준양식';
   if(!report||document.querySelector('#nav button[data-wk="nav-forms"]'))return;
   const forms=report.cloneNode(true);forms.dataset.wk='nav-forms';forms.querySelector('.lb').removeAttribute('id');forms.querySelector('.lb').textContent='표준양식';
   forms.querySelector('svg').innerHTML='<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
-  forms.onclick=()=>go('weekly','nav-forms');report.after(forms);
+  forms.onclick=()=>go('weekly','nav-forms');(document.querySelector('#nav #navCompany')||report).after(forms);
 })();
 let WKDEEP=false;
 wkNav=function(action){
