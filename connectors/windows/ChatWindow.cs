@@ -12,7 +12,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 // PC 대화창: 업무자동화 연결(--worker)이 켜져 있는 동안 알림 영역에 일봄 아이콘을 두고,
-// 아이콘을 누르거나 Ctrl+Alt+B(이미 쓰이면 Ctrl+Alt+J)를 누르면 대화 전용 창(Edge 앱 창, 없으면 Chrome)을 열고 닫는다.
+// 아이콘·화면 동그라미(Bubble.cs)를 누르거나 Ctrl+Alt+B(이미 쓰이면 Ctrl+Alt+J)를 누르면 대화 전용 창(Edge 앱 창, 없으면 Chrome)을 열고 닫는다.
 // 창은 연결 키로 받은 1분짜리 입장 주소로 열려 따로 로그인하지 않는다(server/chat_window.py).
 partial class Setup {
     const string ChatTitle = "일봄 대화";
@@ -34,13 +34,18 @@ partial class Setup {
     // 알림 영역 아이콘과 단축키를 받는 보이지 않는 창. 연결(--worker)과 같은 프로세스의 UI 스레드에서 돈다.
     class ChatHost : Form {
         readonly string credential; NotifyIcon icon; DateTime launched=DateTime.MinValue; public bool HotkeyOn; public string Hotkey="";
+        ChatBubble bubble; ToolStripMenuItem bubbleItem; ContextMenuStrip menu; bool shown;   // shown: 마지막으로 우리가 창을 띄웠다(다음 누름은 내리기)
+        string BubbleFile { get { return Path.Combine(Path.GetDirectoryName(credential),"bubble.txt"); } }       // 동그라미 자리
+        string HiddenFile { get { return Path.Combine(Path.GetDirectoryName(credential),"bubble-hidden"); } }   // 있으면 동그라미를 숨김
         public ChatHost(string credential) {
             this.credential=credential; ShowInTaskbar=false; FormBorderStyle=FormBorderStyle.None; Opacity=0; Size=new Size(1,1);
             icon=new NotifyIcon{Text=ChatTitle,Visible=false};
             icon.Icon=AppIcon(SystemInformation.SmallIconSize);
-            var menu=new ContextMenuStrip();
+            menu=new ContextMenuStrip();
             menu.Items.Add("대화창 열기·닫기",null,(s,e)=>Toggle());
             menu.Items.Add("일봄 전체 화면 열기",null,(s,e)=>OpenFull());
+            bubbleItem=new ToolStripMenuItem("화면에 동그라미 보이기",null,(s,e)=>ShowBubble(!bubbleItem.Checked));
+            menu.Items.Add(bubbleItem);
             icon.ContextMenuStrip=menu;
             icon.MouseClick+=(s,e)=>{ if(e.Button==MouseButtons.Left) Toggle(); };
         }
@@ -53,27 +58,35 @@ partial class Setup {
             }
             icon.Text=HotkeyOn?ChatTitle+" ("+Hotkey+")":ChatTitle;
             icon.Visible=true;
+            try { bubble=new ChatBubble(this,BubbleFile,Hotkey); ShowBubble(!File.Exists(HiddenFile)); } catch { bubble=null; }
         }
+        // 동그라미 보이기·숨기기(그 PC에 기억). 숨겨도 알림 영역 아이콘·단축키는 그대로.
+        public void ShowBubble(bool on) {
+            bubbleItem.Checked=on && bubble!=null;
+            if(bubble!=null) { if(on) bubble.Show(); else bubble.Hide(); }
+            try { if(on) File.Delete(HiddenFile); else File.WriteAllText(HiddenFile,"1"); } catch { }
+        }
+        public void ShowMenu(Point at) { menu.Show(at); }
         protected override void WndProc(ref Message m) { if(m.Msg==0x0312) Toggle(); base.WndProc(ref m); }
         protected override void Dispose(bool disposing) {
-            if(disposing) { try { if(IsHandleCreated) UnregisterHotKey(Handle,1); } catch {} icon.Visible=false; icon.Dispose(); }
+            if(disposing) { try { if(IsHandleCreated) UnregisterHotKey(Handle,1); } catch {} icon.Visible=false; icon.Dispose(); if(bubble!=null) bubble.Dispose(); }
             base.Dispose(disposing);
         }
-        public void Quit() { icon.Visible=false; Close(); }
-        void Toggle() {
+        public void Quit() { icon.Visible=false; if(bubble!=null) bubble.Hide(); Close(); }
+        public void Toggle() {
             try {
                 IntPtr found=FindChat(); string title=found==IntPtr.Zero?"":Title(found);
                 if(found!=IntPtr.Zero && title.Contains("로그인 필요")) { PostMessage(found,0x0010,IntPtr.Zero,IntPtr.Zero); found=IntPtr.Zero; }   // 세션이 끝난 창은 닫고 새로 연다
                 if(found!=IntPtr.Zero) {
-                    if(GetForegroundWindow()==found && !IsIconic(found)) ShowWindow(found,6);   // 앞에 있으면 내린다
+                    if(!IsIconic(found) && (GetForegroundWindow()==found || shown)) { ShowWindow(found,6); shown=false; }   // 떠 있으면 내린다
                     else {
-                        ShowWindow(found,9); SetForegroundWindow(found);
+                        ShowWindow(found,9); SetForegroundWindow(found); shown=true;
                         if(GetForegroundWindow()!=found) SwitchToThisWindow(found,true);   // Windows가 다른 프로그램의 앞으로 가져오기를 막을 때
                     }
                     return;
                 }
                 if((DateTime.UtcNow-launched).TotalSeconds<8) return;   // 여는 중(창 제목이 아직 없음)
-                launched=DateTime.UtcNow;
+                launched=DateTime.UtcNow; shown=true;
                 OpenWindow(ChatUrl(credential));
             } catch(Exception ex) {
                 icon.ShowBalloonTip(5000,ChatTitle,"대화창을 열지 못했어요. 회사 서버 연결을 확인하세요. ("+ex.Message+")",ToolTipIcon.Warning);
@@ -85,9 +98,19 @@ partial class Setup {
         public void OpenWindow(string url) {
             string browser=FindBrowser();
             if(browser==null) { Process.Start(new ProcessStartInfo(url){UseShellExecute=true}); return; }
-            var area=Screen.PrimaryScreen.WorkingArea; int w=Math.Min(520,area.Width), h=Math.Min(820,area.Height);
+            // 화면 픽셀로 자리를 정하고, 브라우저에는 배율로 나눈 값(DIP)을 넘긴다.
+            float k=DpiScale(); var area=Screen.PrimaryScreen.WorkingArea;
+            int w=(int)Math.Min(520*k,area.Width), h=(int)Math.Min(820*k,area.Height), gap=(int)(10*k);
+            int x=area.Right-w-gap, y=Math.Max(area.Top,area.Bottom-h-gap);
+            if(bubble!=null && bubble.Visible) {   // 동그라미 바로 위에(공간이 모자라면 왼쪽에) 열어 동그라미가 입력칸을 가리지 않게
+                var r=bubble.Bounds; area=Screen.FromRectangle(r).WorkingArea;
+                w=(int)Math.Min(520*k,area.Width); h=(int)Math.Min(820*k,area.Height);
+                int room=r.Top-gap-area.Top;
+                if(room>=420*k) { h=Math.Min(h,room); x=Math.Max(area.Left,Math.Min(r.Right-w,area.Right-w)); y=r.Top-gap-h; }
+                else { x=Math.Max(area.Left,r.Left-gap-w); y=Math.Max(area.Top,Math.Min(r.Bottom-h,area.Bottom-h)); }
+            }
             string profile=Path.Combine(Path.GetDirectoryName(credential),"chatwindow"); Directory.CreateDirectory(profile);
-            var args=new[]{"--app="+url,"--user-data-dir="+profile,"--window-size="+w+","+h,"--window-position="+(area.Right-w-12)+","+Math.Max(area.Top,area.Bottom-h-12),
+            var args=new[]{"--app="+url,"--user-data-dir="+profile,"--window-size="+(int)(w/k)+","+(int)(h/k),"--window-position="+(int)(x/k)+","+(int)(y/k),
                 "--no-first-run","--no-default-browser-check","--disable-sync","--disable-features=Translate,msImplicitSignin,msEdgeSyncConsent,msEdgeSyncInfoBubble,msSigninPromo"};
             Process.Start(new ProcessStartInfo(browser,String.Join(" ",args.Select(Quote))){UseShellExecute=false});
         }
@@ -150,6 +173,7 @@ partial class Setup {
         EnsureShortcut(credential);
         var ui=new Thread(()=>{
             try {
+                try { SetProcessDPIAware(); } catch { }   // 동그라미가 고해상도 화면에서 흐려지지 않게(이 프로세스의 화면은 알림 영역·동그라미뿐)
                 Application.EnableVisualStyles();
                 using(var host=new ChatHost(credential)) { chatHost=host; Application.Run(host); }
             } catch { } finally { chatHost=null; }

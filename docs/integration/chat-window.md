@@ -5,6 +5,7 @@
 - 창은 Edge 앱 창(없으면 Chrome, 둘 다 없으면 기본 브라우저)이고 프로필은 `%LOCALAPPDATA%\GailabWeeklyReport\<연결>\chatwindow`에 따로 둔다. 창 제목 「일봄 대화」로 찾는다.
 - 로그인: 연결 프로그램이 자기 연결 키로 `POST /api/connector/chat-login`을 불러 1분짜리 한 번 쓰는 입장 주소(`/chat/open?code=…`)를 받는다. 그 주소가 세션을 만들고 `/automation/?chat=solo`로 넘긴다(`server/chat_window.py`). 연결 키는 주소나 화면에 넣지 않는다. 입장 주소는 로그인 쿠키로는 만들 수 없다.
 - `?chat=solo`이면 대화창만 창 가득 보인다(`automation/chat.js` 끝). 답 아래 「화면 열기」는 새 창에서 일봄 전체 화면을 연다. 세션이 끝나 로그인 화면이 뜨면 창 제목이 「일봄 대화 · 로그인 필요」가 되고, 단축키를 누르면 그 창을 닫고 새 입장 주소로 다시 연다.
+- **화면 동그라미**(2.13.1, `connectors/windows/Bubble.cs`): 바탕 화면 오른쪽 아래에 늘 떠 있는 보라 「봄」 동그라미. 누르면 대화창을 열고(동그라미 바로 위, 자리가 모자라면 왼쪽) 다시 누르면 내린다. 끌어서 옮기면 `bubble.txt`에 자리를 기억하고, 오른쪽 클릭·알림 영역 메뉴의 「화면에 동그라미 보이기」로 숨길 수 있다(`bubble-hidden`). 다른 창의 입력을 빼앗지 않고(WS_EX_NOACTIVATE) Alt+Tab에 나오지 않는다. 층 창(UpdateLayeredWindow)으로 가장자리를 부드럽게 그리고, 이 프로세스를 DPI 인식으로 바꿔 고해상도에서 흐리지 않게 했다(브라우저에 넘기는 창 크기·자리는 배율로 나눈 값).
 - 지원용: `GailabSetup.exe --chat <연결 파일>`은 알림 영역 없이 대화창을 한 번 연다.
 - Ctrl+Alt+Space는 Claude Desktop의 빠른 입력이 써서 피했다. 두 단축키를 모두 다른 프로그램이 쓰면 등록하지 못하고, 아이콘 설명에서 단축키가 빠진다(아이콘은 그대로 쓸 수 있다).
 
