@@ -17,7 +17,7 @@ from . import extract as ex
 from . import wbs_tree
 from ..integrations.drive import EXPORTS
 from .llm import LLM
-from .vault import (CONFLICT_RE, DELETED, PROJECT_INFO, PROJECT_STATUS, TRASH_DIR, Project, link, project_status, read_note, slug,
+from .vault import (CONFLICT_RE, DELETED, PROJECT_INFO, PROJECT_ROLE, PROJECT_STATUS, TRASH_DIR, Project, link, project_role, project_status, read_note, slug,
                     to_date, unlink, write_note)
 from .wbs_tree import MAX_DEPTH, depth_of, resolve_parents
 
@@ -55,7 +55,7 @@ def project(cfg: dict, name: str | None = None) -> Project:
 def list_projects(cfg: dict) -> list[dict]:
     gone = deleted_project_names(cfg)
     root = Path(cfg["vault_dir"])
-    return [{"name": n, "status": project_status(root / n)} for n in cfg.get("projects", {}) if n not in gone]
+    return [{"name": n, "status": project_status(root / n), "role": project_role(root / n)} for n in cfg.get("projects", {}) if n not in gone]
 
 
 # ---------------- 시작 화면: 새 프로젝트 만들기 / 기존 프로젝트 들어가기 ----------------
@@ -90,7 +90,8 @@ def all_projects(cfg: dict) -> list[dict]:
         log = d / "log.md"
         stamp = dt.datetime.fromtimestamp((log if log.exists() else d).stat().st_mtime).strftime("%Y-%m-%d %H:%M")
         st = project_status(d)
-        out.append({"name": d.name, "title": meta.get("title") or d.name, "updated": stamp, "status": st, "status_label": PROJECT_STATUS[st]})
+        out.append({"name": d.name, "title": meta.get("title") or d.name, "updated": stamp, "status": st, "status_label": PROJECT_STATUS[st],
+                    "role": project_role(d)})
     return sorted(out, key=lambda x: x["updated"], reverse=True)
 
 
@@ -114,7 +115,7 @@ def ensure_project_files(cfg: dict, name: str) -> None:
 
 
 # 새 프로젝트: 이름 검사 → 같은 이름(대소문자 무시) 확인 → 볼트 폴더·파일 폴더 생성 → 이 PC 에 등록.
-def create_project(cfg: dict, name: str) -> str:
+def create_project(cfg: dict, name: str, role: str = "") -> str:
     """새 프로젝트: 볼트에 프로젝트 폴더를 만들고 이 PC에 등록. 만들어진 이름을 돌려줌."""
     require_writable(cfg)
     name = (name or "").strip()
@@ -127,7 +128,10 @@ def create_project(cfg: dict, name: str) -> str:
     p = Project(Path(cfg["vault_dir"]), name, {})
     again = p.root.is_dir() and project_status(p.root) == DELETED   # 예전에 지운 프로젝트와 같은 이름 → 묘비를 '진행중'으로 되돌려 새로 시작
     p.init()
-    _write_project_info(p, "active", "", dt.date.today(), "다시 만듦 (예전 노트는 .삭제됨 보관함에)" if again else "만듦")
+    if role and role not in PROJECT_ROLE:
+        raise SystemExit("우리 역할은 수주·발주 중 하나만 고를 수 있어요.")
+    _write_project_info(p, "active", "", dt.date.today(), ("다시 만듦 (예전 노트는 .삭제됨 보관함에)" if again else "만듦")
+                        + (f" · 우리 역할 {PROJECT_ROLE[role]}" if role else ""), role=role)
     ensure_project_files(cfg, name)
     register_project(cfg, name)
     return name
@@ -135,10 +139,12 @@ def create_project(cfg: dict, name: str) -> str:
 
 # ---------------- 프로젝트 상태 (진행중 · 중단 · 완료) / 삭제 ----------------
 # 상태 노트(wbs/프로젝트.md)를 고치고 본문 '상태 이력'에 한 줄 남긴다. 동기화로 팀원에게도 전달된다.
-def _write_project_info(p: Project, status: str, by: str, today: dt.date, line: str) -> None:
+def _write_project_info(p: Project, status: str, by: str, today: dt.date, line: str, role: str | None = None) -> None:
     got = p.get(*PROJECT_INFO)
     meta, body = got if got else ({}, f"# {p.name} 프로젝트 정보\n\n## 상태 이력\n")
     meta = {**meta, "type": "project_info", "status": status, "updated": today.isoformat(), "by": by}
+    if role is not None:
+        meta = {k: v for k, v in meta.items() if k != "role"} | ({"role": role} if role else {})
     p.put(*PROJECT_INFO, meta, body + f"- {today.isoformat()} {line}" + (f" by {by}" if by else "") + "\n")
 
 
@@ -169,6 +175,23 @@ def set_project_status(cfg: dict, name: str, status: str, by: str, today: dt.dat
     _write_project_info(p, status, by, today, f"상태 변경: {change}")
     p.log(f"프로젝트 상태 변경: {change} (by {by})", today)
     return f"{d.name}: {change}"
+
+
+# 우리 역할 바꾸기 (수주·발주·''=정하지 않음). 표준양식 목록이 이 역할에 맞는 양식부터 보여 준다.
+def set_project_role(cfg: dict, name: str, role: str, by: str, today: dt.date) -> str:
+    """이 프로젝트에서 우리 회사가 수주처인지 발주처인지 정하고 이력에 남김."""
+    require_writable(cfg)
+    role = (role or "").strip()
+    if role and role not in PROJECT_ROLE:
+        raise SystemExit("우리 역할은 수주·발주 중 하나만 고를 수 있어요.")
+    d = _live_project_dir(cfg, name)
+    old = project_role(d)
+    if old == role:
+        return f"{d.name}: 이미 그렇게 정해져 있어요."
+    p = Project(Path(cfg["vault_dir"]), d.name, {})
+    label = lambda r: PROJECT_ROLE.get(r, "정하지 않음")
+    _write_project_info(p, project_status(d), (by or "").strip(), today, f"우리 역할: {label(old)} → {label(role)}", role=role)
+    return f"{d.name}: 우리 역할 {label(role)}"
 
 
 # 프로젝트 삭제. 되돌릴 수 있게 지우지 않고 옮긴다:

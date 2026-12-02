@@ -521,4 +521,6 @@ def create_app(db_path=None):
     def home(): return FileResponse(static/'index.html')
     from .automation import mount_automation
     mount_automation(app,db_path)
+    from .chat_window import mount_chat_window
+    mount_chat_window(app,db_path)
     return app

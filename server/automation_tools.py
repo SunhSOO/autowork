@@ -382,9 +382,19 @@ def run_ai_eval(ctx,a):
     return ctx.post('api/ai/run',p=ctx.project(a),model=a['model'],days=a.get('days'))
 
 
-@tool('work_create_project','새 일봄 프로젝트를 만듭니다.',{'name':{'type':'string','minLength':1,'maxLength':60}},['name'],write=True)
+ROLE={'type':'string','enum':['수주','발주',''],'description':'이 프로젝트에서 우리 회사의 역할. 수주=우리가 일을 받아 수행, 발주=우리가 업체에 맡김, 빈 값=정하지 않음'}
+
+
+@tool('work_create_project','새 일봄 프로젝트를 만듭니다. 우리 역할(수주·발주)을 알면 role에 넣습니다(표준양식을 이 역할에 맞춰 보여 줌).',
+      {'name':{'type':'string','minLength':1,'maxLength':60},'role':ROLE},['name'],write=True)
 def create_project(ctx,a):
-    return ctx.post('api/project/create',name=a['name'])
+    return ctx.post('api/project/create',name=a['name'],role=a.get('role') or '')
+
+
+@tool('work_set_project_role','프로젝트에서 우리 회사의 역할(수주처·발주처)을 정합니다. 표준양식 목록이 이 역할에 맞춰집니다.',
+      {'project':PROJECT,'role':ROLE},['project','role'],write=True)
+def set_project_role(ctx,a):
+    return ctx.post('api/project/role',name=ctx.project(a),role=a.get('role') or '',by=ctx.user['name'])
 
 
 @tool('work_set_project_status','프로젝트 상태를 진행 중(active)·중단(paused)·완료(done)로 바꿉니다. 삭제는 웹 화면에서만 할 수 있습니다.',

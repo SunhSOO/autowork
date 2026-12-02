@@ -143,6 +143,25 @@ partial class Setup {
     static Dictionary<string,object> Credential(string path) {
         return Read(Utf8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)));
     }
+    // 이 PC의 Codex가 받아 둔 모델 목록(~/.codex/models_cache.json 중 목록에 보이는 것). 대화창의 모델 고르기에 쓴다.
+    static Dictionary<string,object> PcModels() {
+        var all=new Dictionary<string,object>();
+        try {
+            string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@".codex\models_cache.json");
+            if(!File.Exists(cache) || new FileInfo(cache).Length>5000000) return all;
+            var data=Read(File.ReadAllText(cache,Utf8)); var list=data.ContainsKey("models")?data["models"] as object[]:null;
+            if(list==null) return all;
+            var codex=new List<object>();
+            foreach(var raw in list) {
+                var m=raw as Dictionary<string,object>; if(m==null || !m.ContainsKey("slug")) continue;
+                if(m.ContainsKey("visibility") && S(m,"visibility")!="list") continue;
+                codex.Add(new Dictionary<string,object>{{"slug",S(m,"slug")},{"name",m.ContainsKey("display_name")?S(m,"display_name"):S(m,"slug")}});
+                if(codex.Count>=30) break;
+            }
+            if(codex.Count>0) all["codex"]=codex;
+        } catch { }
+        return all;
+    }
     static object WorkerApi(Dictionary<string,object> config,string route,object body) {
         return Api(S(config,"url"),S(config,"token"),"/api/automation/worker/"+route,body);
     }
@@ -150,21 +169,22 @@ partial class Setup {
         using(var mutex=new Mutex(false,WorkerKey)) {
             bool held=false; try { held=mutex.WaitOne(0); } catch(AbandonedMutexException) { held=true; }
             if(!held) return 0;
+            StartChatTray(credential);   // 알림 영역 아이콘·Ctrl+Alt+Space 대화창 (ChatWindow.cs)
             try {
                 using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,WorkerKey+"-stop")) {
-                    DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false;
+                    DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false; var models=new Dictionary<string,object>();
                     while(!stop.WaitOne(0)) {
                         try {
-                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(FindClaude()); ready=engines.Values.Any(x=>x.Ready); checkedAt=DateTime.UtcNow; }
+                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(FindClaude()); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
                             var config=Credential(credential);
                             // 서버는 이 PC에서 준비된 AI(engines)에 맞는 일만 넘겨준다.
-                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready) }));
+                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models }));
                             if(reply["job"]!=null) RunJob(config,credential,engines,Obj(reply["job"]),stop);
                         } catch { /* Retry on network loss; never write credentials or prompt text to a log. */ }
                         if(stop.WaitOne(5000)) break;
                     }
                 }
-            } finally { mutex.ReleaseMutex(); }
+            } finally { StopChatTray(); mutex.ReleaseMutex(); }
         }
         return 0;
     }
@@ -212,6 +232,9 @@ partial class Setup {
             // 대화창에서 고른 모델(서버가 허용 목록으로 확인한 값). 비어 있으면 그 AI의 기본 모델.
             string model=job.ContainsKey("model")?S(job,"model"):"";
             if(!System.Text.RegularExpressions.Regex.IsMatch(model??"","^[A-Za-z0-9._-]{1,60}$")) model="";
+            // 노력(생각 깊이): Claude Code --effort, Codex model_reasoning_effort. 서버가 허용 목록으로 확인한 값.
+            string effort=job.ContainsKey("effort")?S(job,"effort"):"";
+            if(!System.Text.RegularExpressions.Regex.IsMatch(effort??"","^[a-z]{1,10}$")) effort="";
             if(kind=="codex") {
                 // Codex: 내 설정(다른 MCP 서버 등)은 읽지 않고, 셸·브라우저·화면 조작 도구를 끄고, 업무 도구(gailab)만 붙인다.
                 // 업무 도구는 미리 승인한다(승인 정책 never 에서는 승인 없는 도구 호출이 거부된다). 어떤 도구를 쓸 수 있는지는 서버가 에이전트 권한으로 정한다.
@@ -222,6 +245,7 @@ partial class Setup {
                     "-c","mcp_servers.gailab.command="+Toml(self),"-c","mcp_servers.gailab.default_tools_approval_mode=\"approve\"","-c","mcp_servers.gailab.args=["+String.Join(",",mcpArgs.Select(Toml))+"]",
                     "-c","developer_instructions="+Toml(S(job,"system_prompt")),"-o",last,"-"};
                 if(model!="") args.InsertRange(1,new[]{"-m",model});
+                if(effort!="") args.InsertRange(1,new[]{"-c","model_reasoning_effort="+Toml(effort)});
                 proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
                 WriteInput(proc,S(job,"message"));
                 bool finished=false; string failure=null; string line;
@@ -278,6 +302,7 @@ partial class Setup {
                 File.WriteAllText(prompt,S(job,"system_prompt"),Utf8);
                 var args=new List<string>{"-p","--output-format","stream-json","--verbose","--include-partial-messages","--mcp-config",conf,"--strict-mcp-config","--tools","","--allowedTools","mcp__gailab","--disable-slash-commands",Convert.ToBoolean(job["resume"])?"--resume":"--session-id",sid,"--append-system-prompt-file",prompt};
                 if(model!="") args.AddRange(new[]{"--model",model});
+                if(effort!="") args.AddRange(new[]{"--effort",effort});
                 proc=Process.Start(start(args,workspace)); var errors=proc.StandardError.ReadToEndAsync();
                 WriteInput(proc,S(job,"message"));
                 Dictionary<string,object> final=null; bool connected=false; string line;

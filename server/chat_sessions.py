@@ -2,7 +2,7 @@
 
 - 대화 하나 = conversation 번호 하나. 질문마다 automation_jobs 한 줄이 쌓이고, 같은 번호끼리 묶어 목록·다시 열기·지우기를 한다.
   (예전 줄은 conversation 이 비어 있어 Claude 세션 번호로 묶는다.)
-- 대화마다 AI(Claude·Codex·Gemini)와 모델을 고른다. 모델은 연결 프로그램 2.7.0부터 PC에서 쓰인다(그 전 것은 무시하고 기본 모델로 답한다).
+- 대화마다 AI(Claude·Codex·Gemini)와 모델·노력을 고른다. 모델은 연결 프로그램 2.7.0부터, 노력은 2.8.0부터 PC에서 쓰인다(그 전 것은 무시하고 기본으로 답한다).
 - Claude가 아니거나 다른 PC에서 이어 묻는 등 AI가 앞 대화를 기억하지 못할 때는 앞 대화를 지시문에 붙여 준다.
 """
 import re
@@ -15,27 +15,65 @@ from .db import connection
 from .security import authenticate
 from .setup_packages import version_tuple
 
-# AI마다 고를 수 있는 모델. '' = 그 AI의 기본 모델(PC의 설정). Claude Code는 별칭(opus·sonnet·haiku)을 받는다.
+# AI마다 고를 수 있는 모델. '' = 그 AI의 기본 모델(PC의 설정). Claude Code는 별칭(fable·opus·sonnet·haiku)을 받는다.
+# Codex는 PC의 Codex가 받아 둔 모델 목록(~/.codex/models_cache.json)을 연결 프로그램 2.8.0부터 알려 주고, 그 전에는 아래 목록을 쓴다.
 MODELS = {
-    'claude': [('', '기본'), ('opus', 'Opus — 가장 꼼꼼함'), ('sonnet', 'Sonnet — 빠르고 균형'), ('haiku', 'Haiku — 가장 빠름')],
-    'codex': [('', '기본')],
+    'claude': [('', '기본'), ('fable', 'Fable 5.2'), ('opus', 'Opus 5.5'), ('sonnet', 'Sonnet 5.5'), ('haiku', 'Haiku 5.5 — 가장 빠름')],
+    'codex': [('', '기본'), ('gpt-6.2-astra', 'GPT-6.2-Astra — 가장 뛰어남'), ('gpt-6.2-sol', 'GPT-6.2-Sol — 빠르고 균형'),
+              ('gpt-6.1-terra', 'GPT-6.1 Terra — 그림·화면 이해'), ('gpt-6.1-sol', 'GPT-6.1-Sol'), ('gpt-6-astra', 'GPT-6-Astra'),
+              ('gpt-6-sol', 'GPT-6-Sol'), ('gpt-6-luna', 'GPT-6-Luna — 가볍고 빠름')],
     'gemini': [('', '기본')],
 }
-MODEL_CONNECTOR = '2.7.0'   # 모델을 PC에 넘기는 연결 프로그램 버전
+# 생각을 얼마나 깊게 할지(노력). Claude Code --effort, Codex model_reasoning_effort. Gemini CLI는 받지 않는다.
+EFFORT_NAMES = {'': '기본', 'low': '낮음', 'medium': '보통', 'high': '높음', 'xhigh': '매우 높음', 'max': '최대'}
+EFFORTS = {'claude': ['low', 'medium', 'high', 'xhigh', 'max'], 'codex': ['low', 'medium', 'high', 'xhigh', 'max'], 'gemini': []}
+MODEL_CONNECTOR = '2.7.0'    # 모델을 PC에 넘기는 연결 프로그램 버전
+EFFORT_CONNECTOR = '2.8.0'   # 노력을 넘기고 Codex 모델 목록을 알려 주는 연결 프로그램 버전
+SLUG = re.compile(r'^[A-Za-z0-9._-]{1,60}$')
 CID = re.compile(r'^[A-Za-z0-9-]{8,64}$')
 NOTE = re.compile(r'^(\[시스템 알림\][^\n]*\n)+\n?')
 HISTORY_MAX = 6000
 
 
-def model_value(engine, model):
+def reported_models(c, user_id):
+    """연결 프로그램 2.8.0이 알려 준 이 PC의 AI별 모델 목록. {'codex': [(slug, 이름), ...]}"""
+    import json
+    row = c.execute('SELECT models FROM automation_workers WHERE user_id=?', (user_id,)).fetchone()
+    try: data = json.loads(row['models'] or '{}') if row else {}
+    except (ValueError, TypeError): data = {}
+    out = {}
+    for engine, items in (data.items() if isinstance(data, dict) else []):
+        if engine not in MODELS or not isinstance(items, list): continue
+        out[engine] = [(str(m.get('slug')), str(m.get('name') or m.get('slug'))[:60]) for m in items[:40]
+                       if isinstance(m, dict) and SLUG.match(str(m.get('slug') or ''))]
+    return out
+
+
+def model_list(c, user_id, engine):
+    """고를 수 있는 모델: PC가 알려 준 목록이 있으면 그것(우리 목록에 있는 모델은 우리 설명을 씀), 없으면 우리 목록."""
+    ours = dict(MODELS.get(engine, []))
+    pc = reported_models(c, user_id).get(engine) if c is not None else None
+    if not pc: return MODELS.get(engine, [])
+    return [('', '기본')] + [(slug, ours.get(slug) or name) for slug, name in pc if slug]
+
+
+def model_value(engine, model, c=None, user_id=None):
     model = model or ''
-    if model not in {k for k, _ in MODELS.get(engine, [])}:
+    if model not in {k for k, _ in model_list(c, user_id, engine)} | {k for k, _ in MODELS.get(engine, [])}:
         raise HTTPException(422, f'{agents.ENGINES.get(engine, engine)}에서 고를 수 없는 모델이에요.')
     return model
 
 
-def model_label(engine, model):
-    return dict(MODELS.get(engine, [])).get(model or '', model or '기본').split(' — ')[0]
+def effort_value(engine, effort):
+    effort = effort or ''
+    if effort and effort not in EFFORTS.get(engine, []):
+        raise HTTPException(422, f'{agents.ENGINES.get(engine, engine)}에서 고를 수 없는 노력 단계예요.')
+    return effort
+
+
+def model_label(engine, model, effort=''):
+    name = dict(MODELS.get(engine, [])).get(model or '', model or '기본').split(' — ')[0]
+    return name + (f' · 노력 {EFFORT_NAMES.get(effort, effort)}' if effort else '')
 
 
 def conversation_value(value):
@@ -69,7 +107,7 @@ def answer_of(events):
 
 
 def _rows(c, user):
-    return c.execute("SELECT id,COALESCE(conversation,session) cid,project,message,created,status,engine,model,events FROM automation_jobs "
+    return c.execute("SELECT id,COALESCE(conversation,session) cid,project,message,created,status,engine,model,effort,events FROM automation_jobs "
                      "WHERE user_id=? AND agent_task_id IS NULL ORDER BY created", (user['id'],)).fetchall()
 
 
@@ -78,10 +116,10 @@ def sessions(c, user, query='', limit=80):
     for r in _rows(c, user):
         if not r['cid']: continue
         g = groups.setdefault(r['cid'], {'id': r['cid'], 'project': r['project'] or '', 'title': '', 'first': r['created'], 'last': r['created'], 'turns': 0,
-                                         'engine': r['engine'] or 'claude', 'model': r['model'] or '', 'busy': False, 'text': ''})
+                                         'engine': r['engine'] or 'claude', 'model': r['model'] or '', 'effort': r['effort'] or '', 'busy': False, 'text': ''})
         q = clean(r['message'])
         if not g['title']: g['title'] = (q.strip().splitlines() or [''])[0][:60] or '(빈 질문)'
-        g['last'] = r['created']; g['turns'] += 1; g['engine'] = r['engine'] or 'claude'; g['model'] = r['model'] or ''
+        g['last'] = r['created']; g['turns'] += 1; g['engine'] = r['engine'] or 'claude'; g['model'] = r['model'] or ''; g['effort'] = r['effort'] or ''
         g['busy'] = g['busy'] or r['status'] in ('queued', 'running')
         if query: g['text'] += '\n' + q
     out = sorted(groups.values(), key=lambda g: g['last'], reverse=True)
@@ -89,7 +127,7 @@ def sessions(c, user, query='', limit=80):
         needle = query.strip().lower()
         out = [g for g in out if needle in g['title'].lower() or needle in g['text'].lower() or needle in g['project'].lower()]
     for g in out:
-        g.pop('text'); g['ai'] = agents.ENGINES.get(g['engine'], g['engine']) + ' · ' + model_label(g['engine'], g['model'])
+        g.pop('text'); g['ai'] = agents.ENGINES.get(g['engine'], g['engine']) + ' · ' + model_label(g['engine'], g['model'], g['effort'])
     return out[:limit]
 
 
@@ -100,10 +138,10 @@ def turns(c, user, cid):
     for r in rows:
         text, tools, err, actions = answer_of(r['events'])
         out.append({'q': clean(r['message']), 'a': text, 'tools': tools, 'err': err, 'actions': actions, 'status': r['status'], 'created': r['created'],
-                    'engine': r['engine'] or 'claude', 'model': r['model'] or ''})
+                    'engine': r['engine'] or 'claude', 'model': r['model'] or '', 'effort': r['effort'] or ''})
     last = c.execute("SELECT session FROM automation_jobs WHERE id=?", (rows[-1]['id'],)).fetchone()
     return {'id': cid, 'project': rows[0]['project'] or '', 'session': last['session'] if last else '', 'turns': out,
-            'engine': rows[-1]['engine'] or 'claude', 'model': rows[-1]['model'] or ''}
+            'engine': rows[-1]['engine'] or 'claude', 'model': rows[-1]['model'] or '', 'effort': rows[-1]['effort'] or ''}
 
 
 def history_block(c, user, cid):
@@ -122,11 +160,16 @@ def history_block(c, user, cid):
 def options(c, user):
     ready = agents.worker_engines(c, user['id'])
     version = worker_version(c, user['id'])
+    at_least = lambda v: bool(version) and version_tuple(version) >= version_tuple(v)
     return {'engines': [{'key': k, 'name': v, 'ready': ready.get(k, False), 'help': agents.ENGINE_HELP[k],
-                         'models': [{'key': m, 'name': n} for m, n in MODELS[k]]} for k, v in agents.ENGINES.items()],
-            'default': {'engine': agents.lead_engine(c, user), 'model': ''},
-            'model_choice': bool(version) and version_tuple(version) >= version_tuple(MODEL_CONNECTOR),
-            'model_connector': MODEL_CONNECTOR}
+                         'models': [{'key': m, 'name': n} for m, n in model_list(c, user['id'], k)],
+                         'efforts': [{'key': e, 'name': EFFORT_NAMES[e]} for e in [''] + EFFORTS[k]] if EFFORTS[k] else []}
+                        for k, v in agents.ENGINES.items()],
+            'default': {'engine': agents.lead_engine(c, user), 'model': '', 'effort': ''},
+            'pc': any(ready.values()),            # 지금 PC 연결이 켜져 있고 쓸 수 있는 AI가 있는가
+            'version': version or '',             # 켜져 있는 연결 프로그램 버전(꺼져 있으면 '')
+            'model_choice': at_least(MODEL_CONNECTOR), 'effort_choice': at_least(EFFORT_CONNECTOR),
+            'model_connector': MODEL_CONNECTOR, 'effort_connector': EFFORT_CONNECTOR}
 
 
 def mount_sessions(app, db_path):

@@ -84,7 +84,8 @@ class Jobs:
                 raise HTTPException(409,'이전 질문을 처리하고 있어요. 완료 후 다시 질문하세요.')
             # 대화창에서 고른 AI·모델(없으면 대표 에이전트의 AI, 기본 모델). 대화 번호(conversation)로 질문들을 한 대화로 묶는다.
             engine=body.get('engine') if body.get('engine') in agents.ENGINES else agents.lead_engine(c,user)
-            model=chat_sessions.model_value(engine,body.get('model'))
+            model=chat_sessions.model_value(engine,body.get('model'),c,user['id'])
+            effort=chat_sessions.effort_value(engine,body.get('effort'))
             cid=chat_sessions.conversation_value(body.get('conversation')) or str(uuid.uuid4())
             if not agents.worker_engines(c,user['id']).get(engine):
                 raise HTTPException(409,f"내 PC에서 {agents.ENGINES[engine]}를 쓸 수 없어요. 대화창 아래에서 PC에 준비된 AI를 고르거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
@@ -95,8 +96,8 @@ class Jobs:
                 sid=str(uuid.uuid4())
                 prompt+=chat_sessions.history_block(c,user,cid)   # AI가 앞 대화를 기억하지 못하면 앞부분을 붙인다
             jid=uuid.uuid4().hex
-            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,engine,model,conversation) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine,model,cid))
+            c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,engine,model,conversation,effort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine,model,cid,effort))
         return {'id':jid,'session':sid,'conversation':cid}
 
     def tool(self,job,user,name=None,args=None,base=''):
@@ -183,6 +184,9 @@ def mount_jobs(app,db_path,runtime):
                     engines=agents.reported_engines(body.get('engines'),ready)
                     c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,seen=excluded.seen,ready=excluded.ready,engines=excluded.engines',
                         (user['id'],cid,time.time(),int(ready),json.dumps(engines)))
+                    # 연결 프로그램 2.8.0은 이 PC의 AI가 아는 모델 목록(Codex)을 같이 보낸다.
+                    if isinstance(body.get('models'),dict):
+                        c.execute('UPDATE automation_workers SET models=? WHERE user_id=?',(json.dumps(body['models'],ensure_ascii=False)[:20000],user['id']))
                     row=c.execute("SELECT * FROM automation_jobs WHERE user_id=? AND connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",
                         (user['id'],cid,time.time()-900)).fetchone() if ready else None
                     if row and not engines.get(row['engine'] or 'claude'): row=None   # 이 PC에서 못 쓰는 AI의 대화는 넘기지 않는다
@@ -191,7 +195,7 @@ def mount_jobs(app,db_path,runtime):
                     elif ready:
                         # 대화가 없으면 에이전트에게 맡긴 일을 하나 가져간다.
                         agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid,engines)
-                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model')} if row else None},None,user
+                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model','effort') if k in row.keys()} if row else None},None,user
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
                 if action=='event':
                     event=body.get('event')

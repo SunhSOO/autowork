@@ -111,8 +111,10 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cx-box textarea{width:100%;box-sizing:border-box;border:0;outline:0;resize:none;font:inherit;font-size:14.5px;line-height:1.6;min-height:26px;max-height:200px;padding:2px 0;background:transparent;overflow-y:auto}
   .cx-bar{display:flex;align-items:center;gap:8px;margin-top:6px}
   .cx-bar select{border:0;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;background:#f3f1f6;color:#4b4659;max-width:240px;cursor:pointer;outline:0}
+  .cx-bar select:disabled{cursor:not-allowed;opacity:.6}
   .cx-bar select:hover{background:#ebe8f1}
-  .cx-bar .hint{font-size:11.5px;color:#8a8597;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cx-bar .hint{font-size:11.5px;line-height:1.35;color:#8a8597;flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .cx-bar #cxModel{max-width:min(240px,44%)}.cx-bar #cxEffort{max-width:120px}
   .cx-bar .hint.warn{color:#a86b12}
   .cx-send{width:34px;height:34px;border-radius:50%;border:0;background:var(--ac);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none}
   .cx-send svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
@@ -125,26 +127,45 @@ function cxNewId(){const b=new Uint8Array(16);crypto.getRandomValues(b);return [
 function cxSel(){
   let v=null;try{v=JSON.parse(localStorage.getItem('gailab-chat-ai')||'null');}catch(e){}
   if(CHAT.ai)v=CHAT.ai;   // 다시 연 대화는 그 대화의 AI·모델로 잇는다(바꾸면 바뀐다)
-  return v&&v.engine?v:(CXOPT?.default||{engine:'claude',model:''});
+  return v&&v.engine?{effort:'',...v}:(CXOPT?.default||{engine:'claude',model:'',effort:''});
 }
 function cxAiName(s){
   const e=CXOPT?.engines.find(x=>x.key===s?.engine),m=e?.models.find(x=>x.key===(s?.model||''));
-  return `${e?.name||s?.engine||'Claude'} · ${(m?.name||s?.model||'기본').split(' — ')[0]}`;
+  const ef=s?.effort?e?.efforts?.find(x=>x.key===s.effort)?.name||s.effort:'';
+  return `${e?.name||s?.engine||'Claude'} · ${(m?.name||s?.model||'기본').split(' — ')[0]}${ef?' · 노력 '+ef:''}`;
 }
-function chatExtra(){if(!CHAT.cid)CHAT.cid=cxNewId();const s=cxSel();return {conversation:CHAT.cid,engine:s.engine,model:s.model||''};}
-async function cxLoadOptions(){try{const r=await fetch('/api/chat-sessions/options');if(r.ok)CXOPT=await r.json();}catch(e){}cxDrawPicker();}
+function chatExtra(){if(!CHAT.cid)CHAT.cid=cxNewId();const s=cxSel();return {conversation:CHAT.cid,engine:s.engine,model:s.model||'',effort:s.effort||''};}
+// 고를 수 있는 AI·모델은 PC 연결 상태에 따라 바뀐다 → 대화창을 열 때마다, PC가 꺼져 있으면 20초마다 다시 읽는다.
+let CXOPT_AT=0;
+async function cxLoadOptions(force){
+  if(!force&&CXOPT&&Date.now()-CXOPT_AT<10000)return cxDrawPicker();
+  try{const r=await fetch('/api/chat-sessions/options');if(r.ok){CXOPT=await r.json();CXOPT_AT=Date.now();}}catch(e){}cxDrawPicker();
+}
+setInterval(()=>{if(CXOPT&&!CXOPT.pc&&$('#cxModel')?.offsetParent)cxLoadOptions(true);},20000);
 function cxDrawPicker(){
-  const sel=$('#cxModel');if(!sel||!CXOPT)return;const cur=cxSel(),pcOn=CXOPT.engines.some(x=>x.ready);   // PC가 꺼져 있으면 막지 않고 위의 연결 안내만
-  sel.innerHTML=CXOPT.engines.map(e=>`<optgroup label="${esc(e.name)}${e.ready||!pcOn?'':' — 이 PC에서 준비 안 됨'}">${e.models.map(m=>{
-    const off=(pcOn&&!e.ready)||(m.key&&!CXOPT.model_choice);
-    return `<option value="${e.key}|${esc(m.key)}" ${off?'disabled':''} ${cur.engine===e.key&&(cur.model||'')===m.key?'selected':''}>${esc(e.name)} · ${esc(m.name)}${m.key&&!CXOPT.model_choice?' (새 연결 프로그램 필요)':''}</option>`;}).join('')}</optgroup>`).join('');
-  const e=CXOPT.engines.find(x=>x.key===cur.engine),h=$('#cxHint');if(!h)return;
-  if(!pcOn){h.className='hint';h.textContent='내 PC 연결이 켜지면 답해요';}
+  const sel=$('#cxModel');if(!sel||!CXOPT)return;const cur=cxSel(),pc=CXOPT.pc;
+  // PC가 꺼져 있으면(연결 프로그램 버전을 모름) 막지 않고 고르게 둔다. 켜져 있는데 예전 연결 프로그램이면 모델은 기본만.
+  const oldModel=pc&&!CXOPT.model_choice,oldEffort=pc&&!CXOPT.effort_choice;
+  sel.innerHTML=CXOPT.engines.map(e=>`<optgroup label="${esc(e.name)}${e.ready||!pc?'':' — 이 PC에서 준비 안 됨'}">${e.models.map(m=>{
+    const off=(pc&&!e.ready)||(m.key&&oldModel);
+    return `<option value="${e.key}|${esc(m.key)}" ${off?'disabled':''} ${cur.engine===e.key&&(cur.model||'')===m.key?'selected':''}>${esc(e.name)} · ${esc(m.name)}</option>`;}).join('')}</optgroup>`).join('');
+  const e=CXOPT.engines.find(x=>x.key===cur.engine),ef=$('#cxEffort');
+  if(ef){
+    const list=e?.efforts||[];ef.hidden=!list.length;ef.disabled=oldEffort;
+    ef.title=oldEffort?`노력은 연결 프로그램 ${CXOPT.effort_connector}부터 고를 수 있어요`:'생각을 얼마나 깊게 할지 — 높을수록 꼼꼼하지만 느려요';
+    ef.innerHTML=list.map(x=>`<option value="${x.key}" ${(cur.effort||'')===x.key?'selected':''}>노력 ${esc(x.name)}</option>`).join('');
+  }
+  const h=$('#cxHint');if(!h)return;h.onclick=null;h.style.cursor='';
+  if(!pc){h.className='hint';h.textContent='내 PC 연결이 켜지면 답해요';}
   else if(e&&!e.ready){h.className='hint warn';h.textContent=`${e.name}는 이 PC에서 준비가 안 됐어요: ${e.help}`;}
-  else if(!CXOPT.model_choice){h.className='hint';h.textContent=`모델 고르기는 연결 프로그램 ${CXOPT.model_connector}부터 돼요`;}
+  else if(oldModel||oldEffort){h.className='hint warn';h.textContent=`모델·노력을 고르려면 연결 프로그램을 다시 받으세요 (지금 ${CXOPT.version||'예전 버전'})`;
+    h.style.cursor='pointer';h.title='내 정보 · AI 연결에서 연결 프로그램 받기';h.onclick=()=>typeof go==='function'&&go('weekly','nav-account');}
   else{h.className='hint';h.textContent='';}
 }
-function cxPick(v){const [engine,model]=v.split('|');const s={engine,model:model||''};CHAT.ai=s;try{localStorage.setItem('gailab-chat-ai',JSON.stringify(s));}catch(e){}cxDrawPicker();}
+function cxSave(s){CHAT.ai=s;try{localStorage.setItem('gailab-chat-ai',JSON.stringify(s));}catch(e){}cxDrawPicker();}
+function cxPick(v){const [engine,model]=v.split('|'),old=cxSel(),e=CXOPT?.engines.find(x=>x.key===engine);
+  const effort=e?.efforts?.some(x=>x.key===old.effort)?old.effort:'';cxSave({engine,model:model||'',effort});}
+function cxEffort(v){cxSave({...cxSel(),effort:v||''});}
 // ---- 화면 열기 (답 아래 단추, 답 속 ilbom: 링크) ----
 function cxScreenOk(key){
   const s=CX_SCREENS[key];if(!s)return false;
@@ -192,8 +213,8 @@ async function cxOpen(id){
   if(CHAT.busy)return toast('답하는 중에는 다른 대화를 열 수 없어요.',true);
   if(id===CHAT.cid)return;
   let d;try{const r=await fetch('/api/chat-sessions/'+encodeURIComponent(id));if(!r.ok)throw 0;d=await r.json();}catch(e){return toast('대화를 열지 못했어요.',true);}
-  const msgs=[];d.turns.forEach(t=>{msgs.push({role:'u',text:t.q});msgs.push({role:'a',text:t.a||'',tools:t.tools||[],ai:{engine:t.engine,model:t.model},err:t.status==='done'?'':(t.err||(t.status==='error'?'답을 받지 못했어요':''))});});
-  CHAT={sid:d.session||'',cid:d.id,proj:d.project||'',msgs,busy:false,note:'',ai:{engine:d.engine,model:d.model||''}};
+  const msgs=[];d.turns.forEach(t=>{msgs.push({role:'u',text:t.q});msgs.push({role:'a',text:t.a||'',tools:t.tools||[],ai:{engine:t.engine,model:t.model,effort:t.effort||''},err:t.status==='done'?'':(t.err||(t.status==='error'?'답을 받지 못했어요':''))});});
+  CHAT={sid:d.session||'',cid:d.id,proj:d.project||'',msgs,busy:false,note:'',ai:{engine:d.engine,model:d.model||'',effort:d.effort||''}};
   chatPanelRender();if(window.innerWidth<760)cxSide(false);
 }
 async function cxDelete(id){
@@ -250,16 +271,16 @@ chatPanelRender=function(){
       <div class="row" style="gap:6px"><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
       <div id="cpSetup"></div><div id="chatLog" class="chat-log">${chatHtml()}</div>
       <div class="cx-foot"><div class="cx-box"><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)"></textarea>
-        <div class="cx-bar"><select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select><span class="hint" id="cxHint"></span>
+        <div class="cx-bar"><select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select><select id="cxEffort" onchange="cxEffort(this.value)" hidden></select><span class="hint" id="cxHint"></span>
         <button class="cx-send" id="chatSend" onclick="sendChat()" aria-label="보내기">${CX_SEND}</button></div></div>
         <div class="cx-note">AI 답은 틀릴 수 있어요. 바꾸는 일은 실행 전에 꼭 확인하세요.</div></div></section></div>`;
   const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();
   const el=$('#chatLog');if(el)el.scrollTop=CHAT.msgs.length?el.scrollHeight:0;   // 빈 대화는 맨 위(인사·예시)부터
-  if(!CXOPT)cxLoadOptions();
+  cxLoadOptions();
 };
 // 대화 목록은 패널을 열 때와 답이 끝날 때 새로 읽는다. 보낸 질문에는 그때 고른 AI·모델을 적어 둔다.
 const companyOpenChat=openChat;
-openChat=function(){companyOpenChat();cxLoadList();cxLoadOptions();};
+openChat=function(){companyOpenChat();cxLoadList();cxLoadOptions(true);};
 const companySendChat=sendChat;
 sendChat=async function(text){
   const before=CHAT.msgs.length,ai=cxSel();const run=companySendChat(text);
@@ -303,7 +324,7 @@ function homeDock(){
   const panel=$('#chatPanel'),body=$('#landing .lbody');if(!panel||!body)return;
   if(panel.parentElement!==body){body.prepend(panel);}
   if(!$('#cpProj'))chatPanelRender();else chatPanelTop();
-  cxLoadList();if(!CXOPT)cxLoadOptions();
+  cxLoadList();cxLoadOptions();
 }
 function homeUndock(){
   const panel=$('#chatPanel');if(!panel||!panel.closest('#landing'))return;
@@ -319,3 +340,37 @@ drawLanding=function(){
 // 처음 화면에서 나가면 대화창을 원래 자리(오른쪽 아래)로 돌려 놓는다.
 new MutationObserver(()=>{if(!$('#landing').classList.contains('show'))homeUndock();}).observe($('#landing'),{attributes:true,attributeFilter:['class']});
 if($('#landing')?.classList.contains('show')&&$('#landing .lbody'))homeDock();
+
+// ---- PC 대화창 (연결 프로그램 2.8.0의 알림 영역 아이콘·Ctrl+Alt+Space가 여는 대화 전용 창: /automation/?chat=solo) ----
+// 대화창만 창 가득 보이고, 화면 열기 단추는 같은 창 묶음의 새 창에서 일봄 전체 화면으로 연다.
+const CX_SOLO=new URLSearchParams(location.search).get('chat')==='solo';
+if(CX_SOLO){
+  document.body.classList.add('cx-solo');document.title='일봄 대화';
+  const st=document.createElement('style');
+  st.textContent=`body.cx-solo>*:not(#chatPanel):not(#toast):not(dialog){display:none!important}
+  body.cx-solo #chatPanel{display:block!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;margin:0!important}
+  body.cx-solo #chatPanel .cp-head [data-wide],body.cx-solo #chatPanel .cp-head [aria-label="닫기"]{display:none}
+  body.cx-solo.cx-auth>*:not(#chatPanel){display:revert!important}body.cx-solo.cx-auth #chatPanel{display:none!important}`;
+  document.head.appendChild(st);
+  homeDock=function(){const panel=$('#chatPanel');if(panel&&panel.closest('#landing'))$('#chatFab').before(panel);if(!CHATOPEN)openChat();else chatPanelTop();};
+  closeChat=function(){};   // 창을 닫는 것은 창의 ✕ 또는 단축키
+  cxGo=async function(key,proj){
+    try{localStorage.setItem('gailab-open-screen',JSON.stringify({key,proj:proj||CHAT.proj||'',at:Date.now()}));}catch(e){}
+    window.open('/automation/','_blank');
+  };
+  // 로그인 화면이 떠 있으면(세션 만료) 창 제목으로 알려 연결 프로그램이 새 입장 주소로 다시 열게 한다.
+  const watch=setInterval(()=>{
+    const auth=document.querySelector('#auth.show');
+    const loggedIn=typeof AUTH!=='undefined'&&AUTH?.user&&!AUTH.user.must_change;
+    document.body.classList.toggle('cx-auth',!!auth&&!loggedIn);
+    document.title=loggedIn||!AUTH?.enabled?'일봄 대화':'일봄 대화 · 로그인 필요';
+    if(loggedIn&&!CHATOPEN&&typeof openChat==='function'){homeDock();}
+  },400);
+  setTimeout(()=>clearInterval(watch),3600*1000*12);
+}else{
+  // PC 대화창에서 누른 화면 열기: 30초 안에 연 새 창이면 그 화면으로 간다.
+  (()=>{let want=null;try{want=JSON.parse(localStorage.getItem('gailab-open-screen')||'null');localStorage.removeItem('gailab-open-screen');}catch(e){}
+    if(!want||Date.now()-want.at>30000)return;
+    const t=setInterval(()=>{if(typeof AUTH!=='undefined'&&AUTH?.user&&typeof enterProject==='function'&&$('#landing')){clearInterval(t);CHAT.proj=want.proj;cxGo(want.key,want.proj);}},400);
+    setTimeout(()=>clearInterval(t),20000);})();
+}

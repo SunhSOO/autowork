@@ -385,7 +385,7 @@ def _ai_log_link(p, name: str, path) -> None:
 # 볼트(결정·작업·문서 노트)나 작업본을 바꾸는 요청. '조회 전용'이면 막는다.
 # 볼트나 작업본을 바꾸는 요청 경로. 조회 전용이면 막고, 성공하면 동기화를 예약한다 (act).
 # 새로 노트를 바꾸는 API 를 만들면 여기에 추가해야 조회 전용 차단과 자동 동기화가 적용된다.
-VAULT_WRITES = {"/api/project/create", "/api/project/status", "/api/project/delete", "/api/task-add", "/api/task-dates", "/api/upload", "/api/wbs/xlsx", "/api/wbs/phases", "/api/github/register", "/api/github/ignore", "/api/github/match", "/api/ai/scan", "/api/ai/add", "/api/ai/link", "/api/ai/log-link", "/api/ai/model", "/api/ai/run", "/api/confirm", "/api/reject",
+VAULT_WRITES = {"/api/project/create", "/api/project/status", "/api/project/role", "/api/project/delete", "/api/task-add", "/api/task-dates", "/api/upload", "/api/wbs/xlsx", "/api/wbs/phases", "/api/github/register", "/api/github/ignore", "/api/github/match", "/api/ai/scan", "/api/ai/add", "/api/ai/link", "/api/ai/log-link", "/api/ai/model", "/api/ai/run", "/api/confirm", "/api/reject",
                 "/api/task-status", "/api/task-owner", "/api/task-progress", "/api/task-parent", "/api/task-delete", "/api/chat/execute", "/api/draft",
                 "/api/export", "/api/file-export", "/api/submit"}
 
@@ -413,12 +413,14 @@ def _act(path: str, b: dict) -> dict:
         admin.require(b.get("token"))
     today = _today(b.get("today"))
     if path == "/api/project/create":
-        name = core.create_project(CFG, b.get("name"))
+        name = core.create_project(CFG, b.get("name"), b.get("role") or "")
         return {"message": f"「{name}」 프로젝트를 만들었어요.", "name": name}
     if path == "/api/project/enter":
         return {"name": core.enter_project(CFG, b.get("name") or "")}
     if path == "/api/project/status":   # 진행중·중단·완료
         return {"message": core.set_project_status(CFG, b.get("name") or "", b.get("status") or "", b.get("by") or "", today)}
+    if path == "/api/project/role":   # 우리 역할: 수주·발주
+        return {"message": core.set_project_role(CFG, b.get("name") or "", b.get("role") or "", b.get("by") or "", today)}
     if path == "/api/project/delete":   # 이름을 한 번 더 입력해야(confirm) 지운다
         return {"message": core.delete_project(CFG, b.get("name") or "", b.get("by") or "", today, b.get("confirm") or "")}
     if path in VAULT_WRITES and b.get("p") and core.project_status(Path(CFG["vault_dir"]) / str(b["p"])) == core.DELETED:

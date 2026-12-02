@@ -22,7 +22,7 @@ partial class Setup {
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
     // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-    const string Version = "2.7.0";
+    const string Version = "2.8.0";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
@@ -455,6 +455,8 @@ partial class Setup {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         if(args.Length==3 && args[0]=="--automation-mcp") { try { return Bridge(args[1],args[2]); } catch { return 1; } }
         if(args.Length==2 && args[0]=="--worker") return Worker(args[1]);
+        if(args.Length==2 && args[0]=="--chat") return OpenChatOnce(args[1]);
+        if(args.Length==2 && args[0]=="--test-chat-url") { try { var b=Utf8.GetBytes(ChatUrl(args[1])+"\n"); using(var o=Console.OpenStandardOutput()) o.Write(b,0,b.Length); return 0; } catch { return 1; } }
         if(args.Length==3 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2]);
         if(args.Length==4 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2],args[3]);
         if(args.Length==2 && args[0]=="--mcp") { try { return Bridge(args[1]); } catch { return 1; } }

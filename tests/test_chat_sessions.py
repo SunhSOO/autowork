@@ -31,9 +31,9 @@ def test_sessions_list_open_continue_and_delete(env):
     e.post('/automation/api/project/create', json={'name': '세션 시험'})
     w = worker(app, e)
     opts = e.get('/api/chat-sessions/options').json()
-    assert opts['model_choice'] is True and opts['default'] == {'engine': 'claude', 'model': ''}
+    assert opts['model_choice'] is True and opts['default'] == {'engine': 'claude', 'model': '', 'effort': ''}
     claude = next(x for x in opts['engines'] if x['key'] == 'claude')
-    assert claude['ready'] and {m['key'] for m in claude['models']} == {'', 'opus', 'sonnet', 'haiku'}
+    assert claude['ready'] and {m['key'] for m in claude['models']} == {'', 'fable', 'opus', 'sonnet', 'haiku'}
     assert next(x for x in opts['engines'] if x['key'] == 'gemini')['ready'] is False
     # 첫 질문: Claude Sonnet. PC에 모델이 넘어간다.
     first, job = ask(e, w, '[시스템 알림] 카드 실행됨\n\n이번 주 현황 알려 줘', conversation=CID, engine='claude', model='sonnet')

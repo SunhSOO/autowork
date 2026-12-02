@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+// PC 대화창: 업무자동화 연결(--worker)이 켜져 있는 동안 알림 영역에 일봄 아이콘을 두고,
+// 아이콘을 누르거나 Ctrl+Alt+Space를 누르면 대화 전용 창(Edge 앱 창, 없으면 Chrome)을 열고 닫는다.
+// 창은 연결 키로 받은 1분짜리 입장 주소로 열려 따로 로그인하지 않는다(server/chat_window.py).
+partial class Setup {
+    const string ChatTitle = "일봄 대화";
+    static ChatHost chatHost;
+
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd,int id,uint modifiers,uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd,int id);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc,IntPtr param);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd,StringBuilder text,int max);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd,int cmd);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd,uint msg,IntPtr w,IntPtr l);
+    delegate bool EnumProc(IntPtr hWnd,IntPtr param);
+
+    // 알림 영역 아이콘과 단축키를 받는 보이지 않는 창. 연결(--worker)과 같은 프로세스의 UI 스레드에서 돈다.
+    class ChatHost : Form {
+        readonly string credential; NotifyIcon icon; DateTime launched=DateTime.MinValue; public bool HotkeyOn;
+        public ChatHost(string credential) {
+            this.credential=credential; ShowInTaskbar=false; FormBorderStyle=FormBorderStyle.None; Opacity=0; Size=new Size(1,1);
+            icon=new NotifyIcon{Text=ChatTitle,Visible=false};
+            try { icon.Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { icon.Icon=SystemIcons.Application; }
+            var menu=new ContextMenuStrip();
+            menu.Items.Add("대화창 열기·닫기",null,(s,e)=>Toggle());
+            menu.Items.Add("일봄 전체 화면 열기",null,(s,e)=>OpenFull());
+            icon.ContextMenuStrip=menu;
+            icon.MouseClick+=(s,e)=>{ if(e.Button==MouseButtons.Left) Toggle(); };
+        }
+        protected override void SetVisibleCore(bool value) { if(!IsHandleCreated) CreateHandle(); base.SetVisibleCore(false); }
+        protected override void OnHandleCreated(EventArgs e) {
+            base.OnHandleCreated(e);
+            HotkeyOn=RegisterHotKey(Handle,1,0x0002|0x0001|0x4000,0x20);   // Ctrl+Alt+Space, 누르고 있어도 한 번
+            icon.Text=HotkeyOn?ChatTitle+" (Ctrl+Alt+Space)":ChatTitle;
+            icon.Visible=true;
+        }
+        protected override void WndProc(ref Message m) { if(m.Msg==0x0312) Toggle(); base.WndProc(ref m); }
+        protected override void Dispose(bool disposing) {
+            if(disposing) { try { if(IsHandleCreated) UnregisterHotKey(Handle,1); } catch {} icon.Visible=false; icon.Dispose(); }
+            base.Dispose(disposing);
+        }
+        public void Quit() { icon.Visible=false; Close(); }
+        void Toggle() {
+            try {
+                IntPtr found=FindChat(); string title=found==IntPtr.Zero?"":Title(found);
+                if(found!=IntPtr.Zero && title.Contains("로그인 필요")) { PostMessage(found,0x0010,IntPtr.Zero,IntPtr.Zero); found=IntPtr.Zero; }   // 세션이 끝난 창은 닫고 새로 연다
+                if(found!=IntPtr.Zero) {
+                    if(GetForegroundWindow()==found && !IsIconic(found)) ShowWindow(found,6);   // 앞에 있으면 내린다
+                    else { ShowWindow(found,9); SetForegroundWindow(found); }
+                    return;
+                }
+                if((DateTime.UtcNow-launched).TotalSeconds<8) return;   // 여는 중(창 제목이 아직 없음)
+                launched=DateTime.UtcNow;
+                OpenWindow(ChatUrl(credential));
+            } catch(Exception ex) {
+                icon.ShowBalloonTip(5000,ChatTitle,"대화창을 열지 못했어요. 회사 서버 연결을 확인하세요. ("+ex.Message+")",ToolTipIcon.Warning);
+            }
+        }
+        void OpenFull() {
+            try { var config=Credential(credential); Process.Start(new ProcessStartInfo(S(config,"url").TrimEnd('/')+"/automation/"){UseShellExecute=true}); } catch {}
+        }
+        public void OpenWindow(string url) {
+            string browser=FindBrowser();
+            if(browser==null) { Process.Start(new ProcessStartInfo(url){UseShellExecute=true}); return; }
+            var area=Screen.PrimaryScreen.WorkingArea; int w=Math.Min(520,area.Width), h=Math.Min(820,area.Height);
+            string profile=Path.Combine(Path.GetDirectoryName(credential),"chatwindow"); Directory.CreateDirectory(profile);
+            var args=new[]{"--app="+url,"--user-data-dir="+profile,"--window-size="+w+","+h,"--window-position="+(area.Right-w-12)+","+Math.Max(area.Top,area.Bottom-h-12),
+                "--no-first-run","--no-default-browser-check","--disable-sync","--disable-features=Translate,msImplicitSignin,msEdgeSyncConsent,msEdgeSyncInfoBubble,msSigninPromo"};
+            Process.Start(new ProcessStartInfo(browser,String.Join(" ",args.Select(Quote))){UseShellExecute=false});
+        }
+    }
+
+    // 연결 키로 받은 1분짜리 한 번 쓰는 입장 주소 (server/chat_window.py).
+    static string ChatUrl(string credential) {
+        var config=Credential(credential);
+        string path=S(Obj(Api(S(config,"url"),S(config,"token"),"/api/connector/chat-login",new {})),"path");
+        if(!path.StartsWith("/chat/open?code=")) throw new Exception("입장 주소가 올바르지 않습니다.");
+        return S(config,"url").TrimEnd('/')+path;
+    }
+    // --chat <연결 파일>: 알림 영역 없이 대화창만 한 번 연다(바로 가기·지원용).
+    static int OpenChatOnce(string credential) {
+        try { using(var host=new ChatHost(credential)) host.OpenWindow(ChatUrl(credential)); return 0; } catch { return 1; }
+    }
+    static string Title(IntPtr hWnd) { var b=new StringBuilder(256); GetWindowText(hWnd,b,b.Capacity); return b.ToString(); }
+    static IntPtr FindChat() {
+        IntPtr hit=IntPtr.Zero;
+        EnumWindows((h,p)=>{ if(IsWindowVisible(h) && Title(h).StartsWith(ChatTitle)) { hit=h; return false; } return true; },IntPtr.Zero);
+        return hit;
+    }
+    static string FindBrowser() {
+        foreach(var exe in new[]{"msedge.exe","chrome.exe"}) {
+            foreach(var root in new[]{Registry.CurrentUser,Registry.LocalMachine}) {
+                try { using(var k=root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\"+exe)) { var v=k==null?null:Convert.ToString(k.GetValue("")); if(!String.IsNullOrEmpty(v) && File.Exists(v.Trim('"'))) return v.Trim('"'); } } catch {}
+            }
+        }
+        foreach(var dir in new[]{Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.ProgramFiles}) {
+            string p=Path.Combine(Environment.GetFolderPath(dir),@"Microsoft\Edge\Application\msedge.exe"); if(File.Exists(p)) return p;
+        }
+        return null;
+    }
+    // 연결(--worker)이 시작할 때 부른다. 아이콘이 어떤 이유로 실패해도 업무자동화 연결은 그대로 돈다.
+    static void StartChatTray(string credential) {
+        var ui=new Thread(()=>{
+            try {
+                Application.EnableVisualStyles();
+                using(var host=new ChatHost(credential)) { chatHost=host; Application.Run(host); }
+            } catch { } finally { chatHost=null; }
+        });
+        ui.SetApartmentState(ApartmentState.STA); ui.IsBackground=true; ui.Start();
+    }
+    static void StopChatTray() {
+        var host=chatHost; if(host==null) return;
+        try { host.BeginInvoke((Action)host.Quit); } catch { }
+    }
+}

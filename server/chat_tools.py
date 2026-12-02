@@ -29,13 +29,21 @@ def ui_resources():
 
 # ---------------- 문서 받기 ----------------
 @tool('work_list_forms', '표준용역체계 양식(86종)을 단계·이름으로 찾고 받기 링크(한글 hwpx·hwp, PDF, 엑셀)를 돌려줍니다. '
+      '우리가 수주처일 때와 발주처일 때 쓰는 양식이 다르다: role(수주·발주)을 주거나 project를 주면 그 프로젝트에 정해 둔 우리 역할로 거른다. '
       'query 없이 부르면 단계 목록과 단계별 양식 수만 돌려줍니다.',
       {'query': {'type': 'string', 'description': '양식 이름·번호·용도의 일부. 예: 착수계, 05-1, 검수'},
+       'role': {'type': 'string', 'enum': ['수주', '발주'], 'description': '우리 역할. 수주=우리가 일을 받아 수행, 발주=우리가 업체에 맡김'},
+       'project': {'type': 'string', 'description': '일봄 프로젝트 이름. 그 프로젝트의 우리 역할로 거른다(role이 있으면 role 우선)'},
        'stage': {'type': 'string', 'description': '단계 번호(00~08, 90, 99) 또는 이름. 예: 03, 착수'},
        'limit': {'type': 'integer', 'minimum': 1, 'maximum': 40, 'description': '기본 15'}})
 def list_forms(ctx, a):
     from .standard_forms import catalog
     data = catalog(); forms = data['forms']; query = (a.get('query') or '').strip(); stage = (a.get('stage') or '').strip()
+    role = a.get('role') if a.get('role') in ('수주', '발주') else ''
+    if not role and a.get('project'):
+        hit = [p for p in ctx.get('api/projects').get('projects', []) if p['name'] == ctx.project(a)]
+        role = hit[0].get('role', '') if hit else ''
+    if role: forms = [f for f in forms if role in f['sides']]
     if stage: forms = [f for f in forms if stage in (f['stage'], f['stage_name']) or (stage in f['stage_name'])]
     if query:
         words = query.lower().split()
@@ -44,11 +52,11 @@ def list_forms(ctx, a):
         counts = {}
         for f in forms: counts[f['stage']] = counts.get(f['stage'], 0) + 1
         return {'stages': [{'stage': k, 'name': v, 'forms': counts.get(k, 0)} for k, v in data['stages'].items()], 'total': len(forms),
-                'message': '찾을 양식 이름이나 단계를 query·stage에 넣어 다시 부르세요.'}
+                'role': role or '전체', 'message': '찾을 양식 이름이나 단계를 query·stage에 넣어 다시 부르세요.'}
     limit = a.get('limit') or 15
     shown = [{**pick(f, 'code', 'title', 'stage_name', 'use'), 'extra': f['extra'] or None,
               'download': {kind: ctx.link('form', {'rel': rel}) for kind, rel in f['files'].items() if kind != 'md'}} for f in forms[:limit]]
-    return {'total': len(forms), 'forms': shown, **({'more': len(forms) - limit} if len(forms) > limit else {})}
+    return {'total': len(forms), 'role': role or '전체', 'forms': shown, **({'more': len(forms) - limit} if len(forms) > limit else {})}
 
 
 @tool('work_weekly_standard_hwpx', '주간보고 종합보고를 표준용역체계 「05-1 주간보고」 한글(hwpx) 양식으로 만들어 받기 링크를 돌려줍니다. '

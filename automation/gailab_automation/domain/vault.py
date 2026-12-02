@@ -128,6 +128,8 @@ PROJECT_INFO = ("wbs", "프로젝트")
 # 프로젝트 상태 → 화면 이름. 'deleted' 는 지운 프로젝트의 흔적(묘비)이라 목록에서 빠지고, 동기화가 팀원 PC 에서도 지우게 한다.
 PROJECT_STATUS = {"active": "진행중", "paused": "중단", "done": "완료"}
 DELETED = "deleted"
+# 이 프로젝트에서 우리 회사의 역할 (표준용역체계 양식을 고를 때 씀). 비어 있으면 아직 정하지 않음.
+PROJECT_ROLE = {"수주": "수주처", "발주": "발주처"}
 
 
 # 프로젝트 폴더의 상태. 상태 노트가 없거나 읽을 수 없으면 '진행중' (이 기능 전에 만든 프로젝트).
@@ -142,6 +144,20 @@ def project_status(project_dir: Path) -> str:
         return "active"
     st = (meta or {}).get("status")
     return st if st in PROJECT_STATUS or st == DELETED else "active"
+
+
+# 프로젝트 폴더의 우리 역할 ('수주'·'발주'·''). 상태 노트의 role.
+def project_role(project_dir: Path) -> str:
+    """vault/<프로젝트>/wbs/프로젝트.md 의 role (수주·발주, 없으면 '')."""
+    f = Path(project_dir) / PROJECT_INFO[0] / f"{PROJECT_INFO[1]}.md"
+    if not f.is_file():
+        return ""
+    try:
+        meta, _ = read_note(f)
+    except (yaml.YAMLError, UnicodeDecodeError, OSError):
+        return ""
+    role = (meta or {}).get("role")
+    return role if role in PROJECT_ROLE else ""
 
 
 # 프로젝트 하나 = vault/<이름>/ 폴더. 노트를 읽고 쓰는 모든 접근은 이 클래스를 거친다.

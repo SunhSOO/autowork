@@ -21,6 +21,14 @@ GUIDE_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src '
              "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 
+def sides(use):
+    """양식의 「사용」 칸 → 그 양식을 쓰는 우리 역할. 예: '수주 (발주 시 업체에 요구)' → ['수주', '발주'], '공통' → 둘 다."""
+    use = (use or '').strip()
+    if use.startswith('수주'): return ['수주'] + (['발주'] if '발주 시' in use else [])
+    if use.startswith('발주'): return ['발주'] + (['수주'] if '수주 시' in use else [])
+    return ['수주', '발주']   # 공통·내부·적지 않음
+
+
 def forms_dir():
     return Path(os.environ.get('WEEKNOTE_FORMS_DIR') or ROOT / '표준용역체계_양식')
 
@@ -41,7 +49,7 @@ def _catalog(base):
                           ('xlsx', f'엑셀/{stem}.xlsx'), ('xlsx', f'엑셀/{stem}_별지.xlsx'), ('md', f'md/{stem}.md')]:
             if (base / rel).is_file() and kind not in files: files[kind] = rel
         out.append({'code': code, 'title': title, 'stage': code.split('-')[0], 'stage_name': STAGES.get(code.split('-')[0], ''),
-                    'use': use.group(1).strip() if use else '', 'files': files,
+                    'use': use.group(1).strip() if use else '', 'sides': sides(use.group(1) if use else ''), 'files': files,
                     'extra': '별지' if files.get('xlsx', '').endswith('_별지.xlsx') else ''})
     return out
 
