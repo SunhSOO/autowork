@@ -183,7 +183,7 @@ docRow=function(d){
     <span class="st ${d.status}">${DOCST[d.status]||esc(d.status)}</span>${d.stale?' <span class="stale">⚠ 재작성 필요</span>':''}
     <div class="muted" style="font-size:13px">${d.origin==='word'?`Word에서 가져옴: ${esc(d.original||'')}`:d.origin==='ai'?`개인 AI 작성 · ${esc(d.by||'')}`:`기준: ${Object.entries(d.based_on).map(([k,v])=>`${esc(k)} ${md(v)}`).join(', ')||'-'}`}${done?` · 한글 양식 <b>${esc(done)}</b>`:''}${verLink(d.versions)}</div>${bar}${subBadge(d.submitted)}</div>
     <div class="row">${d.hwpx?`<button class="btn sm ${pri('open')}" onclick="openDoc(${jsArg(d.name)})">한글로 열기 (받기)</button><button class="btn sm" onclick="openDoc(${jsArg(d.name)},true)">폴더 열기</button><button class="btn sm ${pri('submit')}" onclick="submitDoc({doc:${jsArg(d.name)}})" title="지금 작업본을 03_제출본에 복사하고 제출 기록을 남겨요">제출본 확정</button>`:''}
-    <button class="btn sm ${pri('conv')}" onclick="openPreview('doc',${jsArg(d.name)},${jsArg(d.preset)},${jsArg(d.name)})">${d.hwpx?'다시 변환':'한글 변환'}</button></div></div>`;
+    <button class="btn sm ${pri('conv')}" onclick="openPreview('doc',${jsArg(d.name)},${jsArg(d.preset)},${jsArg(d.name)})" title="글 내용은 그대로 두고 한글 양식의 모양(서식)만 입혀요. 표준양식의 칸을 채우려면 「이 양식으로 쓰기」">${d.hwpx?'다시 변환':'한글 서식으로 바꾸기'}</button></div></div>`;
 };
 // 「이 프로젝트에 필요한 양식」: 우리 역할에 맞는 표준양식과 미작성·작성 중·확정 (server/project_forms.py)
 let PF={project:'',data:null,at:0,busy:false,todo:false};

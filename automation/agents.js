@@ -126,10 +126,10 @@ function agRender(){
     <p class="sub">대표에게 맡기면 직접 하거나 팀원에게 나눠 맡기고, 결과는 「맡긴 일」에 남아요.</p></div>
     <div class="ag-pcline">${agPc()}</div></div>
   <div class="card ag-quick"><div class="top"><div class="ag-av">${esc(L.name.slice(0,1))}</div>
-    <div class="who"><b style="font-size:15px">${esc(L.name)}</b> ${/대표/.test(L.name)?'':'<span class="badge purple">대표</span> '}${agBadge(L,true)}
+    <div class="who"><b style="font-size:15px">대표 에이전트</b>${/의 대표$/.test(L.name)?'':` <span class="muted">· ${esc(L.name)}</span>`} ${agBadge(L,true)}
       <div class="muted" style="font-size:12.5px;margin-top:2px">${L.instructions?esc(L.instructions):'오른쪽 아래 대화창에서도 이 대표가 응대해요.'}</div></div>
     <button class="btn sm" onclick="agLeadEdit()">대표 설정</button></div>
-    <div class="ag-tochat"><p>일은 오른쪽 아래 <b>대화창</b>에서 맡겨요. 입력칸 아래에서 <b>맡겨 두기</b>를 고르고 보내면 ${esc(L.name)}(또는 고른 팀원)가 뒤에서 처리하고, 결과는 아래 「맡긴 일」과 대화창의 「맡긴 일」 탭에 남아요. 주고받으며 하려면 <b>바로 답</b>으로 보내요.</p></div>
+    <div class="ag-tochat"><p>일은 오른쪽 아래 <b>대화창</b>에서 맡겨요. 입력칸 아래에서 <b>맡겨 두기</b>를 고르고 보내면 대표 에이전트(또는 고른 팀원)가 뒤에서 처리하고, 결과는 아래 「맡긴 일」과 대화창의 「맡긴 일」 탭에 남아요. 주고받으며 하려면 <b>바로 답</b>으로 보내요.</p></div>
     <div class="ft"><span class="sp"></span><button class="btn sm" onclick="agOpenChat('', '', 'chat')">대화창에서 묻기</button><button class="btn sm pri" onclick="agOpenChat()">대화창에서 맡기기</button></div>
     <div class="ag-chips">${AG_EXAMPLES.map(x=>`<button onclick="agOpenChat(this.textContent)" title="대화창에 맡길 일로 넣어요">${esc(x)}</button>`).join('')}</div></div>
   <div class="ag-sec"><h3>분야별 팀 <span class="muted" style="font-weight:400;font-size:13px">${teams.length}팀 · 팀원 ${teams.reduce((n,t)=>n+t.agents.length,0)}명</span></h3>
@@ -225,8 +225,8 @@ function agTalk(){if(typeof openChat==='function'){if(!$('#proj').value)return t
 // 오른쪽 아래 대화창 = 대표 에이전트
 function agChatTitle(){
   if(!LEADNAME)return;
-  const f=$('#chatFab');if(f){f.title=LEADNAME+'에게 말하기 (대표 에이전트)';f.setAttribute('aria-label',f.title);}
-  const h=document.querySelector('#chatPanelBody .cp-head b');if(h&&h.textContent!==LEADNAME)h.textContent=LEADNAME;
+  // 화면에서는 늘 「대표 에이전트」로 부른다(직접 지은 이름이면 머리글 옆에 작게 — chat.js chatPanelRender)
+  const f=$('#chatFab');if(f){f.title='대표 에이전트에게 말하기';f.setAttribute('aria-label',f.title);}
 }
 new MutationObserver(agChatTitle).observe($('#chatPanelBody')||document.body,{childList:true,subtree:true});
 agLoad();

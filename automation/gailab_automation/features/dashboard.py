@@ -213,7 +213,7 @@ h1{{font-size:22px;margin:0}}h2{{font-size:16px;margin:0 0 12px}}.muted{{color:v
 .g-track{{position:relative;height:100%}}.g-track>*{{position:absolute}}
 .gl{{top:0;bottom:0;border-left:1px solid var(--ln)}}.tl{{top:0;bottom:0;border-left:1.5px dashed var(--wa);z-index:2}}
 .tick{{top:4px;transform:translateX(-50%);color:var(--mu);font-size:11px;white-space:nowrap}}.today-t{{color:var(--wa);top:0}}
-.bar{{top:9px;height:18px;border-radius:4px}}.bar-sum{{background:var(--gh);opacity:.8}}.g-sub{{font-weight:600}}.bar-done{{background:var(--ok);opacity:.55}}.bar-in_progress{{background:var(--ac)}}.bar-todo{{background:var(--ac);opacity:.35}}
+.bar{{top:9px;height:18px;border-radius:4px}}.bar-sum{{background:var(--gh);opacity:.8}}.g-sub{{font-weight:600}}.bar-done{{background:var(--ok) repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.55) 4px 6px);opacity:.75}}.bar-in_progress{{background:var(--ac)}}.bar-todo{{background:transparent;border:1.5px solid var(--ac);box-sizing:border-box}}
 .bar.late{{outline:2.5px solid var(--wa);outline-offset:-1px}}
 .ghost{{top:6px;height:24px;border:1.5px dashed var(--wa);border-radius:5px;z-index:1}}.ghost-end{{top:3px;height:30px;border-left:2px solid var(--wa);z-index:1}}
 .due,.chg{{top:10px;margin-left:6px;white-space:nowrap;font-size:11px;color:var(--mu)}}.chg{{color:var(--wa);font-size:12px;font-weight:600}}
@@ -236,8 +236,8 @@ details.more{{margin-top:8px;font-size:13px}}details.more summary{{cursor:pointe
 <div class="muted">기준일 {today} · 생성 {now}</div></div>
 <div class="kpis">{kpis}</div>
 <div class="box"><h2>WBS 일정</h2>{gantt}
-<div class="legend"><span><i style="background:var(--ac)"></i>진행 중</span><span><i style="background:var(--ac);opacity:.35"></i>시작 전</span>
-<span><i style="background:var(--ok);opacity:.55"></i>완료</span><span><i style="border:2px solid var(--wa)"></i>기한 초과</span>
+<div class="legend"><span><i style="background:var(--ac)"></i>진행 중 (채움)</span><span><i style="border:1.5px solid var(--ac);box-sizing:border-box"></i>시작 전 (테두리)</span>
+<span><i style="background:var(--ok) repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.55) 4px 6px);opacity:.75"></i>완료 (빗금)</span><span><i style="border:2px solid var(--wa)"></i>기한 초과</span>
 <span><i style="border:1.5px dashed var(--wa)"></i>변경 전 기한</span><span><i style="background:var(--gh);height:6px"></i>상위 작업(하위 일정의 범위)</span></div></div>
 <div class="grid2"><div class="box"><h2>현재 기준 (확정된 결정) <span class="muted" style="font-size:12px;font-weight:400">최근 확정순</span></h2>{cards}</div>
 <div class="stack"><div class="box"><h2>확인 필요 <span class="muted" style="font-size:12px;font-weight:400">마감 임박순 상위 4건</span></h2><ul class="todo">{todo}</ul></div>

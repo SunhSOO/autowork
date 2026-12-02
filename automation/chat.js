@@ -292,7 +292,7 @@ chatPanelRender=function(){
       <div class="cx-stabs" role="tablist"><button role="tab" class="${CXTAB==='chat'?'on':''}" aria-selected="${CXTAB==='chat'}" onclick="cxTab('chat')">대화</button><button role="tab" class="${CXTAB==='tasks'?'on':''}" aria-selected="${CXTAB==='tasks'}" onclick="cxTab('tasks')">맡긴 일 <span id="cxTaskN"></span></button></div>
       <input type="search" placeholder="대화 찾기" value="${esc(CXQ)}" oninput="cxSearch(this.value)" ${CXTAB==='tasks'?'hidden':''}></div><div class="cx-list" id="cxList"></div></aside>
     <section class="cx-main"><div class="cp-head"><button class="cx-tog" onclick="cxSide()" title="대화 목록 보기·숨기기" aria-label="대화 목록">☰</button>
-      <div class="who"><b>${esc(LEADNAME||'대표 에이전트')}</b><div class="muted" id="cpProj"></div></div>
+      <div class="who"><b>대표 에이전트</b>${LEADNAME&&!/의 대표$/.test(LEADNAME)?` <span class="muted" style="font-weight:400">· ${esc(LEADNAME)}</span>`:''}<div class="muted" id="cpProj"></div></div>
       <div class="row" style="gap:6px"><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
       <div id="cpSetup"></div><div id="chatLog" class="chat-log">${chatHtml()}</div>
       <div class="cx-foot"><div class="cx-box" id="cxBox"><div class="cx-ctx" id="cxCtx"></div><div class="cx-files" id="cxFiles"></div><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)" onpaste="cxPaste(event)"></textarea>
@@ -634,7 +634,7 @@ function cxDrawMode(){
   document.querySelectorAll('.cx-mode button').forEach(b=>{const on=b.dataset.m===CXMODE;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
   $('#cxBox')?.classList.toggle('task',CXMODE==='task');
   const w=$('#cxWho');if(!w)return;w.hidden=CXMODE!=='task'||!AG;
-  if(AG){const cur=CXWHO||String(AG.lead.id);w.innerHTML=`<option value="${AG.lead.id}">${esc(AG.lead.name)}에게 (알아서 나눔)</option>`+AG.teams.filter(t=>t.agents.length).map(t=>`<optgroup label="${esc(t.name)}">${t.agents.map(a=>`<option value="${a.id}">${esc(a.name)}에게</option>`).join('')}</optgroup>`).join('');w.value=cur;w.onchange=()=>{CXWHO=w.value;};}
+  if(AG){const cur=CXWHO||String(AG.lead.id);w.innerHTML=`<option value="${AG.lead.id}">대표 에이전트에게 (알아서 나눔)</option>`+AG.teams.filter(t=>t.agents.length).map(t=>`<optgroup label="${esc(t.name)}">${t.agents.map(a=>`<option value="${a.id}">${esc(a.name)}에게</option>`).join('')}</optgroup>`).join('');w.value=cur;w.onchange=()=>{CXWHO=w.value;};}
   const q=$('#chatQ');if(q&&chatReady()&&!q.disabled)q.placeholder=CXMODE==='task'?'맡길 일을 적어 주세요. 보내면 뒤에서 처리하고 결과는 「맡긴 일」에 남아요':'무엇이든 물어보세요  (Enter 보내기 · Shift+Enter 줄바꿈)';
 }
 async function cxDelegate(text){
@@ -738,7 +738,7 @@ async function undoAction(mi,ai){
 
 // ---- 위쪽 찾기 칸 (Ctrl+K): 프로젝트·작업·기록·표준양식, 맨 아래 「대표에게 묻기」 ----
 let GS={items:[],on:0,q:'',t:null,seq:0};
-(()=>{const inp=$('#gsearch');if(!inp)return;inp.placeholder='찾기 · 대표에게 묻기 (Ctrl+K)';inp.setAttribute('autocomplete','off');inp.setAttribute('aria-label','프로젝트·작업·기록·양식 찾기, 또는 대표에게 묻기');
+(()=>{const inp=$('#gsearch');if(!inp)return;inp.placeholder='찾기 · 대표 에이전트에게 묻기 (Ctrl+K)';inp.setAttribute('autocomplete','off');inp.setAttribute('aria-label','프로젝트·작업·기록·양식 찾기, 또는 대표 에이전트에게 묻기');
   const pop=document.createElement('div');pop.id='gsPop';pop.hidden=true;pop.setAttribute('role','listbox');inp.parentElement.appendChild(pop);
   inp.addEventListener('input',()=>{GS.q=inp.value.trim();clearTimeout(GS.t);if(!GS.q){pop.hidden=true;return;}gsDraw(true);GS.t=setTimeout(gsFetch,180);});
   inp.addEventListener('focus',()=>{if(inp.value.trim())gsDraw();});
@@ -764,7 +764,7 @@ function gsDraw(loading){
   const list=GS.items.map((x,i)=>{const h=x.kind!==last?`<div class="gh">${H[x.kind]}</div>`:'';last=x.kind;
     return `${h}<button type="button" class="gi ${GS.on===i?'on':''}" role="option" aria-selected="${GS.on===i}" onmousedown="event.preventDefault()" onclick="gsPick(${i})"><b>${esc(x.title)}</b><small>${esc(x.sub||'')}</small></button>`;}).join('');
   const n=GS.items.length;
-  pop.innerHTML=(list||`<div class="none">${loading?'찾는 중…':'찾은 게 없어요.'}</div>`)+`<div class="gh">대표 에이전트</div><button type="button" class="gi ask ${GS.on===n?'on':''}" role="option" aria-selected="${GS.on===n}" onmousedown="event.preventDefault()" onclick="gsPick(${n})"><b>대표에게 묻기: “${esc(q)}”</b><small>대화창에서 바로 물어봐요 (Enter)</small></button>`;
+  pop.innerHTML=(list||`<div class="none">${loading?'찾는 중…':'찾은 게 없어요.'}</div>`)+`<div class="gh">대표 에이전트</div><button type="button" class="gi ask ${GS.on===n?'on':''}" role="option" aria-selected="${GS.on===n}" onmousedown="event.preventDefault()" onclick="gsPick(${n})"><b>대표 에이전트에게 묻기: “${esc(q)}”</b><small>대화창에서 바로 물어봐요 (Enter)</small></button>`;
   pop.hidden=false;pop.querySelector('.gi.on')?.scrollIntoView({block:'nearest'});
 }
 async function gsPick(i){
@@ -779,3 +779,77 @@ async function gsPick(i){
   if(x.kind==='task'){if(typeof WBSF!=='undefined'&&WBSF!=='all'){WBSF='all';}if(typeof WBSFOLD!=='undefined')WBSFOLD.clear();go('tasks');
     setTimeout(()=>{const tr=[...document.querySelectorAll('.wbs tr')].find(r=>r.firstElementChild?.textContent.trim()===x.id);if(tr){tr.scrollIntoView({block:'center',behavior:'smooth'});tr.classList.add('flash');}},400);}
 }
+
+
+// ==== 전체 품질 (docs/ux-improvement.md 3순위) ====
+(()=>{const st=document.createElement('style');st.textContent=`
+  body:not([data-tab=home]):not([data-tab=tasks]) .top label:has(#today){display:none}
+  #todayBand{display:flex;align-items:center;gap:10px;background:#fff4e5;color:#7a4b00;padding:8px 32px;font-size:13px;border-bottom:1px solid #f0d9b5}
+  #verBar{position:fixed;top:0;left:0;right:0;z-index:200;display:flex;justify-content:center;align-items:center;gap:12px;background:#1b1f27;color:#fff;padding:10px 16px;font-size:13.5px}
+  #verBar .btn{background:#fff;color:#1b1f27;border:0}
+  .wbs td .saved{display:inline-block;margin-left:6px;font-size:11.5px;color:#23724f;animation:svfade 2.4s forwards}@keyframes svfade{0%,70%{opacity:1}100%{opacity:0}}
+  .toast .tundo{margin-left:10px;background:#fff;color:var(--ac);border:0;border-radius:6px;padding:3px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+  @media(max-width:860px){
+    #todayBand{padding:8px 16px}
+    #chatPanel.on:not(.mini){position:fixed!important;inset:0!important;width:auto!important;height:auto!important;max-height:none!important;border-radius:0!important;z-index:90}
+    .cx-side{position:absolute;z-index:5;height:100%;box-shadow:10px 0 30px #0002}.cx.noside .cx-side{display:none}
+    .cx-box{border-radius:16px;padding:8px 10px 6px 12px}.cx-bar{flex-wrap:wrap}.cx-ai{max-width:120px}.cx-who{max-width:140px}
+    .tdcard{padding:12px 14px}.tdcard .td-it{flex-wrap:wrap}
+    #bellPop{position:fixed!important;left:8px!important;right:8px!important;top:60px!important;width:auto!important;max-height:70vh}
+    .wbsbar{flex-direction:column;align-items:stretch}.wbsf{overflow-x:auto;flex-wrap:nowrap}.wbsf .pill{flex:none;white-space:nowrap}
+    .card.wbs{overflow:visible!important;padding:0;background:none;box-shadow:none;border:0}
+    .wbs table,.wbs tbody,.wbs tr,.wbs td{display:block;width:auto}.wbs tr:first-child{display:none}
+    .wbs tr{background:var(--card);border:1px solid var(--ln);border-radius:12px;margin:0 0 10px;padding:10px 12px;position:relative}
+    .wbs tr.phase{background:var(--row);padding:8px 12px}.wbs td{border:0!important;padding:3px 0!important;white-space:normal}
+    .wbs td:nth-child(1){font-size:12px}.wbs td:nth-child(2){font-weight:600;padding-right:40px!important}
+    .wbs tr:not(.phase) td:nth-child(3)::before{content:'담당 ';color:var(--mu);font-size:12px}.wbs tr:not(.phase) td:nth-child(4)::before{content:'기간 ';color:var(--mu);font-size:12px}
+    .wbs tr:not(.phase) td:nth-child(5)::before{content:'진행률 ';color:var(--mu);font-size:12px}.wbs tr:not(.phase) td:nth-child(6)::before{content:'상태 ';color:var(--mu);font-size:12px}
+    .wbs td.ctl{position:absolute;top:8px;right:8px}
+    .revbulk{flex-wrap:wrap}.cand .grid-f{grid-template-columns:1fr}
+  }`;document.head.appendChild(st);})();
+// 기준일은 쓰는 화면(현황·일정과 업무)에서만 보이고, 오늘이 아니면 어느 화면에서든 띠로 알린다.
+// 휴대폰에서는 대화창을 열 때 대화 목록을 접어 둔다(☰로 펼침)
+{const base=openChat;openChat=function(...x){const r=base.apply(this,x);if(innerWidth<860&&CXSIDE&&typeof cxSide==='function')cxSide(false);return r;};}
+function cxLocalDay(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function todayBand(){
+  const inp=$('#today');if(!inp)return;let b=$('#todayBand');const now=cxLocalDay();
+  if(!inp.value||inp.value===now||$('#landing')?.classList.contains('show')||TAB==='weekly'){b?.remove();return;}
+  if(!b){b=document.createElement('div');b.id='todayBand';b.setAttribute('role','status');$('#main')?.before(b);}
+  b.innerHTML=`<span><b>${esc(md(inp.value))}</b> 기준으로 보는 중이에요 (오늘 ${esc(md(now))}).</span><button class="btn sm" onclick="todayReset()">오늘로</button>`;
+}
+function todayReset(){const inp=$('#today');inp.value=cxLocalDay();inp.dispatchEvent(new Event('change'));todayBand();}
+{const g=go;go=function(...a){const r=g.apply(this,a);document.body.dataset.tab=TAB;todayBand();return r;};}
+$('#today')?.addEventListener('change',todayBand);
+setTimeout(()=>{if(typeof TAB!=='undefined')document.body.dataset.tab=TAB;},0);
+// 화면과 서버 버전이 다를 때: 위쪽 띠와 새로고침 단추
+function verBar(){if($('#verBar'))return;const b=document.createElement('div');b.id='verBar';b.setAttribute('role','alert');
+  b.innerHTML='화면과 서버 버전이 달라요. 새로고침하면 맞춰져요. <button class="btn sm" onclick="location.reload()">새로고침</button>';document.body.appendChild(b);}
+// 일정과 업무 칸을 저장하면 그 칸 옆에 「저장됨 ✓」, 알림에 「되돌리기」
+function toastUndo(msg,undo){
+  const t=$('#toast');if(!t)return;t.textContent=msg;const b=document.createElement('button');b.className='tundo';b.textContent='되돌리기';
+  b.onclick=async()=>{t.className='toast';b.disabled=true;try{await undo();toast('되돌렸어요.');}catch(e){toast(e.message||'되돌리지 못했어요',true);}};
+  t.appendChild(b);t.className='toast on';clearTimeout(t._h);t._h=setTimeout(()=>t.className='toast',7000);
+}
+function wbsSavedMark(id,f){
+  const col={owner:3,dates:4,progress:5,status:6}[f];const tr=[...document.querySelectorAll('.wbs tr')].find(r=>r.firstElementChild?.textContent.trim()===id);
+  const td=tr?.children[col-1];if(td&&!td.querySelector('.saved'))td.insertAdjacentHTML('beforeend','<span class="saved">저장됨 ✓</span>');
+}
+if(typeof wbsSave==='function'){const base=wbsSave;wbsSave=async function(id,f,v){
+  const t=S.tasks.find(x=>x.id===id),old=t&&{owner:t.owner||'',progress:t.progress,status:t.status,start:t.start||'',due:t.due||''};
+  const kids=!!(S.wbs?.rows||[]).find(r=>r.id===id)?.has_kids;
+  const r=await base.apply(this,arguments);
+  const n=S.tasks.find(x=>x.id===id);if(!old||!n)return r;
+  const changed=f==='dates'?(old.start!==(n.start||'')||old.due!==(n.due||'')):f==='owner'?old.owner!==(n.owner||''):f==='progress'?old.progress!==n.progress:old.status!==n.status;
+  if(!changed)return r;
+  wbsSavedMark(id,f);
+  const name={owner:'담당',dates:'기간',progress:'진행률',status:'상태'}[f];
+  toastUndo(`${id} ${name} 저장됨`,async()=>{
+    const who=by()||MYNAME;
+    if(f==='owner')return setOwner(id,old.owner);
+    if(f==='dates'){await api('/automation/api/task-dates',{id,start:old.start,due:old.due,by:who});return load();}
+    await api('/automation/api/task-status',{id,status:old.status,by:who});
+    if(!kids)await api('/automation/api/task-progress',{id,progress:old.progress,by:who});
+    return load();
+  });
+  return r;
+};}
