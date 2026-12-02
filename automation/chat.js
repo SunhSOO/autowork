@@ -289,16 +289,19 @@ chatPanelRender=function(){
   const keep=$('#chatQ')?.value||'';
   $('#chatPanelBody').innerHTML=`<div class="cx ${CXSIDE?'':'noside'}">
     <aside class="cx-side"><div class="top"><button class="cx-new" onclick="newChat()" ${CHAT.busy?'disabled':''}>＋ 새 대화</button>
-      <input type="search" placeholder="대화 찾기" value="${esc(CXQ)}" oninput="cxSearch(this.value)"></div><div class="cx-list" id="cxList"></div></aside>
+      <div class="cx-stabs" role="tablist"><button role="tab" class="${CXTAB==='chat'?'on':''}" aria-selected="${CXTAB==='chat'}" onclick="cxTab('chat')">대화</button><button role="tab" class="${CXTAB==='tasks'?'on':''}" aria-selected="${CXTAB==='tasks'}" onclick="cxTab('tasks')">맡긴 일 <span id="cxTaskN"></span></button></div>
+      <input type="search" placeholder="대화 찾기" value="${esc(CXQ)}" oninput="cxSearch(this.value)" ${CXTAB==='tasks'?'hidden':''}></div><div class="cx-list" id="cxList"></div></aside>
     <section class="cx-main"><div class="cp-head"><button class="cx-tog" onclick="cxSide()" title="대화 목록 보기·숨기기" aria-label="대화 목록">☰</button>
       <div class="who"><b>${esc(LEADNAME||'대표 에이전트')}</b><div class="muted" id="cpProj"></div></div>
       <div class="row" style="gap:6px"><button class="btn sm" onclick="closeChat()" aria-label="닫기">✕</button></div></div>
       <div id="cpSetup"></div><div id="chatLog" class="chat-log">${chatHtml()}</div>
-      <div class="cx-foot"><div class="cx-box" id="cxBox"><div class="cx-files" id="cxFiles"></div><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)" onpaste="cxPaste(event)"></textarea>
-        <div class="cx-bar"><button class="cx-att" onclick="$('#cxFile').click()" title="파일 첨부 — 끌어다 놓거나 붙여 넣어도 돼요" aria-label="파일 첨부"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-7.9"/></svg></button><input type="file" id="cxFile" multiple hidden accept=".hwp,.hwpx,.docx,.pdf,.xlsx,.xls,.pptx,.txt,.md,.csv,.eml,.json" onchange="cxAddFiles(this.files);this.value=''"><select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select><select id="cxEffort" onchange="cxEffort(this.value)" hidden></select><span class="hint" id="cxHint"></span>
+      <div class="cx-foot"><div class="cx-box" id="cxBox"><div class="cx-ctx" id="cxCtx"></div><div class="cx-files" id="cxFiles"></div><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)" onpaste="cxPaste(event)"></textarea>
+        <div class="cx-bar"><button class="cx-att" onclick="$('#cxFile').click()" title="파일 첨부 — 끌어다 놓거나 붙여 넣어도 돼요" aria-label="파일 첨부"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-7.9"/></svg></button><input type="file" id="cxFile" multiple hidden accept=".hwp,.hwpx,.docx,.pdf,.xlsx,.xls,.pptx,.txt,.md,.csv,.eml,.json" onchange="cxAddFiles(this.files);this.value=''"><span class="cx-mode" role="group" aria-label="보내는 방식"><button type="button" data-m="chat" onclick="cxMode('chat')" title="대표가 이 대화창에서 바로 답해요">바로 답</button><button type="button" data-m="task" onclick="cxMode('task')" title="대표(또는 고른 팀원)에게 맡겨 두면 뒤에서 처리하고 「맡긴 일」에 결과가 남아요">맡겨 두기</button></span><select id="cxWho" class="cx-who" hidden title="누구에게 맡길지"></select>
+        <button type="button" class="cx-gear" id="cxGear" onclick="cxGear(event)" title="AI·모델·노력 고르기" aria-label="AI·모델·노력 고르기" aria-expanded="false">⚙</button><span class="cx-ai" id="cxAi" onclick="cxGear(event)" title="AI·모델·노력 고르기"></span>
+        <div class="cx-pop" id="cxPop" hidden><label>AI · 모델<select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select></label><label id="cxEffortL">노력<select id="cxEffort" onchange="cxEffort(this.value)" hidden></select></label></div><span class="hint" id="cxHint"></span>
         <button class="cx-send" id="chatSend" onclick="sendChat()" aria-label="보내기">${CX_SEND}</button></div></div>
         <div class="cx-note">AI 답은 틀릴 수 있어요. 바꾸는 일은 실행 전에 꼭 확인하세요.</div></div></section></div>`;
-  const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();cxDrawFiles();cxDropZone();
+  const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();cxDrawFiles();cxDropZone();cxDrawMode();cxCtxDraw();
   const el=$('#chatLog');if(el)el.scrollTop=CHAT.msgs.length?el.scrollHeight:0;   // 빈 대화는 맨 위(인사·예시)부터
   cxLoadOptions();
 };
@@ -591,3 +594,187 @@ document.addEventListener('focusin',e=>{if(e.target?.id==='chatQ'&&e.target.clos
 {const miniDraw=drawChat;drawChat=function(){miniDraw();cxMini();};}
 {const miniList=cxLoadList;cxLoadList=async function(...a){const r=await miniList.apply(this,a);cxMini();return r;};}
 {const tdLanding=drawLanding;drawLanding=function(){tdLanding();todayMount();cxMini();};}
+
+
+// ==== 대화 입구 정리 (docs/ux-improvement.md 2순위 D) ====
+(()=>{const st=document.createElement('style');st.textContent=`
+  .cx-side .top{height:auto;position:static;border-bottom:0;background:none;z-index:auto;align-items:stretch}.cx-pop[hidden],.cx-pop [hidden]{display:none!important}
+  .cx-bar{position:relative}.cx-gear{border:0;background:#f3f1f6;border-radius:999px;width:28px;height:28px;cursor:pointer;color:#5b566a;font-size:14px;flex:none}.cx-gear:hover{background:#ebe8f1}
+  .cx-ai{font-size:11.5px;color:#77728a;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+  .cx-pop{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;background:#fff;border:1px solid #e3e0ea;border-radius:12px;box-shadow:0 10px 30px #1b163522;padding:10px 12px;display:grid;gap:8px;min-width:260px}
+  .cx-pop label{display:grid;gap:4px;font-size:12px;color:#6b6679}.cx-pop select{max-width:none!important;width:100%}
+  .cx-mode{display:inline-flex;background:#f3f1f6;border-radius:999px;padding:2px;flex:none}.cx-mode button{border:0;background:none;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;color:#6b6679;cursor:pointer}
+  .cx-mode button.on{background:#fff;color:var(--ac);font-weight:700;box-shadow:0 1px 3px #0001}
+  .cx-who{border:0;border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;background:#fff4e5;color:#7a4b00;max-width:170px}
+  .cx-box.task{border-color:#f0c987;box-shadow:0 0 0 3px #fff4e5}
+  .cx-ctx{display:flex;gap:6px;flex-wrap:wrap}.cx-ctx:empty{display:none}.cx-ctx .chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#5b566a;background:#f3f1f6;border-radius:999px;padding:2px 4px 2px 10px;margin-bottom:4px}
+  .cx-ctx .chip button{border:0;background:none;cursor:pointer;color:#8a8597;font-size:12px;padding:0 4px}
+  .cx-stabs{display:flex;background:#eeecf2;border-radius:8px;padding:2px}.cx-stabs button{flex:1;border:0;background:none;border-radius:6px;padding:5px 0;font:inherit;font-size:12.5px;color:#6b6679;cursor:pointer}.cx-stabs button.on{background:#fff;color:var(--tx);font-weight:700}
+  .cx-task{padding:8px 12px;border-radius:8px;margin:2px 6px;cursor:default}.cx-task.click{cursor:pointer}.cx-task.click:hover{background:#eeecf2}.cx-task .t{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cx-task .s{font-size:11.5px;color:#8a8597}
+  .cx-pc{border:1px solid #f0c987;background:#fffaf0;border-radius:12px;padding:12px 14px;margin:10px 16px;font-size:13px}.cx-pc b{display:block;margin-bottom:4px}.cx-pc ul{margin:6px 0 8px 18px;padding:0}.cx-pc .acts{display:flex;gap:6px;flex-wrap:wrap}
+  .cx-diff{width:100%;border-collapse:collapse;margin:8px 0 2px;font-size:12.5px}.cx-diff th,.cx-diff td{border-bottom:1px solid #ebe9f0;padding:4px 6px;text-align:left}.cx-diff th{color:#8a8597;font-weight:500}
+  #gsPop{position:absolute;top:calc(100% + 6px);right:0;width:min(520px,80vw);max-height:70vh;overflow:auto;z-index:60;background:#fff;border:1px solid #e3e0ea;border-radius:12px;box-shadow:0 14px 40px #1b163526;padding:6px}
+  #gsPop .gh{font-size:11.5px;color:#8a8597;padding:8px 10px 2px}#gsPop .gi{display:block;width:100%;text-align:left;border:0;background:none;color:var(--tx);border-radius:8px;padding:7px 10px;cursor:pointer;font:inherit}
+  #gsPop .gi.on,#gsPop .gi:hover{background:#f1eefa}#gsPop .gi b{font-size:13px;font-weight:600}#gsPop .gi small{display:block;font-size:11.5px;color:#8a8597}#gsPop .ask b{color:var(--ac)}#gsPop .none{padding:8px 10px;font-size:12.5px;color:#8a8597}
+  header .search{position:relative}
+  tr.flash td{animation:gsflash 2s ease-out}@keyframes gsflash{0%{background:#fff3c4}100%{background:transparent}}`;document.head.appendChild(st);})();
+
+// ---- 모델·노력은 ⚙ 안에, 고른 값만 작은 글씨로 ----
+function cxGear(e){e?.stopPropagation();const p=$('#cxPop');if(!p)return;p.hidden=!p.hidden;$('#cxGear')?.setAttribute('aria-expanded',String(!p.hidden));if(!p.hidden)setTimeout(()=>$('#cxModel')?.focus(),0);}
+document.addEventListener('click',e=>{const p=$('#cxPop');if(p&&!p.hidden&&!p.contains(e.target)&&e.target.id!=='cxGear'&&e.target.id!=='cxAi'){p.hidden=true;$('#cxGear')?.setAttribute('aria-expanded','false');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const p=$('#cxPop');if(p&&!p.hidden){p.hidden=true;$('#cxGear')?.focus();}}});
+{const base=cxDrawPicker;cxDrawPicker=function(){base();const a=$('#cxAi');if(a&&CXOPT)a.textContent=cxAiName(cxSel());const ef=$('#cxEffort'),l=$('#cxEffortL');if(l&&ef)l.hidden=ef.hidden;};}
+
+// ---- 바로 답 / 맡겨 두기 ----
+let CXMODE=(()=>{try{return localStorage.getItem('gailab-chat-mode')==='task'?'task':'chat';}catch(e){return 'chat';}})(),CXWHO='',CXTASKPROJ='';
+function cxMode(m){CXMODE=m==='task'?'task':'chat';try{localStorage.setItem('gailab-chat-mode',CXMODE);}catch(e){}cxDrawMode();if(CXMODE==='task')cxAgents();$('#chatQ')?.focus();}
+async function cxAgents(){if(typeof ag!=='function')return;if(!AG){try{AG=await ag('',undefined,undefined,true);LEADNAME=AG.lead?.name||LEADNAME;}catch(e){}}cxDrawMode();cxDrawTaskN();}
+function cxDrawMode(){
+  document.querySelectorAll('.cx-mode button').forEach(b=>{const on=b.dataset.m===CXMODE;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  $('#cxBox')?.classList.toggle('task',CXMODE==='task');
+  const w=$('#cxWho');if(!w)return;w.hidden=CXMODE!=='task'||!AG;
+  if(AG){const cur=CXWHO||String(AG.lead.id);w.innerHTML=`<option value="${AG.lead.id}">${esc(AG.lead.name)}에게 (알아서 나눔)</option>`+AG.teams.filter(t=>t.agents.length).map(t=>`<optgroup label="${esc(t.name)}">${t.agents.map(a=>`<option value="${a.id}">${esc(a.name)}에게</option>`).join('')}</optgroup>`).join('');w.value=cur;w.onchange=()=>{CXWHO=w.value;};}
+  const q=$('#chatQ');if(q&&chatReady()&&!q.disabled)q.placeholder=CXMODE==='task'?'맡길 일을 적어 주세요. 보내면 뒤에서 처리하고 결과는 「맡긴 일」에 남아요':'무엇이든 물어보세요  (Enter 보내기 · Shift+Enter 줄바꿈)';
+}
+async function cxDelegate(text){
+  const q=(text??$('#chatQ')?.value??'').trim();if(!q)return;
+  const project=CXTASKPROJ||(CHAT.proj===undefined?chatContext():CHAT.proj)||$('#proj')?.value||'';
+  if(!project)return toast('맡길 프로젝트를 먼저 고르세요 (왼쪽 위 프로젝트).',true);
+  if(!AG)await cxAgents();if(!AG)return;
+  const id=Number(CXWHO||AG.lead.id);
+  try{const t=await ag('/tasks','POST',{agent_id:id,project,request:q});
+    if(text===undefined){const box=$('#chatQ');box.value='';cxGrow(box);}
+    CXTASKPROJ='';toast(`#${t.id} ${t.agent}에게 맡겼어요. 결과는 「맡긴 일」에 남아요.`);
+    if(typeof agLoad==='function')await agLoad(true);cxTab('tasks');}catch(e){}
+}
+// 입력칸에서 보낼 때만 맡긴다. 화면 곳곳의 「묻기」·예시 단추(글을 넘겨 부름)는 늘 바로 답.
+{const base=sendChat;sendChat=async function(text){if(CXMODE==='task'&&text===undefined)return cxDelegate();return base(text);};}
+const cxAsk=text=>sendChat(text);
+
+// ---- 대화 목록 옆 「맡긴 일」 ----
+let CXTAB='chat';
+function cxTab(t){CXTAB=t==='tasks'?'tasks':'chat';if(!CXSIDE&&typeof cxSide==='function')cxSide(true);chatPanelRender();if(CXTAB==='tasks')cxAgents().then(cxDrawList);}
+function cxDrawTaskN(){const n=$('#cxTaskN');if(!n||!AG)return;const k=AG.tasks.filter(x=>x.status==='waiting'||x.status==='running').length;n.textContent=k?k:'';}
+{const base=cxDrawList;cxDrawList=function(){
+  if(CXTAB!=='tasks')return base();
+  const box=$('#cxList');if(!box)return;cxDrawTaskN();
+  if(!AG){box.innerHTML='<div class="cx-none">불러오는 중이에요…</div>';return;}
+  const tk=AG.tasks.slice(0,40);
+  box.innerHTML=tk.length?tk.map(x=>`<div class="cx-task ${x.result?'click':''}" ${x.result?`onclick="agResult(${x.id})" title="결과 보기"`:''}><div class="t">#${x.id} ${esc(x.title)}</div><div class="s"><span class="ag-st ${x.status}">${esc(x.status_label)}</span> ${esc(x.agent)}${x.project?' · '+esc(x.project):''}</div></div>`).join('')
+    :'<div class="cx-none">맡긴 일이 없어요.<br>입력칸 아래 「맡겨 두기」를 고르고 보내 보세요.</div>';
+};}
+
+// ---- 지금 보는 화면을 대화창에 알려 주기 (입력칸 위 칩) ----
+let CXCTXOFF='';
+function cxScreen(){
+  if(CX_SOLO||$('#landing')?.classList.contains('show'))return '';
+  const proj=S?.title||S?.project||'';
+  if(TAB==='weekly'){const n=(typeof WKNAME!=='undefined'&&WKNAME[WKVIEW])||'주간보고';return `주간보고 · ${n}`;}
+  const name=(typeof TABNAME!=='undefined'&&TABNAME[TAB])||(TAB==='agents'?'에이전트 오피스':TAB);
+  const edit=TAB==='tasks'&&typeof WBSEDIT!=='undefined'&&WBSEDIT?` · ${WBSEDIT.id} 고치는 중`:'';
+  return `${proj?'「'+proj+'」 ':''}${name}${edit}`;
+}
+function cxCtxDraw(){const el=$('#cxCtx');if(!el)return;const s=cxScreen();el.innerHTML=s&&s!==CXCTXOFF?`<span class="chip" title="대화창이 이 화면을 알고 답해요. 「이거」「여기」라고 말해도 돼요">보는 중: ${esc(s)}<button type="button" onclick="CXCTXOFF=${esc(JSON.stringify(s))};cxCtxDraw()" aria-label="화면 알려 주지 않기">✕</button></span>`:'';}
+{const base=chatExtra;chatExtra=function(){const x=base();const s=cxScreen();if(s&&s!==CXCTXOFF)x.screen=s;return x;};}
+{const g=go;go=function(...a){const r=g.apply(this,a);CXCTXOFF='';setTimeout(cxCtxDraw,0);return r;};}
+{const r0=render;render=function(...a){const r=r0.apply(this,a);cxCtxDraw();return r;};}
+
+// ---- 「내 PC 연결이 켜지면 답해요」에서 멈출 때: 대화창 안에서 원인과 해결 단추 ----
+let CXPC=null,CXPC_AT=0;
+const CX_ENG={claude:'Claude Code',codex:'Codex',gemini:'Gemini'};
+async function cxPcLoad(force){
+  if(!force&&CXPC&&Date.now()-CXPC_AT<15000)return;
+  try{const r=await fetch('/api/me/pc');if(r.ok){CXPC=await r.json();CXPC_AT=Date.now();}}catch(e){}
+  const el=$('#cpSetup');if(el)el.innerHTML=chatSetupHtml();
+}
+function cxAgo(v){const t=typeof v==='number'?v*1000:Date.parse(v||'');if(!t)return '';const m=Math.round((Date.now()-t)/60000);return m<1?'방금':m<60?`${m}분 전`:m<1440?`${Math.round(m/60)}시간 전`:`${Math.round(m/1440)}일 전`;}
+chatSetupHtml=function(){
+  if(chatReady())return '';
+  if(!CXPC){cxPcLoad();return '<div class="cx-pc">내 PC 연결을 확인하는 중이에요…</div>';}
+  const p=CXPC,eng=Object.entries(p.engines||{}),ok=eng.filter(([,v])=>v);
+  const install=`<button class="btn sm pri" onclick="go('weekly','nav-account')">연결 프로그램 받기</button>`,again=`<button class="btn sm" onclick="cxPcRecheck(this)">다시 확인</button>`;
+  let head,why=[],acts=install+again;
+  if(p.online&&ok.length){head='내 PC가 연결됐어요.';why.push('「다시 확인」을 누르면 바로 물어볼 수 있어요.');acts=again;}
+  else if(p.online){head='PC는 연결됐지만 AI가 준비되지 않았어요.';
+    why=eng.length?eng.map(([k])=>`${CX_ENG[k]||k}: ${p.notes?.[k]||'준비 안 됨'}`):['이 PC에서 Claude Code나 Codex를 찾지 못했어요.'];
+    why.push('Claude Code는 명령 창에서 claude 를 한 번 실행해 로그인하면 돼요.');acts=again;}
+  else if(p.report&&!p.report.ok){head='연결 프로그램 설치가 끝나지 않았어요.';why.push(`${p.report.stage?p.report.stage+' 단계: ':''}${p.report.text||'설치 중 문제가 생겼어요.'}`.slice(0,300));why.push('연결 프로그램을 다시 받아 실행해 주세요.');}
+  else if(p.version||p.last_seen){head='연결 프로그램이 꺼져 있어요.';why.push(`마지막 연결: ${cxAgo(p.last_seen)||'기록 없음'}${p.version?` (연결 프로그램 ${p.version})`:''}`);why.push('PC에서 시작 메뉴 → 「일봄」을 실행하거나, 알림 영역에 일봄 아이콘이 있는지 확인하세요.');}
+  else{head='이 계정으로 설치한 연결 프로그램이 없어요.';why.push('「연결 프로그램 받기」에서 Windows용 연결 프로그램을 받아 실행하세요. 다른 계정으로 받은 설치 파일은 이 계정에 연결되지 않아요.');}
+  return `<div class="cx-pc" role="status"><b>${head}</b><ul>${why.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="acts">${acts}</div></div>`;
+};
+async function cxPcRecheck(b){
+  if(b){b.disabled=true;b.textContent='확인 중…';}
+  await cxPcLoad(true);
+  try{if($('#landing')?.classList.contains('show'))await landingList();else if(typeof load==='function'&&$('#proj')?.value)await load();}catch(e){}
+  chatPanelTop();cxDrawMode();
+  if(chatReady())toast('내 PC가 연결됐어요. 이제 물어볼 수 있어요.');
+}
+setInterval(()=>{if(!chatReady()&&$('#cpSetup')?.offsetParent)cxPcLoad(true);},20000);
+
+// ---- 실행 카드: 지금 → 바뀐 뒤 표, 실행한 뒤 「되돌리기」 ----
+{const base=actionCard;actionCard=function(mi,ai,a){
+  let h=base(mi,ai,a);
+  const tbl=a.changes?.length?`<table class="cx-diff"><tr><th>항목</th><th>지금</th><th>바뀐 뒤</th></tr>${a.changes.map(c=>`<tr><td>${esc(c.item)}</td><td>${esc(c.before)}</td><td><b>${esc(c.after)}</b></td></tr>`).join('')}</table>`:'';
+  if(tbl)h=h.replace(`<div>${esc(a.preview)}</div>`,`<div>${esc(a.preview)}</div>${tbl}`);
+  if(a.state==='done'&&a.undo?.length){
+    const u=a.undone==='done'?'<div class="muted" style="margin-top:6px">되돌렸어요</div>':a.undone==='running'?'<div class="muted" style="margin-top:6px">되돌리는 중…</div>'
+      :`<div class="acts"><button class="btn sm" onclick="undoAction(${mi},${ai})" title="바꾸기 전 값으로 다시 바꿔요">되돌리기</button></div>${a.undone?`<div class="cerr">✖ ${esc(a.undone)}</div>`:''}`;
+    h=h.replace(/<\/div>$/,u+'</div>');
+  }
+  return h;
+};}
+async function undoAction(mi,ai){
+  const a=CHAT.msgs[mi]?.actions?.[ai];if(!a||a.state!=='done'||!a.undo?.length||a.undone==='running'||a.undone==='done')return;
+  if(!await uiConfirm(`'${a.label}'을(를) 되돌릴까요?\n${(a.changes||[]).map(c=>`${c.item}: ${c.after} → ${c.before}`).join('\n')}`))return;
+  let who=by()||MYNAME;if(!who){who=await uiPrompt('되돌리는 사람 이름 (이력에 남아요)','')||'';if(!who)return;store.set('gailab_by',who);}
+  a.undone='running';drawChat();
+  try{for(const step of a.undo)await api('/automation/api/chat/execute',{p:chatProject()||$('#proj').value,action:step.action,params:step.params,by:who});
+    a.undone='done';noteAction(`'${a.label}' 카드를 사용자가 되돌림 (바꾸기 전 값으로)`);toast('되돌렸어요.');}
+  catch(e){a.undone=e.message||'되돌리지 못했어요';}
+  drawChat();try{await load();}catch(e){}
+}
+
+// ---- 위쪽 찾기 칸 (Ctrl+K): 프로젝트·작업·기록·표준양식, 맨 아래 「대표에게 묻기」 ----
+let GS={items:[],on:0,q:'',t:null,seq:0};
+(()=>{const inp=$('#gsearch');if(!inp)return;inp.placeholder='찾기 · 대표에게 묻기 (Ctrl+K)';inp.setAttribute('autocomplete','off');inp.setAttribute('aria-label','프로젝트·작업·기록·양식 찾기, 또는 대표에게 묻기');
+  const pop=document.createElement('div');pop.id='gsPop';pop.hidden=true;pop.setAttribute('role','listbox');inp.parentElement.appendChild(pop);
+  inp.addEventListener('input',()=>{GS.q=inp.value.trim();clearTimeout(GS.t);if(!GS.q){pop.hidden=true;return;}gsDraw(true);GS.t=setTimeout(gsFetch,180);});
+  inp.addEventListener('focus',()=>{if(inp.value.trim())gsDraw();});
+  inp.addEventListener('blur',()=>setTimeout(()=>{if(!pop.contains(document.activeElement))pop.hidden=true;},150));
+})();
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();const g=$('#gsearch');if(g&&g.offsetParent){g.focus();g.select();}else{openChat();}return;}
+  if(e.target?.id!=='gsearch')return;
+  const all=GS.items.length+1;
+  if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();GS.on=(GS.on+1)%all;gsDraw();}
+  else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();GS.on=(GS.on-1+all)%all;gsDraw();}
+  else if(e.key==='Escape'){$('#gsPop').hidden=true;}
+  else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();gsPick(GS.on);}
+},true);
+async function gsFetch(){
+  const q=GS.q,seq=++GS.seq;if(!q)return;
+  try{const r=await fetch('/api/search?q='+encodeURIComponent(q));if(!r.ok)return;const j=await r.json();if(seq!==GS.seq)return;GS.items=j.items||[];GS.on=GS.items.length?0:GS.items.length;gsDraw();}catch(e){}
+}
+function gsDraw(loading){
+  const pop=$('#gsPop');if(!pop)return;const q=GS.q;if(!q){pop.hidden=true;return;}
+  if(loading&&!GS.items.length)GS.on=0;
+  const H={project:'프로젝트',task:'작업',record:'기록',form:'표준양식'};let last='';
+  const list=GS.items.map((x,i)=>{const h=x.kind!==last?`<div class="gh">${H[x.kind]}</div>`:'';last=x.kind;
+    return `${h}<button type="button" class="gi ${GS.on===i?'on':''}" role="option" aria-selected="${GS.on===i}" onmousedown="event.preventDefault()" onclick="gsPick(${i})"><b>${esc(x.title)}</b><small>${esc(x.sub||'')}</small></button>`;}).join('');
+  const n=GS.items.length;
+  pop.innerHTML=(list||`<div class="none">${loading?'찾는 중…':'찾은 게 없어요.'}</div>`)+`<div class="gh">대표 에이전트</div><button type="button" class="gi ask ${GS.on===n?'on':''}" role="option" aria-selected="${GS.on===n}" onmousedown="event.preventDefault()" onclick="gsPick(${n})"><b>대표에게 묻기: “${esc(q)}”</b><small>대화창에서 바로 물어봐요 (Enter)</small></button>`;
+  pop.hidden=false;pop.querySelector('.gi.on')?.scrollIntoView({block:'nearest'});
+}
+async function gsPick(i){
+  const inp=$('#gsearch'),pop=$('#gsPop'),x=GS.items[i],q=GS.q;
+  pop.hidden=true;inp.value='';GS={items:[],on:0,q:'',t:null,seq:GS.seq+1};inp.blur();
+  if(!x){openChat();if(chatReady())cxAsk(q);else{const b=$('#chatQ');if(b){b.value=q;cxGrow(b);}}return;}
+  if(x.kind==='form')return openWeekly('nav-forms');
+  if(x.project&&x.project!==$('#proj').value&&typeof enterProject==='function'&&await enterProject(x.project)===false)return;
+  $('#landing')?.classList.remove('show');
+  if(x.kind==='project')return go('home');
+  if(x.kind==='record')return go('records');
+  if(x.kind==='task'){if(typeof WBSF!=='undefined'&&WBSF!=='all'){WBSF='all';}if(typeof WBSFOLD!=='undefined')WBSFOLD.clear();go('tasks');
+    setTimeout(()=>{const tr=[...document.querySelectorAll('.wbs tr')].find(r=>r.firstElementChild?.textContent.trim()===x.id);if(tr){tr.scrollIntoView({block:'center',behavior:'smooth'});tr.classList.add('flash');}},400);}
+}

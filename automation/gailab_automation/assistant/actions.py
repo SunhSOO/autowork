@@ -242,7 +242,42 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
             warn.append(f"하위 작업 {len(kids)}건은 남고, 번호로 상위가 자동 판단돼요.")
         preview = f"작업 {', '.join(targets)}을(를) 삭제합니다" + (" (GitHub 후보에서도 제외)" if out["exclude_github"] and gh else "")
 
-    return {"status": "ready", "action": action, "label": spec["label"], "params": out, "preview": preview, "warnings": warn, "destructive": action in DESTRUCTIVE}
+    changes, undo = _changes(tasks, action, out)
+    return {"status": "ready", "action": action, "label": spec["label"], "params": out, "preview": preview, "warnings": warn, "destructive": action in DESTRUCTIVE,
+            "changes": changes, "undo": undo}
+
+
+# 실행 카드의 「지금 → 바뀐 뒤」 표와 「되돌리기」(실행한 뒤 사람이 누르면 이 순서대로 다시 실행). 작업 등록·삭제는 되돌리기가 없다.
+def _changes(tasks: dict, action: str, out: dict) -> tuple[list[dict], list[dict]]:
+    row = lambda item, before, after: {"item": item, "before": before, "after": after}
+    if action == "add_task":
+        bits = [("작업명", out.get("name")), ("번호", out.get("id") or "(자동)"), ("담당", out.get("owner")), ("시작", out.get("start")), ("기한", out.get("due")), ("상위 작업", out.get("parent"))]
+        return [row(k, "없음", v) for k, v in bits if v], []
+    if action not in ("set_status", "set_owner", "set_dates", "set_progress", "set_parent") or out.get("id") not in tasks:
+        return [], []
+    tid, m = out["id"], tasks[out["id"]]
+    st0, pc0 = m.get("status") or "todo", round(core.task_progress(m) * 100)
+    leaf = not any(par == tid for par in wbs_tree.resolve_parents(tasks).values())
+    back = [{"action": "set_status", "params": {"id": tid, "status": st0}}] + ([{"action": "set_progress", "params": {"id": tid, "percent": pc0}}] if leaf else [])
+    if action == "set_status":
+        ch = [row("상태", STATUS.get(st0, st0), STATUS.get(out["status"], out["status"]))]
+        if out["status"] == "done" and pc0 != 100:
+            ch.append(row("진행률", f"{pc0}%", "100%"))
+        return ch, back
+    if action == "set_progress":
+        pc = out["percent"]
+        st = "done" if pc >= 100 else "in_progress" if pc > 0 and st0 == "todo" else "todo" if pc == 0 and st0 == "done" else st0
+        return [row("진행률", f"{pc0}%", f"{pc}%")] + ([row("상태", STATUS.get(st0, st0), STATUS.get(st, st))] if st != st0 else []), back
+    if action == "set_owner":
+        o0 = str(m.get("owner") or "")
+        return [row("담당", o0 or "미정", out["owner"] or "미정")], [{"action": "set_owner", "params": {"id": tid, "owner": o0 or "미정"}}]
+    if action == "set_dates":
+        s0, d0 = str(m.get("start") or ""), str(m.get("due") or "")
+        ch = [row(lb, old or "미정", out[k] or "미정") for k, lb, old in (("start", "시작", s0), ("due", "기한", d0)) if k in out and out[k] != old]
+        return ch, [{"action": "set_dates", "params": {"id": tid, "start": s0, "due": d0}}]
+    par0 = wbs_tree.explicit_parent(tid, m, tasks)
+    now = wbs_tree.resolve_parents(tasks).get(tid)
+    return [row("상위 작업", par0 or f"자동 · {now or '맨 위'}", out["parent"] or "자동(번호로 판단)")], [{"action": "set_parent", "params": {"id": tid, "parent": par0 or "자동"}}]
 
 
 def _check_parent(p: Project, tid: str, parent: str) -> None:

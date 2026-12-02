@@ -176,6 +176,10 @@ def create_app(db_path=None):
         return {'version':k['client_version'] if k else None,'last_seen':k['last_seen'] if k else None,
                 'online':bool(w and w['seen']>time.time()-60),'engines':loads(w['engines']) if w else {},'notes':loads(w['notes']) if w else {},
                 'report':{'created':r['created'],'stage':r['stage'],'ok':bool(r['ok']),'text':r['text'],'notes':loads(r['notes'])} if r else None}
+    @app.get('/api/me/pc')
+    def my_pc(u=Depends(user),c=Depends(db)):
+        # 대화창이 「내 PC 연결이 켜지면 답해요」에서 멈출 때 원인을 보여 준다(본인 것만).
+        return {**pc_status(c,u['id']),'now':time.time()}
     @app.post('/api/connector/report')
     def connector_report(body:dict,request:Request):
         # 연결 프로그램 2.8.1: 설치 결과와 이 PC의 AI 상태. 본인 연결 키로만 받는다.
@@ -570,4 +574,6 @@ def create_app(db_path=None):
     mount_today(app,db_path)
     from .weekly_hints import mount_weekly_hints
     mount_weekly_hints(app,db_path)
+    from .search import mount_search
+    mount_search(app,db_path)
     return app
