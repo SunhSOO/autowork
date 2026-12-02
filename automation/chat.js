@@ -214,9 +214,8 @@ chatHtml=function(){
   const who=LEADNAME||'대표 에이전트',av=esc(who.slice(0,1));
   if(!CHAT.msgs.length){
     if(!chatReady())return '';   // 준비 전에는 위의 연결 안내만
-    const home=(CHAT.proj===undefined?chatContext():CHAT.proj)==='';
     return `<div class="cv-empty"><div class="big">${av}</div><h2>무엇을 도와드릴까요?</h2>
-      <p>${esc(who)}가 일봄의 기록을 조회하고, 문서를 만들고, 팀에 일을 맡겨요. ${home?'바꾸는 일은 먼저 보여 드리고 “실행해”라고 하면 진행해요.':'작업 변경은 카드의 <b>실행</b>을, 확정·제출은 “실행해”라고 답해야 진행돼요.'}</p>
+      <p>${esc(who)}가 일봄의 기록을 조회하고, 문서를 만들고, 팀에 일을 맡겨요. 기록을 바꾸는 일은 실행 전에 확인을 받아요.</p>
       <div class="cv-cards">${CHAT_EXAMPLES.map(([g,xs])=>`<div class="cv-card"><b>${esc(g)}</b>${xs.map(([x,go])=>`<button onclick="chatExample(this)" title="${go?'누르면 바로 물어봐요':'입력칸에 넣어요. 내용을 채워 보내세요'}">${esc(x.trim())}${go?'':' …'}</button>`).join('')}</div>`).join('')}</div></div>`;
   }
   return `<div class="cv">${CHAT.msgs.map((m,mi)=>{

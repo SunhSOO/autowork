@@ -36,11 +36,11 @@ def authenticate(c,request, allow_reset=False):
         token=request.cookies.get('weeknote_session','')
         row=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>?',(digest(token),time.time())).fetchone()
     if not row or not row['active']:
-        raise HTTPException(401,'로그인이 필요하거나 연결이 만료되었습니다.')
+        raise HTTPException(401,'로그인이 필요하거나 연결이 만료됐어요.')
     if row['must_change'] and not allow_reset:
         raise HTTPException(403,'임시 비밀번호를 먼저 변경해 주세요.')
     return dict(row)
 def admin(user):
-    if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+    if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있어요.')
 def public_user(user):
     return {k:user[k] for k in ['id','username','name','role','active','must_change','team','rank','position']}

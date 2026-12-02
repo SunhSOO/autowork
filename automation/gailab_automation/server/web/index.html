@@ -277,7 +277,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <a class="brand" href="#" onclick="showLanding();return false" title="프로젝트 목록(처음 화면)으로"><img class="company-logo" src="/web/gailab-logo.svg" alt="지아이랩"><span>일봄</span></a>
     <div class="nav-lbl">내 프로젝트</div>
     <select id="proj"></select>
-    <div class="nav-lbl nav-sec">👥 공용</div>
+    <div class="nav-lbl nav-sec">공용</div>
     <button data-tab="home" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span class="lb">현황</span></button>
     <button data-tab="upload"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span class="lb">자료 넣기</span></button>
     <button data-tab="records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="lb">메일과 기록</span></button>
@@ -285,10 +285,10 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <button data-tab="code"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></svg><span class="lb">개발 구조</span><span class="cnt" id="cntCode"></span></button>
     <button data-tab="ai"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/><path d="m17 6 2 2 3-4"/></svg><span class="lb">AI 평가</span></button>
     <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
-    <div class="nav-lbl nav-sec">🔒 관리자 허용</div>
+    <div class="nav-lbl nav-sec">관리자 허용</div>
     <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
     <button data-tab="contrib"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="lb">팀 기여도</span></button>
-    <div class="nav-lbl nav-sec wk-only" hidden>📝 주간보고</div>
+    <div class="nav-lbl nav-sec wk-only" hidden>주간보고</div>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span class="lb">주간보고 작성</span></button>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-reporting"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-2"/></svg><span class="lb" id="wkRepLb">보고서</span></button>
     <button id="wkUsers" hidden data-tab="weekly" data-wk="nav-users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span class="lb">직원 관리</span></button>
@@ -314,14 +314,14 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
   </div>
 </div>
 <div id="landing" class="land"></div>
-<div id="auth" class="auth show" role="dialog" aria-label="로그인"><div class="auth-form"><p class="lead" style="text-align:center;margin:0">불러오는 중입니다.</p></div></div>
+<div id="auth" class="auth show" role="dialog" aria-label="로그인"><div class="auth-form"><p class="lead" style="text-align:center;margin:0">불러오는 중이에요.</p></div></div>
 <button id="chatFab" class="fab" onclick="toggleChat()" title="대표 에이전트와 대화" aria-label="대표 에이전트와 대화"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
 <div id="chatPanel" class="cpanel" role="dialog" aria-label="대화"><div id="chatPanelBody"></div></div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b id="mTitle"></b><button class="btn sm" onclick="closeModal()">닫기</button></div><pre id="mBody"></pre></div></div>
 <div class="modal" id="dm"><div class="box" style="max-width:420px">
   <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>초안 만들기</b><button class="btn sm" onclick="closeDraft()">닫기</button></div>
-  <p class="sub" style="margin:0 0 12px">어떤 초안을 만들까요? 확정된 기준으로 새로 씁니다.</p>
+  <p class="sub" style="margin:0 0 12px">어떤 초안을 만들까요? 확정된 기준으로 새로 써요.</p>
   <div id="dmKinds"></div>
   <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" onclick="closeDraft()">취소</button><button class="btn pri" id="dmGo" onclick="makeDraft()">만들기</button></div>
 </div></div>
@@ -343,7 +343,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
 <div class="modal" id="pv"><div class="box pvbox">
   <div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b id="pvTitle"></b>
     <div class="row"><span class="muted" style="font-size:12px">한글 양식</span><select id="pvPreset" onchange="pvPick()"></select>
-      <button class="btn" id="pvSetBtn" onclick="pvTogglePanel()" title="글꼴·글자 크기·표지·결재란 등을 정해 '내 양식'으로 저장해요">⚙ 양식 설정</button>
+      <button class="btn" id="pvSetBtn" onclick="pvTogglePanel()" title="글꼴·글자 크기·표지·결재란 등을 정해 「내 양식」으로 저장해요">양식 설정</button>
       <button class="btn pri" id="pvSave" onclick="pvSave()">이 양식으로 저장</button><button class="btn" onclick="pvClose()">닫기</button></div></div>
   <div id="pvPanel" style="display:none;margin:10px 0;padding:12px 14px;border:1px solid var(--ln);border-radius:8px;background:var(--row)">
     <div class="muted" style="font-size:12px;margin-bottom:8px">기본 8가지 틀 위에 옵션을 얹어 <b>내 양식</b>으로 저장할 수 있어요. <b>칸을 비우면 기본 틀 그대로</b>예요. 저장하기 전에 <b>미리보기에 적용</b>으로 먼저 볼 수 있어요.</div>
@@ -475,7 +475,7 @@ async function pvLoad(){
     if(seq !== PVSEQ) return;  // 그 사이 양식을 또 바꿨으면 무시
     $('#pvFrame').removeAttribute('srcdoc');
     $('#pvFrame').src = `/preview?p=${encodeURIComponent($('#proj').value||'')}&id=${r.id}`;
-    $('#pvMsg').textContent = `${preset} 양식 미리보기예요. 위에서 양식을 바꿔 비교해 보고, 마음에 들면 저장을 누르세요. (한글에서는 글꼴에 따라 줄바꿈이 조금 다를 수 있어요)`;
+    $('#pvMsg').textContent = `${preset} 양식 미리보기예요. 한글에서는 줄바꿈이 조금 다를 수 있어요.`;
     $('#pvSave').disabled = false;
   }catch(e){ if(seq===PVSEQ){ $('#pvMsg').textContent = '미리보기를 만들지 못했어요.'; $('#pvFrame').srcdoc=''; } }
 }
@@ -506,8 +506,8 @@ async function api(path, body){
   const r = await fetch(path, opt); const j = await r.json();
   if(j.login){ showAuth('login', j.error); throw new Error(j.error); }   // 로그인이 풀렸거나 주간보고 서버에 닿지 않음
   // 앱(검은 창)을 켠 뒤에 코드를 새로 받았다면, 화면 파일은 새것인데 서버는 옛 코드라 새 기능의 요청을 모른다 → 다시 켜라고 알려 준다
-  if(/^알 수 없는 요청/.test(j.error||'')) j.error = '앱이 새 화면보다 오래된 코드로 켜져 있어요. 검은 창을 닫고 start.bat을 다시 실행해 주세요. (' + j.error + ')';
-  if(!r.ok || j.error){ toast(j.error || '오류가 발생했습니다', true); if(/관리자 로그인이 필요/.test(j.error||'')) admLock(); throw new Error(j.error); }
+  if(/^알 수 없는 요청/.test(j.error||'')) j.error = '화면과 서버 버전이 달라요. 새로고침해 주세요. (' + j.error + ')';
+  if(!r.ok || j.error){ toast(j.error || '오류가 발생했어요', true); if(/관리자 로그인이 필요/.test(j.error||'')) admLock(); throw new Error(j.error); }
   return j;
 }
 // 프로젝트 참여자 = 작업 담당자 이름(쉼표로 여러 명이면 나눔)의 중복 없는 목록. 사이드바와 현황의 '팀원' 카드가 같이 쓴다.
@@ -523,7 +523,7 @@ async function load(){
   if(S?.login){ const m=S.error; S=null; showAuth('login', m); return; }
   for(const k in RECDET) delete RECDET[k];   // 메일과 기록 상세는 새로 읽음
   // 자동으로 가져오기가 새 메일을 받았으면 알려 준다 (처음 불러올 때는 알리지 않고 기준만 잡는다)
-  if(S?.mail_auto){ if(MAILRUN===null) MAILRUN=S.mail_auto.run; else if(S.mail_auto.run>MAILRUN){ MAILRUN=S.mail_auto.run; if(S.mail_auto.new_mails) toast('📬 '+S.mail_auto.message); } }
+  if(S?.mail_auto){ if(MAILRUN===null) MAILRUN=S.mail_auto.run; else if(S.mail_auto.run>MAILRUN){ MAILRUN=S.mail_auto.run; if(S.mail_auto.new_mails) toast(S.mail_auto.message); } }
   // 상태를 못 불러와도 연결 설정 화면(오류 때 빠져나가는 통로)이 S.vault/S.sync 를 읽으므로 빈 값을 채워 둔다
   if(S.error){ toast(S.error, true); S={error:S.error, projects:[], tasks:[], pending:[], decisions:[], docs:[], vault:{conflicts:[]}, sync:{}}; render(); return; }
   const sel = $('#proj'), cur = sel.value || S.project;
@@ -540,7 +540,7 @@ async function load(){
 // 내 이름 (확정·변경 이력에 남는 이름). 없으면 동작 때 물어본다.
 function by(){ return AUTH.user?.name || store.get('gailab_by') || ''; }   // 로그인했으면 계정 이름 (서버도 계정 이름으로 기록)
 // 데이터가 비었거나 오류일 때 모든 화면이 대신 보여 주는 안내.
-function need(){ if(S && S.error) return `<div class="card empty"><b>데이터를 불러오지 못했습니다</b><p class="stale">${esc(S.error)}</p><p><button class="btn pri" onclick="go('settings')">연결 설정 확인</button></p></div>`; return `<div class="card empty"><b>아직 데이터가 없습니다</b><p class="muted"><b>자료 넣기</b>에서 과업지시서·메일을 올려 시작하세요.</p></div>`; }
+function need(){ if(S && S.error) return `<div class="card empty"><b>데이터를 불러오지 못했어요</b><p class="stale">${esc(S.error)}</p><p><button class="btn pri" onclick="go('settings')">연결 설정 확인</button></p></div>`; return `<div class="card empty"><b>아직 데이터가 없어요</b><p class="muted"><b>자료 넣기</b>에서 과업지시서·메일을 올려 시작하세요.</p></div>`; }
 
 // ---------------- 화면 ----------------
 // 화면(탭)별 그리기 함수 모음. 각 함수는 HTML 문자열을 돌려주고, render() 가 현재 탭(TAB)의 함수를 불러 #main 에 넣는다.
@@ -551,18 +551,18 @@ home(){
   if(S.empty||S.error) return need();
   const k=S.kpi, q=new URLSearchParams({p:$('#proj').value, today:$('#today').value});
   const kp=(l,v,w,tab)=>`<div class="kpi ${w&&v?'warn':''}" onclick="go('${tab}')"><div class="l">${l}</div><div class="v">${v}</div></div>`;
-  return `<h2>프로젝트 현황</h2><p class="sub">기준일 ${S.today} 현황입니다. 숫자 칸을 누르면 해당 화면으로 이동합니다.</p>
+  return `<h2>프로젝트 현황</h2><p class="sub">기준일 ${S.today} 현황이에요. 숫자 칸을 누르면 해당 화면으로 이동해요.</p>
   <div class="kpis">${kp('팀원',`${members().length}명`,0,'tasks')}${kp('작업 진행',`${k.done}/${k.total}`,0,'tasks')}${kp('기한 지난 작업',k.overdue,1,'tasks')}${kp('검토 대기 변경',k.pending,1,'review')}${kp('WBS·문서 미반영',k.unapplied,1,'docs')}</div>
   <iframe src="/dashboard?${q}&embed=1" title="대시보드" onload="fitFrame(this)"></iframe>`;
 },
 // 자료 넣기: 파일 끌어놓기·메모. 종류는 자동 판별(.eml→메일, 과업/SOW→과업지시서, 그 밖→회의록).
 upload(){
-  return `<div class="row" style="justify-content:space-between"><div><h2>자료 넣기</h2><p class="sub">메일(.eml), 회의록·통화·카톡 기록(.txt/.md)을 끌어다 놓으세요. 메일 첨부(Word·PDF·엑셀·CSV)는 내용까지 읽어 원문에 남깁니다. 변경 사항은 바로 반영되지 않고 <b>검토·확정</b>에 후보로 쌓입니다. 하이웍스 메일은 연결해 두면 <b>자동으로</b> 들어와요 (연결 설정).</p></div>
+  return `<div class="row" style="justify-content:space-between"><div><h2>자료 넣기</h2><p class="sub">메일(.eml), 회의록·통화·카톡 기록(.txt/.md)을 끌어다 놓으세요. 메일 첨부(Word·PDF·엑셀·CSV)는 내용까지 읽어 원문에 남겨요. 변경 사항은 바로 반영되지 않고 <b>검토·확정</b>에 후보로 쌓여요. 하이웍스 메일은 연결해 두면 <b>자동으로</b> 들어와요 (연결 설정).</p></div>
 </div>
   <div class="card"><div class="row" style="margin-bottom:12px">
     <label class="muted">종류 <select id="kind"><option value="auto">자동 판단</option><option value="mail">메일 (.eml)</option><option value="meeting">회의록</option><option value="call">통화 기록</option><option value="kakao">카카오톡</option><option value="sow">과업지시서</option></select></label>
     <label class="muted">날짜 <input type="date" id="udate" value="${S.today}"></label></div>
-    <div class="drop" id="drop"><b>여기로 파일을 끌어다 놓거나 클릭하세요</b><span class="muted">여러 개도 한 번에 올릴 수 있습니다</span><input type="file" id="file" multiple hidden></div>
+    <div class="drop" id="drop"><b>여기로 파일을 끌어다 놓거나 클릭하세요</b><span class="muted">여러 개도 한 번에 올릴 수 있어요</span><input type="file" id="file" multiple hidden></div>
   </div>
   <div class="card"><b>직접 입력</b> <span class="muted">(통화·카톡 내용을 붙여 넣기)</span>
     <textarea id="memo" placeholder="예) 10/17 통화: 발주처에서 최종보고서 납기를 11/06으로 확정하자고 함"></textarea>
@@ -582,19 +582,19 @@ records(){
   const chip=(k,t,n)=>`<button class="pill ${RECKIND===k?'conf':''}" onclick="setRecKind('${k}')">${esc(t)} ${n}</button>`;
   const chips=`<div style="margin:0 0 8px">${chip('all','전체',all.length)}${kinds.map(k=>chip(k,KINDS[k]||k,all.filter(r=>r.kind===k).length)).join('')}</div>`;
   const items=list.map(r=>`<div class="ritem ${r.name===REC?'on':''}" onclick="pickRec(${jsArg(r.name)})"><div class="rtop"><b>${esc(who(r))}</b><span class="muted">${md(r.received)}</span></div><div class="rsub">${esc(r.subject)}</div>${pend(r)?`<span class="pill req">변경 후보 ${pend(r)}건</span>`:''}${r.attachments?`<span class="pill">첨부 ${r.attachments}</span>`:''}</div>`).join('');
-  return `<h2>메일과 기록</h2><p class="sub">자료 넣기로 들어온 메일·회의록·통화·카톡 기록·과업지시서의 원문과, 거기서 찾은 변경 후보를 모아 봅니다. 공유 볼트를 쓰면 메일을 받지 않은 팀원도 같은 내용을 봐요.</p>`
+  return `<h2>메일과 기록</h2><p class="sub">자료 넣기로 들어온 메일·회의록·통화·카톡 기록·과업지시서의 원문과, 거기서 찾은 변경 후보를 모아 봐요.</p>`
    + (all.length ? `<div class="rec"><div class="card rlist">${chips}${items||'<p class="muted">이 종류의 기록이 없어요.</p>'}</div><div class="card rdet">${recDetail()}</div></div>`
       : `<div class="card empty"><b>아직 들어온 자료가 없어요</b><p class="muted">하이웍스 메일은 <a href="#" onclick="go('settings')">연결 설정</a>에서 연결해 두면 자동으로 들어오고, 회의록·통화 기록은 <a href="#" onclick="go('upload')">자료 넣기</a>에서 올리면 여기에 모여요.</p></div>`);
 },
 // 검토·확정: 변경 후보를 사람이 확정/반려. 확정하면 결정 노트와 연결된 작업 기한이 바뀐다.
 review(){
   if(S.empty||S.error) return need();
-  const gate = adminGate(`<h2>검토·확정 <span class="pill">🔒 관리자</span></h2>`, '변경 후보를 확정·반려할 수 있어요', false); if(gate) return gate;
+  const gate = adminGate(`<h2>검토·확정 <span class="pill">관리자</span></h2>`, '변경 후보를 확정·반려할 수 있어요', false); if(gate) return gate;
   const P=S.pending;
-  const lockBar = !SET?.admin ? '' : SET.admin.set ? `<div class="row" style="justify-content:flex-end"><button class="btn sm" onclick="admLock()" title="이 화면을 다시 잠가요">🔒 잠그기</button></div>`
-    : `<p class="help" style="margin:0 0 8px">🔓 관리자 비밀번호가 없어서 누구나 확정할 수 있어요. 연결 설정 → 팀 기여도(관리자)에서 정하면 이 화면이 잠겨요.</p>`;
-  let h=lockBar+`<h2>검토·확정</h2><p class="sub">메일·회의록에서 찾은 변경 후보입니다. <b>확정</b>하면 현재 기준이 바뀌고, 선택한 작업의 기한이 자동으로 바뀝니다.</p>`;
-  if(!P.length) h+=`<div class="card empty"><b>검토할 후보가 없습니다</b><p class="muted">새 메일이나 회의록을 <a href="#" onclick="go('upload')">자료 넣기</a>에서 올리면 여기에 나타납니다.</p></div>`;
+  const lockBar = !SET?.admin ? '' : SET.admin.set ? `<div class="row" style="justify-content:flex-end"><button class="btn sm" onclick="admLock()" title="이 화면을 다시 잠가요">잠그기</button></div>`
+    : `<p class="help" style="margin:0 0 8px">관리자 비밀번호가 없어서 누구나 확정할 수 있어요. 연결 설정 → 팀 기여도(관리자)에서 정하면 이 화면이 잠겨요.</p>`;
+  let h=lockBar+`<h2>검토·확정</h2><p class="sub">메일·회의록에서 찾은 변경 후보예요. <b>확정</b>하면 현재 기준이 바뀌고, 선택한 작업의 기한이 자동으로 바뀌어요.</p>`;
+  if(!P.length) h+=`<div class="card empty"><b>검토할 후보가 없어요</b><p class="muted">새 메일이나 회의록을 <a href="#" onclick="go('upload')">자료 넣기</a>에서 올리면 여기에 나타나요.</p></div>`;
   P.forEach((c,i)=>{
     h+=`<div class="card cand"><div class="row" style="justify-content:space-between"><span class="t">${esc(c.title)}</span>
       <span class="pill ${c.hint==='confirmed'?'conf':'req'}">${c.hint==='confirmed'?'회의에서 합의됨':'요청 단계'}</span></div>
@@ -615,7 +615,7 @@ review(){
     <div class="muted" style="font-size:14px">이유: ${esc(d.reason)} · 확정 ${md(d.confirmed_at)} ${esc(d.by||'')}</div>
     <div>${d.sources.map(s=>`<span class="pill src" onclick="viewNote('sources',${jsArg(s)})">${esc(s)}</span>`).join('')}</div>
     <details style="margin-top:6px;font-size:14px"><summary class="muted" style="cursor:pointer">변경 이력 ${d.history.length}건</summary><ul>${d.history.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details></div>`;
-    h+=`<h2 style="margin-top:26px">현재 기준</h2><p class="sub">확정된 결정입니다. 최근 확정 3건만 보여요.</p>`+decs.slice(0,3).map(dcard).join('')
+    h+=`<h2 style="margin-top:26px">현재 기준</h2><p class="sub">확정된 결정이에요. 최근 확정 3건만 보여요.</p>`+decs.slice(0,3).map(dcard).join('')
       +(decs.length>3?`<details class="card" style="padding:10px 16px"><summary style="cursor:pointer;font-weight:600">이전 결정 ${decs.length-3}건 더 보기</summary><div style="margin-top:10px">${decs.slice(3).map(dcard).join('')}</div></details>`:'');
   }
   return h;
@@ -634,7 +634,7 @@ tasks(){
       <label>번호</label><input type="text" id="atId" placeholder="비우면 자동으로 매겨요 (예: WBS-5, WBS-1.1.3)" maxlength="30">
     </div>
     <div class="acts"><button class="btn" onclick="toggleAddTask()">취소</button><button class="btn pri" onclick="addTask()">추가</button></div></div>` : '';
-  return `<div class="row" style="justify-content:space-between"><div><h2>일정과 업무</h2><p class="sub">볼트의 WBS입니다. <b>상위 작업</b>으로 1.1.1 → 1.1 → 1. 처럼 하위를 연결해요. 담당·진행률 칸을 고치면 바로 저장돼요. 상태와 진행률을 바꾸면 이력에 기록됩니다.</p></div>
+  return `<div class="row" style="justify-content:space-between"><div><h2>일정과 업무</h2><p class="sub">담당·진행률 칸을 고치면 바로 저장되고 이력에 남아요. 하위 작업은 <b>상위 작업</b> 칸으로 묶어요(1.1.1 → 1.1 → 1.).</p></div>
     <div class="row" style="gap:8px"><button class="btn" onclick="ghLoad()" title="연결한 GitHub 저장소의 이미 완성된 코드(병합된 PR·main 커밋)와 이슈 중 아직 WBS 에 없는 것을 후보로 가져와요">GitHub에서 후보 가져오기</button><button class="btn" onclick="togglePhases()" title="WBS 의 단계(1단계, 2단계 …) 이름을 정해요. 발주처 제출 엑셀에도 같이 쓰여요">단계 이름 편집</button>${canAdd?'<button class="btn" onclick="toggleAddTask()">＋ 작업 추가</button>':''}</div></div>${addForm}${phaseForm()}
   <div class="card" style="overflow-x:auto"><table><tr><th>ID</th><th>작업</th><th>상위 작업</th><th>담당</th><th>기간</th><th>진행률</th><th>상태</th><th></th></tr>
   ${wbsBody(canAdd)}</table>
@@ -643,13 +643,13 @@ tasks(){
 // 문서 작성: 초안 만들기, 한글 미리보기·저장, 제출본 확정, 폴더의 문서 파일.
 docs(){
   if(S.empty||S.error) return need();
-  const head = `<div class="row" style="justify-content:space-between"><div><h2>문서 작성</h2><p class="sub">확정된 기준으로 쓴 <b>초안</b>과 프로젝트 폴더(<code>files/${esc(S.folder||S.project)}/</code>)의 <b>문서 파일</b>(Word·PDF·엑셀·CSV·텍스트·한글)이 모두 아래에 보이고, 원하는 한글 양식으로 바꿀 수 있어요. 기준이 바뀌면 옛 초안에 <span class="stale">재작성 필요</span>가 표시됩니다.</p></div>
+  const head = `<div class="row" style="justify-content:space-between"><div><h2>문서 작성</h2><p class="sub">확정된 기준으로 쓴 <b>초안</b>과 프로젝트 폴더(<code>files/${esc(S.folder||S.project)}/</code>)의 <b>문서 파일</b>(Word·PDF·엑셀·CSV·텍스트·한글)이 모두 아래에 보이고, 원하는 한글 양식으로 바꿀 수 있어요. 기준이 바뀌면 옛 초안에 <span class="stale">재작성 필요</span>가 표시돼요.</p></div>
     <div class="row"><button class="btn pri" onclick="openDraft()">초안 만들기</button><button class="btn" onclick="openWbs()" title="작업 노트(WBS)를 발주처 제출용 엑셀로 만들어요">WBS 엑셀 만들기</button>${S.drive_on?`<button class="btn" onclick="drivePull()" title="드라이브에는 있는데 이 컴퓨터에 없는 파일만 가져와요">드라이브에서 가져오기</button>`:''}</div></div>`;
   const dp = S.drive_pull;
   if(dp && dp.status==='running') setTimeout(()=>{ if(TAB==='docs') load(); }, 3000);
-  const pullNote = dp ? `<p class="sub" style="margin:0 0 10px">${dp.status==='running'?'⏳ ':dp.status==='error'?'⚠ ':'☁ '}${esc(dp.message)}</p>` : '';
+  const pullNote = dp ? `<p class="sub" style="margin:0 0 10px">${dp.status==='error'?'⚠ ':''}${esc(dp.message)}</p>` : '';
   const rows = [...S.docs.map(d=>({t:'doc', date:d.created||'', d})), ...(S.files||[]).map(f=>({t:'file', date:f.date, f}))].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  return head + pullNote + `<div class="card">${rows.length?rows.map(r=>r.t==='doc'?docRow(r.d):fileRow(r.f)).join(''):'<p class="muted">아직 문서가 없습니다. 초안을 만들거나 프로젝트 폴더에 문서 파일을 넣어 보세요.</p>'}</div>`;
+  return head + pullNote + `<div class="card">${rows.length?rows.map(r=>r.t==='doc'?docRow(r.d):fileRow(r.f)).join(''):'<p class="muted">아직 문서가 없어요. 초안을 만들거나 프로젝트 폴더에 문서 파일을 넣어 보세요.</p>'}</div>`;
 },
 // 대화창: 내 PC의 AI(기본 Claude Code)와 대화 (대화 UI 는 chat* 함수).
 };
@@ -816,7 +816,7 @@ function adminGate(head, what, required){
 }
 V.contrib = function(){
   if(S.empty||S.error) return need();
-  const head = `<h2>팀 기여도 <span class="pill">🔒 관리자</span></h2>`;
+  const head = `<h2>팀 기여도 <span class="pill">관리자</span></h2>`;
   const gate = adminGate(head, '팀원별 담당 작업과 GitHub 활동을 볼 수 있어요', true); if(gate) return gate;
   const d = ADM.data;
   const bar = (v, max, cls) => max ? `<i class="bar ${cls||''}" style="width:${Math.round(56*v/max)}px"></i>` : '';
@@ -860,7 +860,7 @@ V.contrib = function(){
   const notes = [d.note?`<p class="stale">⚠ ${esc(d.note)}</p>`:'',
     d.unlinked?.length?`<p class="muted" style="font-size:12px">아직 이름과 연결되지 않은 GitHub 아이디: ${d.unlinked.map(u=>`@${esc(u.login)}`).join(', ')} (연결 설정 → 팀 기여도에서 연결)</p>`:'',
     d.github?.truncated?`<p class="muted" style="font-size:12px">활동이 많아서 일부만 센 결과예요 (커밋 1,000건·PR 500건·리뷰는 최근 PR 60건까지). 기간을 줄이면 더 정확해요.</p>`:'',
-    `<p class="muted" style="font-size:12px">숫자와 종합 기여도는 일의 크기·난이도를 반영하지 못하는 <b>참고 자료</b>예요. 행을 누르면 담당 작업과 최근 PR 이 펼쳐져요.${d.github?` · GitHub 호출 ${d.github.api_calls}회`:''}</p>`].join('');
+    `<p class="muted" style="font-size:12px">숫자와 종합 기여도는 일의 크기·난이도를 반영하지 못하는 <b>참고 자료</b>예요. 행을 누르면 담당 작업과 최근 PR 이 펼쳐져요.</p>`].join('');
   return head + toolbar + `<div class="card" style="overflow-x:auto"><table class="ctb"><tr><th rowspan="2">이름</th><th class="grp" colspan="2">업무 (노트 기준)</th><th class="grp" colspan="4">개발 (GitHub 기준)</th></tr>
     <tr><th>담당</th><th>완료</th><th>커밋</th><th>PR</th><th colspan="2">코드 리뷰</th></tr>${body || '<tr><td colspan="7" class="muted">담당자가 있는 작업이 없어요</td></tr>'}</table></div>` + donutCard + notes;
 };
@@ -897,23 +897,23 @@ async function loadContrib(refresh){
 function setContribDays(d){ ADM.days=d; ADM.data=null; loadContrib(false); }
 function toggleAdmRow(name){ ADM.open[name]=!ADM.open[name]; render(); }
 V.settings = function(){
-  if(!SET || SET.error) return `<div class="card">설정을 불러오지 못했습니다.</div>`;
+  if(!SET || SET.error) return `<div class="card">설정을 불러오지 못했어요.</div>`;
   const g=SET.github, d=SET.drive, a=SET.ai;
   const badge=(on,t1,t0)=>`<span class="badge2 ${on?'on':''}">${on?t1:t0}</span>`;
   const log=k=>SETLOG[k]?`<pre>${esc(SETLOG[k])}</pre>`:'';
   const ok=(b,t)=>`<span class="${b?'ok-t':'no-t'}">${b?'✔':'○'} ${t}</span>`;
   const proj=$('#proj').value||S?.project||'';
-  return `<h2>연결 설정</h2><p class="sub">입력하고 <b>저장하고 연결 테스트</b>를 누르세요. 토큰·키는 이 컴퓨터의 <code>local_settings.yaml</code>에만 저장되고 화면에는 끝 4자리만 보입니다.</p>
+  return `<h2>연결 설정</h2><p class="sub">입력하고 <b>저장하고 연결 테스트</b>를 누르세요. 토큰·키는 이 컴퓨터의 <code>local_settings.yaml</code>에만 저장되고 화면에는 끝 4자리만 보여요.</p>
 
   <div class="card set"><div class="hd2"><h3>주간보고 서버 (로그인·주간보고)</h3>${badge(SET.weekly?.url,'연결됨','사용 안 함 (로그인 없이 씀)')}</div>
-    <p class="help">이 앱의 <b>로그인·회원가입</b>과 왼쪽 <b>주간보고</b> 메뉴는 회사 <b>주간보고</b> 서버의 계정과 보고를 그대로 씁니다. 계정·보고는 그 서버에만 저장되고, 이 앱은 요청을 전달만 해요. 주소를 비우면 로그인 없이 씁니다.</p>
-    <div class="grid-f"><label>서버 주소</label><input type="text" id="wkUrl" value="${esc(SET.weekly?.url||'')}" placeholder="http://192.168.0.115:18765"></div>
+    <p class="help">이 앱의 <b>로그인·회원가입</b>과 왼쪽 <b>주간보고</b> 메뉴는 회사 <b>주간보고</b> 서버의 계정과 보고를 그대로 써요. 계정·보고는 그 서버에만 저장되고, 이 앱은 요청을 전달만 해요. 주소를 비우면 로그인 없이 써요.</p>
+    <div class="grid-f"><label>서버 주소</label><input type="text" id="wkUrl" value="${esc(SET.weekly?.url||'')}" placeholder="http://회사 서버 주소:18765"></div>
     ${AUTH.user?`<p class="help">로그인: <b>${esc(AUTH.user.name)}</b> (${esc(AUTH.user.username)}) · ${esc(teamLine(AUTH.user))}</p>`:''}
     <div class="acts"><button class="btn pri" onclick="saveWeekly()">저장하고 연결 테스트</button></div>${log('weekly')}</div>
 
   <div class="card set"><div class="hd2"><h3>하이웍스 메일</h3>${badge(SET.mail.on,'연결됨','사용 안 함 (메일 파일을 직접 올림)')}</div>
-    <p class="help">회사 메일을 하이웍스 <b>POP3</b>로 받아 프로젝트별로 분류하고 첨부까지 보관·분석합니다. <b>받은편지함</b>의 최근 메일만 가져오고, <b>서버의 메일은 지우지 않으며</b>, 이미 가져온 메일은 다시 가져오지 않아요.
-      서버 주소·포트는 하이웍스 기본값 그대로 두면 됩니다. 로그인이 안 되면 하이웍스 환경설정에서 <b>POP3 사용</b>을 켜고, POP3로 가져간 메일을 <b>서버에 보관</b>하도록 설정하세요 (회사 관리자가 외부 접속을 막았을 수도 있어요).</p>
+    <p class="help">회사 메일을 하이웍스 <b>POP3</b>로 받아 프로젝트별로 분류하고 첨부까지 보관·분석해요. <b>받은편지함</b>의 최근 메일만 가져오고, <b>서버의 메일은 지우지 않으며</b>, 이미 가져온 메일은 다시 가져오지 않아요.
+      서버 주소·포트는 하이웍스 기본값 그대로 두면 돼요. 로그인이 안 되면 하이웍스 환경설정에서 <b>POP3 사용</b>을 켜고, POP3로 가져간 메일을 <b>서버에 보관</b>하도록 설정하세요 (회사 관리자가 외부 접속을 막았을 수도 있어요).</p>
     <div class="grid-f"><label>POP3 서버 주소</label><input type="text" id="mHost" value="${esc(SET.mail.host)}" placeholder="pop3s.hiworks.com">
       <label>포트</label><input type="text" id="mPort" value="${esc(SET.mail.port)}" placeholder="995">
       <label>아이디 (메일 주소)</label><input type="text" id="mUser" value="${esc(SET.mail.user)}" placeholder="name@gailab.co.kr">
@@ -922,9 +922,9 @@ V.settings = function(){
     ${SET.mail.on?mailAutoInfo():''}
     <div class="acts"><button class="btn pri" onclick="saveMail()">저장하고 연결 테스트</button></div>${log('mail')}</div>
 
-  <div class="card set"><div class="hd2"><h3>GitHub</h3>${badge(Object.keys(g.repos).length,'저장소 '+Object.keys(g.repos).length+'개 연결','연결 안 됨 (가짜 PR 데이터)')}</div>
-    <p class="help">프로젝트마다 저장소를 지정합니다. PR 제목에 작업 ID(예: <b>TSK-1363</b>, <b>WBS-2.2</b>)를 넣으면 작업과 자동으로 연결됩니다. 연결하면 <b>개발 구조</b> 메뉴에서 main 구조와 미병합 PR을 다이어그램으로 볼 수 있습니다.
-    비공개 저장소는 <a href="https://github.com/settings/tokens?type=beta" target="_blank">GitHub 토큰</a>(Pull requests 읽기 권한)이 필요합니다.</p>
+  <div class="card set"><div class="hd2"><h3>GitHub</h3>${badge(Object.keys(g.repos).length,'저장소 '+Object.keys(g.repos).length+'개 연결','저장소 연결 안 됨')}</div>
+    <p class="help">프로젝트마다 저장소를 지정해요. PR 제목에 작업 ID(예: <b>TSK-1363</b>, <b>WBS-2.2</b>)를 넣으면 작업과 자동으로 연결돼요. 연결하면 <b>개발 구조</b> 메뉴에서 main 구조와 미병합 PR을 다이어그램으로 볼 수 있어요.
+    비공개 저장소는 <a href="https://github.com/settings/tokens?type=beta" target="_blank">GitHub 토큰</a>(Pull requests 읽기 권한)이 필요해요.</p>
     <div class="grid-f"><label>현재 프로젝트</label><div><b>${esc(proj)||'-'}</b></div>
       <label>저장소</label><input type="text" id="gRepo" value="${esc(g.repos[proj]||'')}" placeholder="소유자/저장소 또는 https://github.com/...">
       <label>토큰 (선택)</label><input type="password" id="gTok" placeholder="${g.token?'저장됨 '+esc(g.hint)+' (바꿀 때만 입력)':'공개 저장소면 비워도 됨'}">
@@ -933,13 +933,13 @@ V.settings = function(){
     <div class="acts"><button class="btn pri" onclick="saveGithub()">저장하고 연결 테스트</button></div>${log('github')}</div>
 
   <div class="card set"><div class="hd2"><h3>구글 드라이브</h3>${badge(d.on,'연결됨','사용 안 함 (files 폴더에 저장)')}</div>
-    <p class="help">메일 첨부와 한글 변환본을 드라이브 폴더에 올립니다. 준비 순서:</p>
+    <p class="help">메일 첨부와 한글 변환본을 드라이브 폴더에 올려요. 준비 순서:</p>
     <ol><li>${ok(d.libs,'필요한 프로그램')} ${d.libs?'':'<button class="btn sm" onclick="installPkg(\'drive\')">설치</button>'}</li>
       <li>${ok(d.credentials,'credentials.json')} — <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud</a>에서 Drive API 사용 설정 → OAuth 클라이언트 ID(<b>데스크톱 앱</b>) → JSON 다운로드
         <input type="file" id="dCred" accept=".json" style="margin-top:4px"></li>
-      <li>업로드할 드라이브 폴더를 열고 주소 복사</li><li>${ok(d.login,'구글 로그인')} — 아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다</li></ol>
+      <li>업로드할 드라이브 폴더를 열고 주소 복사</li><li>${ok(d.login,'구글 로그인')} — 아래 버튼을 누르면 브라우저에 로그인 창이 떠요</li></ol>
     <div class="grid-f"><label>폴더 주소</label><input type="text" id="dFolder" value="${esc(d.folder)}" placeholder="https://drive.google.com/drive/folders/...">
-      <label></label><label class="chk"><input type="checkbox" id="dShared" ${d.shared?'checked':''}> 회사 공유 드라이브 폴더입니다</label></div>
+      <label></label><label class="chk"><input type="checkbox" id="dShared" ${d.shared?'checked':''}> 회사 공유 드라이브 폴더예요</label></div>
     <div class="acts">${d.on?`<button class="btn warn" onclick="saveDrive(false)">끄기</button>`:''}<button class="btn" onclick="saveDrive(true)">저장</button><button class="btn pri" onclick="driveLogin()">구글 로그인 및 연결 테스트</button></div>${log('drive')}</div>
 
   <div class="card set"><div class="hd2"><h3>팀 기여도 (관리자)${S.project?` · ${esc(S.project)}`:''}</h3>${badge(SET.admin.set,'비밀번호 설정됨','비밀번호 없음')}</div>
@@ -962,10 +962,10 @@ V.settings = function(){
     <div class="acts"><button class="btn pri" onclick="syncNow()">지금 동기화</button></div>${log('sync')}</div>
 
   <div class="card set"><div class="hd2"><h3>Kordoc (보고서 → 한글 변환)</h3>${badge(SET.kordoc.ready,'사용 가능','준비 필요')}</div>
-    <p class="help">보고서 초안(MD)을 공문서 양식의 한글(HWPX) 파일로 바꿉니다. 오픈소스 <a href="https://github.com/chrisryugj/kordoc" target="_blank">Kordoc</a>(MIT)을 폴더 안 <code>tools/kordoc</code>에서 실행합니다.</p>
+    <p class="help">보고서 초안(MD)을 공문서 양식의 한글(HWPX) 파일로 바꿔요. 오픈소스 <a href="https://github.com/chrisryugj/kordoc" target="_blank">Kordoc</a>(MIT)을 폴더 안 <code>tools/kordoc</code>에서 실행해요.</p>
     <ol><li>${ok(SET.kordoc.node_ok, 'Node.js 20 이상' + (SET.kordoc.node?` (현재 ${esc(SET.kordoc.node)})`:''))} ${SET.kordoc.node_ok?'':(SET.kordoc.windows?'<button class="btn sm" onclick="kInstall(\'node\')">Node.js 설치</button> ':'')+'<a href="https://nodejs.org" target="_blank">nodejs.org</a>'}</li>
       <li>${ok(SET.kordoc.kordoc, 'Kordoc' + (SET.kordoc.kordoc?` ${esc(SET.kordoc.kordoc)}`:''))} <button class="btn sm" onclick="kInstall('kordoc')">${SET.kordoc.kordoc?'다시 설치':'설치'}</button></li>
-      <li>${ok(SET.kordoc.profile, '회사 양식 서식 (선택)')} — 회사 표준 보고서 양식(.hwpx)을 올리면 표 테두리·음영·글꼴을 따라 합니다 <input type="file" id="kForm" accept=".hwpx" style="margin-top:4px"></li></ol>
+      <li>${ok(SET.kordoc.profile, '회사 양식 서식 (선택)')} — 회사 표준 보고서 양식(.hwpx)을 올리면 표 테두리·음영·글꼴을 따라 해요 <input type="file" id="kForm" accept=".hwpx" style="margin-top:4px"></li></ol>
     <div class="grid-f"><label title="문서 작성 화면에서 문서마다 바꿀 수 있어요. 회의록 초안은 회의록, 주간·월간보고 초안은 업무보고 양식이 먼저 적용돼요.">기본 문서 양식</label><select id="kPreset">${SET.kordoc.presets.map(x=>`<option ${SET.kordoc.preset===x?'selected':''}>${x}</option>`).join('')}</select>
       <label>표지 기관명</label><input type="text" id="kOrg" value="${esc(SET.kordoc.org)}" placeholder="지아이랩"></div>
     <div class="acts">${SET.kordoc.profile?`<button class="btn warn" onclick="saveKordoc(false,true)">회사 양식 서식 지우기</button>`:''}<button class="btn pri" onclick="saveKordoc(true)">저장하고 변환 테스트</button></div>${log('kordoc')}</div>
@@ -1028,11 +1028,11 @@ async function saveKordoc(test, clear){
   setAct('kordoc','/api/settings/kordoc',{preset:$('#kPreset').value, org:$('#kOrg').value, test:!!test, clear_profile:!!clear,
     form: f? b64(await f.arrayBuffer()):null, form_name: f?.name});
 }
-function kInstall(what){ toast(what==='node'?'Node.js 설치 중입니다. 몇 분 걸릴 수 있어요.':'Kordoc 설치 중입니다. 1~2분 걸릴 수 있어요.'); setAct('kordoc','/api/kordoc/install',{what}); }
+function kInstall(what){ toast(what==='node'?'Node.js 설치 중이에요. 몇 분 걸릴 수 있어요.':'Kordoc 설치 중이에요. 1~2분 걸릴 수 있어요.'); setAct('kordoc','/api/kordoc/install',{what}); }
 // AI 제공자 코드 → 화면에 보일 이름.
 function aiName(v){ return {'claude-code':'Claude Code (내 계정)','anthropic':'Claude API 키','openai':'OpenAI API 키'}[v]||v; }
 function saveAI(){ setAct('ai','/api/settings/ai',{provider:$('#aProv').value, anthropic:$('#aAnt').value, openai:$('#aOai').value}); }
-function installPkg(what){ toast('설치 중입니다. 1~2분 걸릴 수 있어요.'); setAct(what==='drive'?'drive':'ai','/api/install',{what}); }
+function installPkg(what){ toast('설치 중이에요. 1~2분 걸릴 수 있어요.'); setAct(what==='drive'?'drive':'ai','/api/install',{what}); }
 // 개발 구조: GitHub 코드를 아키텍처·핵심 흐름·폴더 구조 그림(iframe)으로 보여 준다. PR ON/OFF, PR 선택, 병합 전/후 비교를 지원한다.
 // AI 평가 화면. 서버(ai_eval.view)가 준 S.ai 로 모델별 설정·최신 결과·히스토리를 그린다.
 // 모델 설정(종류·WBS·목표)은 저장 전까지 AIE 에만 있고, 저장하거나 평가하면 서버 값으로 다시 시작한다.
@@ -1060,7 +1060,7 @@ function aiCard(m){
   const L = m.latest;
   const result = !L ? `<p class="muted">아직 평가한 적이 없어요. <b>평가 실행</b>을 눌러 보세요.</p>` : `
     <div class="muted" style="font-size:12px;margin:2px 0 6px">최근 평가 ${esc(String(L.time||L.date).replace('T',' ').slice(0,16))} · 시간대 ${esc(L.timezone||'')} · 로그 ${L.records}건 · <code>${esc(L.note)}.md</code></div>
-    ${L.targets.length?`<table class="aitbl"><tr><th>지표</th><th>목표</th><th>측정값</th><th>결과</th></tr>${L.targets.map(t=>`<tr><td>${esc(aiInfo(t.metric).label)}</td><td>${t.op==='>='?'≥':'≤'} ${esc(aiVal(t.metric,t.value))}</td><td><b>${esc(aiVal(t.metric,t.actual))}</b></td><td class="${t.ok?'aok':t.ok===false?'ang':'muted'}">${t.ok?'✅ 달성':t.ok===false?'❌ 미달':'—'}</td></tr>`).join('')}</table>
+    ${L.targets.length?`<table class="aitbl"><tr><th>지표</th><th>목표</th><th>측정값</th><th>결과</th></tr>${L.targets.map(t=>`<tr><td>${esc(aiInfo(t.metric).label)}</td><td>${t.op==='>='?'≥':'≤'} ${esc(aiVal(t.metric,t.value))}</td><td><b>${esc(aiVal(t.metric,t.actual))}</b></td><td class="${t.ok?'aok':t.ok===false?'ang':'muted'}">${t.ok?'달성':t.ok===false?'미달':'—'}</td></tr>`).join('')}</table>
       <p style="margin:6px 0 0"><b>목표 ${L.passed}/${L.total} 달성</b></p>`:'<p class="muted" style="margin:4px 0">설정한 목표가 없어요. 위에서 목표를 추가하면 달성 여부를 보여 줘요.</p>'}
     <div style="margin-top:8px">${Object.entries(L.metrics).map(([k,v])=>`<span class="pill" style="margin:2px 4px 2px 0">${esc(aiInfo(k).label)} ${esc(aiVal(k,v))}</span>`).join('')}</div>
     ${Object.keys(L.unmeasured||{}).length?`<details style="margin-top:6px;font-size:13px"><summary>측정하지 못한 지표 ${Object.keys(L.unmeasured).length}개</summary><ul class="help">${Object.entries(L.unmeasured).map(([k,w])=>`<li><b>${esc(aiInfo(k).label)}</b>: ${esc(w)}</li>`).join('')}</ul></details>`:''}`;
@@ -1071,9 +1071,9 @@ function aiCard(m){
     return `<div class="aich"><div class="l">${esc(aiInfo(k).label)}</div><div class="v ${ok===true?'aok':ok===false?'ang':''}">${esc(aiVal(k,last))}</div>${spark(pts,tg,k)}<div class="muted" style="font-size:11px">${pts.length}회 평가</div></div>`; }).join('');
   return `<div class="card" style="margin-bottom:12px">
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b style="font-size:17px">${esc(m.name)}</b> ${m.kind?`<span class="pill">${esc(m.kind_label)}</span>`:'<span class="pill" style="color:var(--wa)">종류를 정해 주세요</span>'}
-      <div class="muted" style="font-size:12px;margin-top:2px;word-break:break-all">🧠 ${esc(m.model_file||m.folder)} ${m.folder_exists?'':'<b style="color:var(--wa)">· ⚠ 이 PC에 모델이 없어요</b>'}
+      <div class="muted" style="font-size:12px;margin-top:2px;word-break:break-all">${esc(m.model_file||m.folder)} ${m.folder_exists?'':'<b style="color:var(--wa)">· ⚠ 이 PC에 모델이 없어요</b>'}
         <button class="btn sm" onclick="aiLink(${esc(JSON.stringify(m.name))})" title="이 모델의 파일을 내 PC 어디서든 직접 골라요">${m.folder_exists?'모델 변경':'모델 연결'}</button></div>
-      <div class="muted" style="font-size:12px;margin-top:4px;word-break:break-all">📄 평가 로그: ${m.log_path?esc(m.log_path)+(m.log_path_exists?'':' <b style="color:var(--wa)">(찾을 수 없어요)</b>'):'기본 위치 (모델 파일이 있는 폴더 또는 그 안의 logs 폴더)'} · 로그 파일 ${m.log_files}개 ${m.log_files?'':'<b style="color:var(--wa)">· ⚠ 로그가 없어요. 아래 버튼으로 로그를 골라 주세요</b>'}
+      <div class="muted" style="font-size:12px;margin-top:4px;word-break:break-all">평가 로그: ${m.log_path?esc(m.log_path)+(m.log_path_exists?'':' <b style="color:var(--wa)">(찾을 수 없어요)</b>'):'기본 위치 (모델 파일이 있는 폴더 또는 그 안의 logs 폴더)'} · 로그 파일 ${m.log_files}개 ${m.log_files?'':'<b style="color:var(--wa)">· ⚠ 로그가 없어요. 아래 버튼으로 로그를 골라 주세요</b>'}
         <button class="btn sm" onclick="aiLog(${esc(JSON.stringify(m.name))},false)" title="평가에 쓸 로그 파일(.jsonl · .csv · .json)을 내 PC 어디서든 골라요">로그 파일 선택</button>
         <button class="btn sm" onclick="aiLog(${esc(JSON.stringify(m.name))},true)" title="로그 파일이 여러 개 들어 있는 폴더를 골라요">로그 폴더 선택</button>${m.log_path?`<button class="btn sm" onclick="aiLogClear(${esc(JSON.stringify(m.name))})" title="지정을 풀고 기본 위치에서 찾아요">지정 해제</button>`:''}</div></div>
       <div class="row"><select onchange="AIDAYS=Number(this.value)" title="이 기간의 로그만 평가해요">${[[0,'전체 기간'],[7,'최근 7일'],[30,'최근 30일']].map(([v,t])=>`<option value="${v}" ${AIDAYS===v?'selected':''}>${t}</option>`).join('')}</select>
@@ -1127,14 +1127,14 @@ async function aiLink(name){
   try{ const d = await aiPickDir(); if(!d) return; const r = await api('/api/ai/link', {name, path:d.path}); toast(r.message); delete AIE[name]; await load(); }catch(x){}
 }
 V.code = function(){
-  const head = `<div class="row" style="justify-content:space-between"><div><h2>개발 구조</h2><p class="sub">GitHub <b>main</b> 코드를 분석해 <b>아키텍처</b>(실행 진입점 → 핵심 로직 → 외부 장치·라이브러리)와 <b>핵심 흐름</b>(실행 순서대로 누가 무엇을 호출하는지)을 그립니다. 아직 병합되지 않은 PR은 <b style="color:#d6336c">빨간색</b>으로 <b>#PR 번호 · 작성자</b>와 함께 표시합니다.</p></div>
+  const head = `<div class="row" style="justify-content:space-between"><div><h2>개발 구조</h2><p class="sub">GitHub <b>main</b> 코드를 분석해 <b>아키텍처</b>(실행 진입점 → 핵심 로직 → 외부 장치·라이브러리)와 <b>핵심 흐름</b>(실행 순서대로 누가 무엇을 호출하는지)을 그려요. 아직 병합되지 않은 PR은 <b style="color:#d6336c">빨간색</b>으로 <b>#PR 번호 · 작성자</b>와 함께 표시해요.</p></div>
     <div class="row"><label class="sw" title="끄면 병합된 main 코드만 보여요"><input type="checkbox" ${CMPR!=='main'?'checked':''} onchange="togglePR(this.checked)"><span class="knob"></span><b>PR ${CMPR!=='main'?'ON':'OFF'}</b></label><select id="cmPr" ${CMPR==='main'?'disabled':''} onchange="CMPR=this.value;CMP=null;CMMODE=(this.value==='all'||this.value==='main')?'map':CMMODE;loadCode().then(()=>{if(CMMODE==='compare')loadCompare()})"><option value="all" ${CMPR==='all'?'selected':''}>전체 (최근 PR 5건)</option><option value="main" ${CMPR==='main'?'selected':''}>main만</option>${(CM?.prs||[]).map(p=>`<option value="${p.number}" ${String(CMPR)===String(p.number)?'selected':''}>#PR ${p.number} · ${esc(p.author)}</option>`).join('')}</select>
     <button class="btn pri" onclick="loadCode(true)">지금 확인</button></div></div>`;
   if(!CM) return head + `<div class="card empty"><b>불러오는 중...</b><p class="muted">GitHub에서 main과 PR 정보를 가져오고 있어요.</p></div>`;
-  if(CM.error) return head + `<div class="card empty"><b>불러오지 못했습니다</b><p class="stale">${esc(CM.error)}</p><p><button class="btn" onclick="loadCode(true)">다시 시도</button> <button class="btn" onclick="go('settings')">연결 설정</button></p></div>`;
+  if(CM.error) return head + `<div class="card empty"><b>불러오지 못했어요</b><p class="stale">${esc(CM.error)}</p><p><button class="btn" onclick="loadCode(true)">다시 시도</button> <button class="btn" onclick="go('settings')">연결 설정</button></p></div>`;
   if(CM.need==='repo') return head + `<div class="card empty"><b>이 프로젝트에 GitHub 저장소가 지정되지 않았어요</b><p class="muted">연결 설정 → GitHub에서 현재 프로젝트의 저장소를 입력하세요.</p><button class="btn pri" onclick="go('settings')">연결 설정으로</button></div>`;
-  if(CM.need==='node') return head + `<div class="card empty"><b>Node.js가 필요해요</b><p class="muted">연결 설정 → Kordoc 카드에서 Node.js를 설치한 뒤 start.bat을 다시 실행하세요.</p></div>`;
-  if(CM.need==='archify') return head + `<div class="card empty"><b>다이어그램 도구(Archify)를 설치해야 해요</b><p class="muted">오픈소스 <a href="https://github.com/tt-a1i/archify" target="_blank">Archify</a>(MIT)를 폴더 안 tools/archify에 내려받습니다 (약 3MB).</p><button class="btn pri" onclick="installArchify()">Archify 설치</button></div>`;
+  if(CM.need==='node') return head + `<div class="card empty"><b>Node.js가 필요해요</b><p class="muted">서버에 Node.js가 없어요. 관리자에게 알려 주세요.</p></div>`;
+  if(CM.need==='archify') return head + `<div class="card empty"><b>다이어그램 도구(Archify)를 설치해야 해요</b><p class="muted">오픈소스 <a href="https://github.com/tt-a1i/archify" target="_blank">Archify</a>(MIT)를 폴더 안 tools/archify에 내려받아요 (약 3MB).</p><button class="btn pri" onclick="installArchify()">Archify 설치</button></div>`;
   const t = new Date(CM.commit.date);
   const bar = `<div class="cm-bar"><a href="${esc(CM.url)}" target="_blank"><b>${esc(CM.repo)}</b></a>
     <span>${esc(CM.branch)} <span class="sha">${esc(CM.sha.slice(0,7))}</span> ${esc(CM.commit.message)} · ${esc(CM.commit.author)} · ${t.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</span>
@@ -1159,10 +1159,10 @@ V.code = function(){
     else frame = `<iframe class="cm-frame" src="${esc(CMP.view)}" title="PR 병합 전후 비교" onload="cmFit(this)"></iframe>`;
   }
   const warn = CM.stale ? `<div class="card" style="background:var(--wa-bg);border-color:transparent;color:var(--wa);padding:10px 14px;font-size:13px">⚠ ${esc(CM.stale)}<br><span class="muted">지금은 마지막으로 확인한 결과(${esc(CM.checked_at.slice(5,16))})를 보여 주고 있어요. 한도가 풀리면 자동 확인 때 새로 불러와요.</span></div>` : '';
-  const dcard = single && CMPR!=='main' ? diffCard(CM.diff) : (CMPR==='all' && (CM.prs||[]).length ? `<p class="muted" style="font-size:12px;margin:0 0 10px">👉 아래 PR 목록에서 PR 하나를 누르면, 그 PR을 병합했을 때 <b>아키텍처와 핵심 흐름이 어떻게 바뀌는지</b>(추가·삭제·수정)를 볼 수 있어요.</p>` : '');
+  const dcard = single && CMPR!=='main' ? diffCard(CM.diff) : (CMPR==='all' && (CM.prs||[]).length ? `<p class="muted" style="font-size:12px;margin:0 0 10px">아래 PR 목록에서 PR 하나를 누르면, 그 PR을 병합했을 때 <b>아키텍처와 핵심 흐름이 어떻게 바뀌는지</b>(추가·삭제·수정)를 볼 수 있어요.</p>` : '');
   return head + warn + bar + viewBar + dcard + tabs + frame + `
     <h2 style="margin-top:22px;font-size:16px">병합 안 된 PR ${CM.prs.length}건</h2>
-    <div class="card"><table><tr><th>PR</th><th>제목</th><th>작성자</th><th>변경</th><th>병합하면 구조 변화</th><th>업데이트</th><th></th></tr>${rows||'<tr><td colspan="7" class="muted">열린 PR이 없어요. main만 표시합니다.</td></tr>'}</table></div>`;
+    <div class="card"><table><tr><th>PR</th><th>제목</th><th>작성자</th><th>변경</th><th>병합하면 구조 변화</th><th>업데이트</th><th></th></tr>${rows||'<tr><td colspan="7" class="muted">열린 PR이 없어요. main만 표시해요.</td></tr>'}</table></div>`;
 };
 // 그림 데이터를 서버에서 받는다 (GitHub 호출이 있어 느릴 수 있음). 중복 요청은 CMBUSY 로 막는다.
 async function loadCode(force){
@@ -1208,8 +1208,8 @@ function diffCard(d){
     return `<div class="drow"><div class="k" ${i>=0?`onclick="CMENTRY=${i};setCmView('flow',true)" title="이 실행 흐름 보기"`:''}>▶ ${esc(f.title)}${tag}</div><div>${chips}</div></div>`;
   }).join('');
   return `<div class="card dcard"><h3><span class="prnum">#PR ${esc(d.pr.number)}</span> · ${esc(d.pr.author)} — 병합하면 이렇게 바뀌어요 <span class="muted" style="font-weight:400;font-size:12px">${esc(d.pr.title)}</span></h3>
-    <div class="drow"><div class="k" onclick="setCmView('arch',true)" title="아키텍처 보기">🧩 아키텍처</div><div>${archChips||'<span class="muted">구조 변화 없음 (파일 안쪽만 수정)</span>'}</div></div>
-    <div class="drow"><div class="k" style="cursor:default">🔁 핵심 흐름</div><div class="muted" style="font-size:12px">실행 파일을 누르면 그 흐름에서 추가(빨강)·삭제(✕)·변경을 볼 수 있어요</div></div>${flowRows}
+    <div class="drow"><div class="k" onclick="setCmView('arch',true)" title="아키텍처 보기">아키텍처</div><div>${archChips||'<span class="muted">구조 변화 없음 (파일 안쪽만 수정)</span>'}</div></div>
+    <div class="drow"><div class="k" style="cursor:default">핵심 흐름</div><div class="muted" style="font-size:12px">실행 파일을 누르면 그 흐름에서 추가(빨강)·삭제(✕)·변경을 볼 수 있어요</div></div>${flowRows}
     <p class="muted" style="font-size:12px;margin:8px 0 0">다이어그램 색: <span class="pill add">빨강 = PR로 추가</span><span class="pill del">주황 = PR로 삭제·빠짐</span><span class="pill mod">#PR 수정 표시 = 고친 파일</span></p></div>`;
 }
 // PR 표시 ON/OFF (OFF 면 병합된 main 코드만).
@@ -1238,7 +1238,7 @@ function render(){ const v=S?.vault||{};
   setTop(`${v.readonly?'조회 전용 · ':''}이 컴퓨터 볼트${syncChip}`);
   if(TAB==='weekly'){ if(CHATOPEN) chatPanelTop(); return; }   // 주간보고 화면은 따로 떠 있음 (다시 그리면 쓰던 내용이 사라지므로 건드리지 않음)
   const crumb = '';
-  const ro = v.readonly ? `<div class="card" style="margin-bottom:10px;padding:10px 14px">👁 <b>조회 전용</b>으로 보고 있어요. 확정·수정·자료 넣기는 담당자 PC에서 하세요.</div>` : '';
+  const ro = v.readonly ? `<div class="card" style="margin-bottom:10px;padding:10px 14px"><b>조회 전용</b>으로 보고 있어요. 확정·수정·자료 넣기는 담당자 PC에서 하세요.</div>` : '';
   const bad = v.broken?.length ? `<div class="card" style="margin-bottom:10px;padding:10px 14px;border-color:#d4570f">⚠ <b>읽을 수 없는 노트</b> ${v.broken.length}개는 건너뛰었어요 (${v.broken.slice(0,3).map(esc).join(', ')}). 드라이브 웹에서 고쳐 서식이 깨졌을 수 있어요 — 노트는 앱이나 옵시디언에서 고치세요.</div>` : '';
   const conf = v.conflicts?.length ? `<div class="card" style="margin-bottom:10px;padding:10px 14px;border-color:#d4570f">⚠ 볼트에 <b>충돌 사본</b>으로 보이는 파일이 ${v.conflicts.length}개 있어요 (${v.conflicts.slice(0,3).map(esc).join(', ')}). 연결 설정 → 볼트 동기화에서 확인하세요.</div>` : '';
   $('#main').innerHTML = crumb + ro + bad + conf + V[TAB](); if(TAB==='upload') bindDrop();
@@ -1375,7 +1375,7 @@ function togglePhases(){ EDITPHASES = !EDITPHASES; render(); if(EDITPHASES) setT
 function phaseForm(){
   if(!EDITPHASES) return '';
   return `<div class="card set"><div class="hd2"><h3>단계 이름</h3></div>
-    <p class="help">맨 위 작업(상위가 없는 작업)이 <b>같은 첫 번호</b>로 여러 개인데 그 번호의 대표 작업(WBS-1 처럼)이 따로 없을 때, 그 위에 올리는 묶음 이름이에요 (WBS-1.1, WBS-1.2 → “1. 이름”). 한 줄에 하나씩 1단계부터 적으세요. WBS-1 같은 대표 작업을 만들어 하위로 연결하면 그 작업의 이름이 쓰여요. 저장한 이름은 팀원과 공유되고, WBS 엑셀에도 들어가요.</p>
+    <p class="help">첫 번호가 같은 작업(WBS-1.1, WBS-1.2)을 묶는 단계 이름이에요. 한 줄에 하나씩 1단계부터 적으세요. WBS-1 같은 작업이 있으면 그 이름을 써요. 저장하면 팀원과 WBS 엑셀에도 같이 쓰여요.</p>
     <textarea id="phNames" rows="6" style="width:100%" placeholder="예) 분석 및 설계&#10;상세 설계&#10;데이터 구축 &amp; AI 모델 개발&#10;통합 및 테스트&#10;시운전 및 검증&#10;문서화 및 이관">${esc((S.wbs?.phases||[]).join('\n'))}</textarea>
     <div class="acts"><button class="btn" onclick="togglePhases()">닫기</button><button class="btn pri" onclick="savePhases()">저장</button></div></div>`;
 }
@@ -1565,7 +1565,7 @@ function recDetail(){
   const parts=String(d.body||'').split(/\n## 첨부 내용: /);
   const main=parts[0].replace(/^# .*\n+/,''), ai=main.indexOf('\n## 첨부\n'), text=(ai>=0?main.slice(0,ai):main).trim();
   const atts=(m.attachments||[]).map(a=>{ const mm=String(a).match(/^\[(.*?)\]\((.*?)\)$/), name=mm?mm[1]:String(a), url=mm?mm[2]:'';
-    return /^(https?:|\/automation\/download\?)/.test(url) ? `<a class="pill" href="${esc(url)}" target="_blank" rel="noopener">📎 ${esc(name)}</a>` : `<span class="pill" title="첨부 파일을 찾을 수 없습니다">📎 ${esc(name)}</span>`; }).join('');
+    return /^(https?:|\/automation\/download\?)/.test(url) ? `<a class="pill" href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : `<span class="pill" title="첨부 파일을 찾을 수 없어요">${esc(name)}</span>`; }).join('');
   const reads=parts.slice(1).map(x=>{ const i=x.indexOf('\n'), head=x.slice(0,i).replace(/\s*\(자동 추출\)\s*$/,'');
     return `<details style="margin:8px 0"><summary><b>첨부 내용</b> · ${esc(head)}</summary><div class="rbody">${esc(clean(x.slice(i+1).trim()))}</div></details>`; }).join('');
   const when=String(m.received||'').slice(0,16).replace('T',' ');
@@ -1628,13 +1628,13 @@ function drawLanding(){
     .map(([k,l,c])=>`<button class="${LAND.filter===k?'on':''}" onclick="landFilter('${k}')">${l}<span class="n">${c}</span></button>`).join('');
   const create = LAND.creating ? `<div class="newproj"><b>새 프로젝트</b><input id="newName" maxlength="60" placeholder="프로젝트 이름 (예: 정수장B 운영 고도화)" onkeydown="if(event.key==='Enter')landCreateGo();if(event.key==='Escape'){LAND.creating=false;drawLanding()}">
       <button class="btn pri" onclick="landCreateGo()">만들기</button><button class="btn" onclick="LAND.creating=false;drawLanding()">취소</button>
-      <div class="muted" style="font-size:12px;width:100%">만들면 볼트에 프로젝트 폴더가, files 폴더에 01_수신원본·02_작업본·03_제출본 폴더가 생기고 바로 대시보드가 열려요.</div></div>` : '';
+      <div class="muted" style="font-size:12px;width:100%">만들면 자료 폴더(01_수신원본·02_작업본·03_제출본)가 생기고 바로 현황이 열려요.</div></div>` : '';
   const adm = LAND.pending ? `<div class="padm"><b>관리자 비밀번호</b><div class="muted" style="font-size:13px;margin-top:4px">프로젝트 삭제는 관리자만 할 수 있어요. ${jsArg(LAND.pending.name)} 삭제를 계속하려면 이 앱의 관리자 비밀번호를 입력하세요.</div>
       <input type="password" id="landPw" autocomplete="current-password" onkeydown="if(event.key==='Enter') landAdminGo()">
       <div class="row"><button class="btn pri sm" onclick="landAdminGo()">확인하고 삭제</button><button class="btn sm" onclick="LAND.pending=null; drawLanding()">취소</button></div></div>` : '';
   $('#landing').innerHTML = `<header class="lhead"><img class="company-logo" src="/web/gailab-logo.svg" alt="지아이랩"><span class="ttl">일봄</span><span class="sp"></span>
       ${u?`<span class="who">${esc(u.name)} · ${esc(teamLine(u))}</span>`:''}
-      ${AUTH.enabled?`<button class="btn sm" onclick="openWeekly('nav-projects')" title="회사 주간보고 (프로젝트를 고르지 않아도 돼요)">📝 주간보고</button>`:''}
+      ${AUTH.enabled?`<button class="btn sm" onclick="openWeekly('nav-projects')" title="회사 주간보고 (프로젝트를 고르지 않아도 돼요)">주간보고</button>`:''}
       ${u?`<button class="iconbtn" title="로그아웃" aria-label="로그아웃" onclick="logout()">${ICON.exit}</button>`:''}</header>
     <div class="lbody">
       <div class="page-head"><div><h1>프로젝트</h1><p class="subhead">들어갈 프로젝트를 고르거나 새로 만드세요. 진행 중·중단·완료로 걸러 볼 수 있어요.</p></div>
@@ -1734,7 +1734,7 @@ async function wk(path, method='GET', body){
 // 로그인했는지 확인. 로그인이 필요하면 로그인 화면을 띄우고 false.
 async function authCheck(){
   try{ AUTH = await (await fetch('/api/auth/status')).json(); }
-  catch(e){ AUTH = {enabled:true, user:null, reachable:false, error:'앱 서버에 연결하지 못했어요. start.bat 이 켜져 있는지 확인하세요.'}; }
+  catch(e){ AUTH = {enabled:true, user:null, reachable:false, error:'서버에 연결하지 못했어요. 잠시 뒤 새로고침해 주세요.'}; }
   if(AUTH.enabled && (!AUTH.user || AUTH.user.must_change)){ showAuth(AUTH.user?.must_change ? 'change' : 'login'); return false; }
   $('#auth').classList.remove('show'); applyUser(); return true;
 }
@@ -1773,7 +1773,7 @@ function showAuth(mode='login', msg=''){
     <div class="auth-links"><button type="button" class="btn link sm" onclick="showAuth('find')">아이디 찾기</button><button type="button" class="btn link sm" onclick="showAuth('reset')">비밀번호 재설정</button></div>
     <div class="auth-switch"><button type="button" onclick="showAuth('signup')">회원가입</button></div>
     ${down?`<details style="margin-top:16px;font-size:12px"><summary style="cursor:pointer;color:var(--mu)">주간보고 서버 주소 바꾸기</summary>
-      <div class="row" style="margin-top:8px"><input id="aSrv" style="flex:1" value="${esc(AUTH.url||'')}" placeholder="http://192.168.0.115:18765"><button type="button" class="btn sm" onclick="authServer()">저장</button></div>
+      <div class="row" style="margin-top:8px"><input id="aSrv" style="flex:1" value="${esc(AUTH.url||'')}" placeholder="http://회사 서버 주소:18765"><button type="button" class="btn sm" onclick="authServer()">저장</button></div>
       <p class="muted" style="margin:6px 0 0">비우고 저장하면 로그인 없이 써요. 회사 네트워크(VPN)에 연결돼 있는지도 확인하세요.</p></details>
       <div style="text-align:center;margin-top:10px"><button type="button" class="btn sm" onclick="authRetry()">다시 시도</button></div>`:''}`;
   else if(mode==='signup') body = `<h2>회원가입</h2><p class="lead">가입하면 일봄과 주간보고를 같은 계정으로 써요. 가입 후 주간보고에서 참여할 프로젝트를 고르세요.</p>
@@ -1816,9 +1816,9 @@ function authError(m){ const b=$('#authErr'); if(b) b.innerHTML = m ? `<div clas
 async function checkUsername(){
   const inp = $('#aUser'), st = $('#aUserSt'); const id = inp.value.trim().toLowerCase(); delete inp.dataset.checked;
   if(!id){ st.textContent = '아이디를 입력하세요.'; return false; }
-  st.textContent = '확인 중입니다.';
+  st.textContent = '확인 중이에요.';
   try{ const r = await wk('/username-availability?'+new URLSearchParams({username:id}));
-       st.textContent = r.available ? '사용할 수 있는 아이디입니다.' : '이미 사용 중인 아이디입니다.'; if(r.available) inp.dataset.checked = id; return r.available; }
+       st.textContent = r.available ? '사용할 수 있는 아이디예요.' : '이미 사용 중인 아이디예요.'; if(r.available) inp.dataset.checked = id; return r.available; }
   catch(e){ st.textContent = e.message; return false; }
 }
 async function authSubmit(e){
@@ -1832,7 +1832,7 @@ async function authSubmit(e){
     } else if(AUTHMODE==='signup'){
       const id = d.username.trim().toLowerCase();
       if($('#aUser').dataset.checked!==id && !await checkUsername()) throw new Error('아이디 중복 확인 결과를 확인해 주세요.');
-      if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않습니다.');
+      if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않아요.');
       await wk('/signup','POST',{username:id, password:d.password, name:d.name, team:d.team, rank:d.rank, position:d.position});
       toast('가입했어요. 주간보고의 프로젝트에서 참여를 선택하세요.'); await afterLogin();
     } else if(AUTHMODE==='find'){
@@ -1840,11 +1840,11 @@ async function authSubmit(e){
       $('#authOk').innerHTML = r.accounts?.length ? `<div class="okbox">${r.accounts.map(a=>`<div><b>${esc(a.username)}</b> · ${esc([a.rank,a.position].filter(Boolean).join(' / '))}</div>`).join('')}</div>`
         : '<div class="notice">일치하는 활성 계정이 없어요. 가입 당시 이름과 현재 팀을 확인하거나 관리자에게 문의하세요.</div>';
     } else if(AUTHMODE==='reset'){
-      if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않습니다.');
+      if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않아요.');
       const r = await wk('/recovery/password','POST',{username:d.username, name:d.name, password:d.password, confirm:d.confirm});
       f.reset(); $('#authOk').innerHTML = `<div class="okbox">${esc(r.message)}</div>`;
     } else if(AUTHMODE==='change'){
-      if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않습니다.');
+      if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않아요.');
       await wk('/password','POST',{current:d.current, password:d.password}); toast('비밀번호를 바꿨어요.'); await afterLogin();
     }
   }catch(x){ authError(x.message); }

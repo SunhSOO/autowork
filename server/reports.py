@@ -24,11 +24,11 @@ def text_value(body,key,default='',maximum=2000,required=False):
     value=body.get(key,default)
     if not isinstance(value,str) or len(value)>maximum or (required and not value.strip()):
         raise HTTPException(422,f'{key} 입력을 확인해 주세요.')
-    if any(ord(ch)<32 and ch not in '\n\t\r' for ch in value): raise HTTPException(422,'사용할 수 없는 제어 문자가 포함되어 있습니다.')
+    if any(ord(ch)<32 and ch not in '\n\t\r' for ch in value): raise HTTPException(422,'사용할 수 없는 제어 문자가 포함되어 있어요.')
     return value.strip()
 def empty_sections(): return [{'key':k,'none':False,'items':[]} for k in KEYS]
 def validate_sections(sections,complete=False,summary=False,c=None):
-    if not isinstance(sections,list) or len(sections)!=5: raise HTTPException(422,'다섯 개 보고 항목이 필요합니다.')
+    if not isinstance(sections,list) or len(sections)!=5: raise HTTPException(422,'다섯 개 보고 항목이 필요해요.')
     clean=[]
     people={r['id']:r['name'] for r in c.execute('SELECT id,name FROM users')} if c is not None else None
     for expected,s in zip(KEYS,sections):
@@ -39,7 +39,7 @@ def validate_sections(sections,complete=False,summary=False,c=None):
             if not isinstance(item,dict): raise HTTPException(422,'업무 형식을 확인해 주세요.')
             title=text_value(item,'title',maximum=300)
             details=item.get('details',[])
-            if not isinstance(details,list) or len(details)>50 or not all(isinstance(v,str) and len(v)<=2000 for v in details): raise HTTPException(422,'세부 내용이 너무 길거나 형식이 올바르지 않습니다.')
+            if not isinstance(details,list) or len(details)>50 or not all(isinstance(v,str) and len(v)<=2000 for v in details): raise HTTPException(422,'세부 내용이 너무 길거나 형식이 올바르지 않아요.')
             details=[text_value({'v':v},'v') for v in details if v.strip()]
             dates=item.get('dates',[])
             if not isinstance(dates,list) or len(dates)>366:
@@ -59,7 +59,7 @@ def validate_sections(sections,complete=False,summary=False,c=None):
                 if uid in seen: continue
                 seen.add(uid)
                 if people is not None:
-                    if uid not in people: raise HTTPException(422,'선택한 협업 직원을 찾을 수 없습니다.')
+                    if uid not in people: raise HTTPException(422,'선택한 협업 직원을 찾을 수 없어요.')
                     name=people[uid]
                 else:
                     if not isinstance(person,dict): raise HTTPException(422,'협업 인원의 이름을 확인해 주세요.')
@@ -73,13 +73,13 @@ def validate_sections(sections,complete=False,summary=False,c=None):
             if collaborators: entry['collaborators']=collaborators
             if dates: entry['dates']=dates
             items.append(entry)
-        if s['none'] and items: raise HTTPException(422,'해당 없음과 업무 내용은 동시에 선택할 수 없습니다.')
+        if s['none'] and items: raise HTTPException(422,'해당 없음과 업무 내용은 동시에 선택할 수 없어요.')
         clean.append({'key':expected,'none':not bool(items),'items':items})
-    if len(json.dumps(clean,ensure_ascii=False).encode('utf-8'))>(10_000_000 if summary else 150000): raise HTTPException(422,'보고서가 너무 큽니다.')
+    if len(json.dumps(clean,ensure_ascii=False).encode('utf-8'))>(10_000_000 if summary else 150000): raise HTTPException(422,'보고서가 너무 커요.')
     return clean
 def project_for(c,pid,user,writer=False):
     p=c.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
-    if not p: raise HTTPException(404,'프로젝트를 찾을 수 없습니다.')
+    if not p: raise HTTPException(404,'프로젝트를 찾을 수 없어요.')
     member=c.execute('SELECT 1 FROM members WHERE project_id=? AND user_id=?',(pid,user['id'])).fetchone()
     if not member and writer: raise HTTPException(403,'프로젝트 참여를 선택한 뒤 작성해 주세요.')
     return {**dict(p),'is_member':bool(member)}
@@ -106,18 +106,18 @@ def writable(c,pid,user,week):
     if user.get('team') not in TEAMS or not user.get('position'):
         raise HTTPException(422,'내 정보에서 소속 팀과 직책을 먼저 입력해 주세요.')
     period=period_for(c,pid,week)
-    if p['status']!='active': raise HTTPException(409,'종료된 프로젝트입니다. 관리자에게 재개를 요청해 주세요.')
+    if p['status']!='active': raise HTTPException(409,'종료된 프로젝트예요. 관리자에게 재개를 요청해 주세요.')
     previously_submitted=c.execute('SELECT 1 FROM reports r JOIN report_versions v ON v.report_id=r.id WHERE r.project_id=? AND r.user_id=? AND r.week=? LIMIT 1',(pid,user['id'],week)).fetchone()
     if period['closed'] and not previously_submitted:
-        raise HTTPException(409,'확정된 보고 기간입니다. 기존 제출 보고의 수정·삭제만 가능합니다. 신규 작성은 관리자에게 기간 재개를 요청해 주세요.')
-    if user['id'] not in json.loads(period['targets']): raise HTTPException(403,'이번 주 보고 대상자가 아닙니다. 관리자에게 대상자 추가를 요청해 주세요.')
+        raise HTTPException(409,'확정된 보고 기간이에요. 기존 제출 보고의 수정·삭제만 가능해요. 신규 작성은 관리자에게 기간 재개를 요청해 주세요.')
+    if user['id'] not in json.loads(period['targets']): raise HTTPException(403,'이번 주 보고 대상자가 아니에요. 관리자에게 대상자 추가를 요청해 주세요.')
     return p
 def save_report(c,pid,user,body):
     week=week_value(body.get('week')); p=writable(c,pid,user,week)
-    if body.get('guideline_version')!=p['guideline_version']: raise HTTPException(409,'가이드라인이 변경되었습니다. 최신 기준을 확인해 주세요.')
+    if body.get('guideline_version')!=p['guideline_version']: raise HTTPException(409,'가이드라인이 변경됐어요. 최신 기준을 확인해 주세요.')
     sections=validate_sections(body.get('sections'),c=c)
     r=get_report(c,pid,user,week)
-    if body.get('version')!=r['version']: raise HTTPException(409,'다른 창이나 Claude에서 수정했습니다. 다시 불러온 후 변경 내용을 확인해 주세요.')
+    if body.get('version')!=r['version']: raise HTTPException(409,'다른 창이나 Claude에서 수정했어요. 다시 불러온 후 변경 내용을 확인해 주세요.')
     if r['state']=='submitted': raise HTTPException(409,'웹에서 본인 보고의 수정하기를 누른 후 변경해 주세요.')
     if r['id']:
         c.execute("UPDATE reports SET sections=?,state=CASE WHEN state='deleted' THEN 'draft' ELSE state END,version=version+1,guideline_version=?,updated=? WHERE id=?",(json.dumps(sections,ensure_ascii=False),p['guideline_version'],now(),r['id']))
@@ -128,10 +128,10 @@ def save_report(c,pid,user,body):
 def change_own_report(c,pid,user,body,delete=False):
     week=week_value(body.get('week')); writable(c,pid,user,week)
     r=get_report(c,pid,user,week)
-    if not r['id'] or r.get('deleted'): raise HTTPException(404,'저장된 본인 보고가 없습니다.')
-    if body.get('version')!=r['version']: raise HTTPException(409,'보고가 변경되었습니다. 최신 보고를 불러온 뒤 다시 시도해 주세요.')
+    if not r['id'] or r.get('deleted'): raise HTTPException(404,'저장된 본인 보고가 없어요.')
+    if body.get('version')!=r['version']: raise HTTPException(409,'보고가 변경됐어요. 최신 보고를 불러온 뒤 다시 시도해 주세요.')
     if body.get('confirmed') is not True: raise HTTPException(422,'수정 또는 삭제 내용을 확인해 주세요.')
-    if not delete and r['state']!='submitted': raise HTTPException(409,'이미 수정할 수 있는 보고입니다. 최신 보고를 불러와 주세요.')
+    if not delete and r['state']!='submitted': raise HTTPException(409,'이미 수정할 수 있는 보고예요. 최신 보고를 불러와 주세요.')
     # Submission history and frozen compilation snapshots remain available for
     # auditing; only the employee's current report is withdrawn/cleared.
     c.execute("UPDATE reports SET state=?,sections=?,version=version+1,submitted=NULL,submit_key=NULL,author_snapshot=NULL,reason='',updated=? WHERE id=?",
@@ -142,7 +142,7 @@ def submit_report(c,pid,user,body):
     week=week_value(body.get('week')); project_for(c,pid,user,writer=True)
     r=get_report(c,pid,user,week)
     key=text_value(body,'request_key',maximum=100,required=True)
-    if body.get('confirmed') is not True: raise HTTPException(422,'직원이 최종 내용을 확인해야 제출할 수 있습니다.')
+    if body.get('confirmed') is not True: raise HTTPException(422,'직원이 최종 내용을 확인해야 제출할 수 있어요.')
     if r['state']=='submitted' and r.get('submit_key')==key and body.get('version')==r['version']-1: return r
     p=writable(c,pid,user,week)
     if not r['id'] or r.get('deleted') or r['version']!=body.get('version') or r['state']=='submitted': raise HTTPException(409,'최신 초안을 저장한 후 제출해 주세요.')
@@ -216,7 +216,7 @@ def create_summary(c,pid,user,week):
     admin(user); data=review(c,pid,user,week)
     target_ids={t['id'] for t in data['targets']}
     sources=[r for r in data['reports'] if r['state']=='submitted' and r['user_id'] in target_ids]
-    if not sources: raise HTTPException(422,'제출된 보고가 없습니다.')
+    if not sources: raise HTTPException(422,'제출된 보고가 없어요.')
     out=combine_submitted_sections(sources)
     validate_sections(out,complete=True,summary=True)
     number=c.execute('SELECT COALESCE(MAX(number),0)+1 FROM summaries WHERE project_id=? AND week=?',(pid,week)).fetchone()[0]

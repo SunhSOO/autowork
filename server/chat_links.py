@@ -51,9 +51,9 @@ def verify(key, token, kind=None, now=None):
     except (ValueError, TypeError):
         data = None
     if not isinstance(data, dict) or (kind and data.get('k') != kind):
-        raise HTTPException(404, '링크가 올바르지 않습니다.')
+        raise HTTPException(404, '링크가 올바르지 않아요.')
     if data['e'] < (now or time.time()):
-        raise HTTPException(410, '링크 사용 시간이 지났습니다. 대화에서 다시 요청하면 새 링크를 드립니다.')
+        raise HTTPException(410, '링크 사용 시간이 지났어요. 대화에서 다시 요청하면 새 링크를 드려요.')
     return data
 
 

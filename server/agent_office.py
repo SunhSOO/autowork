@@ -21,11 +21,11 @@ def github_post(path, data):
         with urllib.request.urlopen(req, timeout=20) as r: return json.load(r)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403): raise HTTPException(400, f'GitHub 인증 실패({e.code}): 토큰에 이 저장소의 이슈 쓰기 권한이 있는지 확인하세요.') from None
-        if e.code == 404: raise HTTPException(400, 'GitHub 저장소를 찾을 수 없습니다. 연결 설정의 저장소 이름과 토큰 권한을 확인하세요.') from None
-        if e.code == 410: raise HTTPException(400, '이 저장소는 이슈 기능이 꺼져 있습니다. GitHub 저장소 설정에서 Issues를 켜 주세요.') from None
+        if e.code == 404: raise HTTPException(400, 'GitHub 저장소를 찾을 수 없어요. 연결 설정의 저장소 이름과 토큰 권한을 확인하세요.') from None
+        if e.code == 410: raise HTTPException(400, '이 저장소는 이슈 기능이 꺼져 있어요. GitHub 저장소 설정에서 Issues를 켜 주세요.') from None
         raise HTTPException(400, f'GitHub 오류 {e.code}') from None
     except urllib.error.URLError as e:
-        raise HTTPException(400, f'GitHub에 연결할 수 없습니다: {e.reason}') from None
+        raise HTTPException(400, f'GitHub에 연결할 수 없어요: {e.reason}') from None
 
 
 def issue_body(p, tid, meta, body):
@@ -44,16 +44,16 @@ def send_issue(w, p, tid, by, today, post=github_post):
     """WBS 작업 하나를 GitHub 이슈로 만든다. 이미 이슈·PR이 연결된 작업은 그 주소를 돌려준다."""
     from gailab_automation.domain.vault import link
     repo = w.core.github_repo(w.CFG, p)
-    if not repo: raise HTTPException(400, '이 프로젝트에 연결된 GitHub 저장소가 없습니다. 연결 설정 → GitHub에서 저장소를 연결하세요.')
-    if not isinstance(tid, str) or tid not in p.tasks(): raise HTTPException(404, '작업을 찾을 수 없습니다.')
+    if not repo: raise HTTPException(400, '이 프로젝트에 연결된 GitHub 저장소가 없어요. 연결 설정 → GitHub에서 저장소를 연결하세요.')
+    if not isinstance(tid, str) or tid not in p.tasks(): raise HTTPException(404, '작업을 찾을 수 없어요.')
     meta, body = p.get('tasks', tid)
     linked = meta.get('github') if isinstance(meta.get('github'), dict) else None
     if linked and linked.get('url'):
-        return {'message': f'이미 GitHub에 연결된 작업입니다: {linked["url"]}', 'url': linked['url'], 'number': linked.get('number'), 'existing': True}
+        return {'message': f'이미 GitHub에 연결된 작업이에요: {linked["url"]}', 'url': linked['url'], 'number': linked.get('number'), 'existing': True}
     name = str(meta.get('name') or tid)
     issue = post(f'/repos/{repo}/issues', {'title': f'[{tid}] {name}'[:250], 'body': issue_body(p, tid, meta, body)})
     number, url = int(issue['number']), str(issue['html_url'])
     meta['github'], meta['link'] = {'number': number, 'url': url, 'kind': 'issue'}, url
     p.put('tasks', tid, meta, (body or '') + f'- {today} GitHub 이슈 #{number}로 보냄 by {by} ({url})\n')
     p.log(f'{link(tid)} GitHub 이슈 #{number}로 보냄 (by {by})', today)
-    return {'message': f'GitHub 이슈 #{number}를 만들었습니다.', 'url': url, 'number': number}
+    return {'message': f'GitHub 이슈 #{number}를 만들었어요.', 'url': url, 'number': number}

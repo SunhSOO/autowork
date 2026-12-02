@@ -48,7 +48,7 @@ def _catalog(base):
 
 def catalog():
     base = forms_dir()
-    if not (base / 'md').is_dir(): raise HTTPException(404, '표준양식 파일이 서버에 없습니다.')
+    if not (base / 'md').is_dir(): raise HTTPException(404, '표준양식 파일이 서버에 없어요.')
     stat = (base / 'md').stat().st_mtime
     return {'stages': STAGES, 'forms': _catalog(str(base)), 'version': int(stat)}
 

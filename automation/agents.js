@@ -104,7 +104,8 @@ const agFind=id=>id===AG.lead.id?AG.lead:agMembers().find(x=>x.id===id);
 const agPc=()=>AG?.pc_ready
   ?`<span class="ag-pc on">● 내 PC 연결됨</span>${(AG.engines||[]).map(e=>`<span class="ag-eng ${agReady(e.key)?'on':''}" title="${esc(agReady(e.key)?'이 PC에서 쓸 수 있어요':'준비 필요: '+e.help)}">${agReady(e.key)?'✔':'✕'} ${esc(e.name)}</span>`).join('')}`
   :'<span class="ag-pc" title="연결 프로그램을 실행하면 이 PC에서 처리돼요">○ 내 PC 꺼짐 — 맡긴 일은 PC가 켜지면 처리돼요</span> <a href="#" onclick="go(\'weekly\',\'nav-account\');return false">연결하기</a>';
-const agBadge=a=>{const k=a.engine||'claude';return `<span class="ag-eng sel ${agReady(k)?'on':'off'}" title="${esc(agReady(k)?'이 PC에서 처리돼요':'이 PC에서 아직 못 써요: '+agEng(k).help)}">${esc(agEng(k).name)}</span>`;};
+// 팀원 AI 표시는 대표와 다르거나 이 PC에서 못 쓸 때만(대부분 같은 AI라 매번 붙이면 군더더기)
+const agBadge=(a,lead)=>{const k=a.engine||'claude';if(!lead&&k===((AG.lead||{}).engine||'claude')&&agReady(k))return '';return `<span class="ag-eng sel ${agReady(k)?'on':'off'}" title="${esc(agReady(k)?'이 PC에서 처리돼요':'이 PC에서 아직 못 써요: '+agEng(k).help)}">${esc(agEng(k).name)}</span>`;};
 const agEngineField=v=>({name:'engine',label:'AI',type:'select',value:v||'claude',options:(AG.engines||[]).map(e=>[e.key,e.name+(agReady(e.key)?' — 이 PC에서 사용 가능':' — 준비 필요 ('+e.help+')')])});
 const AG_EXAMPLES=['이번 주 마감·기한 초과 작업을 위험 순으로 정리해 줘','오늘 회의록을 결정·할 일·담당으로 요약해 문서 초안으로 등록해 줘',
   '검토 대기 변경 후보마다 근거와 영향 받는 작업을 정리해 줘','이번 주 내 주간보고 초안을 써 줘','최종보고서 초안이 확정된 결정과 맞는지 검토해 줘'];
@@ -117,17 +118,17 @@ function agTasksHtml(){
   ${tk.length?`<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>번호</th><th>에이전트</th><th>맡긴 일</th><th>프로젝트</th><th>상태</th><th>맡긴 곳</th><th>시각</th><th></th></tr></thead><tbody>
     ${tk.map(x=>`<tr class="${x.result?'click':''}" ${x.result?`onclick="agResult(${x.id})" title="결과 보기"`:''}><td>#${x.id}</td><td>${esc(x.agent)}</td><td>${esc(x.title)}</td><td>${esc(x.project||'')}</td><td><span class="ag-st ${x.status}">${esc(x.status_label)}</span></td><td>${origin[x.origin]||''}</td><td>${when(x.updated)}</td>
       <td style="white-space:nowrap" onclick="event.stopPropagation()">${x.result?`<button class="btn sm" onclick="agResult(${x.id})">결과 보기</button>`:''}${x.status==='waiting'?` <button class="btn sm warn" onclick="agCancel(${x.id})">취소</button>`:''}${x.status==='running'?` <button class="btn sm warn" onclick="agCancel(${x.id},true)">중지</button>`:''}${x.status==='error'||x.status==='canceled'?` <button class="btn sm" onclick="agRetry(${x.id})">다시 맡기기</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
-    :'<div class="ag-empty">맡긴 일이 없어요. 맨 위 칸에 적고 <b>맡기기</b>를 누르거나, 대화창에서 대표에게 “○○팀에 맡겨 줘”라고 말해 보세요.</div>'}`;
+    :'<div class="ag-empty">맡긴 일이 없어요. 맨 위 칸에 적고 <b>맡기기</b>를 누르거나, 대화창에서 대표에게 「○○팀에 맡겨 줘」라고 말해 보세요.</div>'}`;
 }
 function agRender(){
   const L=AG.lead,teams=AG.teams;
   const keep={req:$('#agReq')?.value||'',who:$('#agWho')?.value||'',proj:$('#agProj')?.value||''};
   const cur=keep.proj||(AGPROJ.includes($('#proj')?.value)?$('#proj').value:AGPROJ[0]||'');
   $('#agMain').innerHTML=`<div class="ag-head"><div><h2>에이전트 오피스</h2>
-    <p class="sub">대표 에이전트에게 적어 맡기면 직접 하거나 맞는 팀원에게 나눠 맡겨요. 처리는 내 PC의 AI가 하고, 결과는 아래 「맡긴 일」에 남아요.</p></div>
+    <p class="sub">대표에게 맡기면 직접 하거나 팀원에게 나눠 맡기고, 결과는 「맡긴 일」에 남아요.</p></div>
     <div class="ag-pcline">${agPc()}</div></div>
   <div class="card ag-quick"><div class="top"><div class="ag-av">${esc(L.name.slice(0,1))}</div>
-    <div class="who"><b style="font-size:15px">${esc(L.name)}</b> ${/대표/.test(L.name)?'':'<span class="badge purple">대표</span> '}${agBadge(L)}
+    <div class="who"><b style="font-size:15px">${esc(L.name)}</b> ${/대표/.test(L.name)?'':'<span class="badge purple">대표</span> '}${agBadge(L,true)}
       <div class="muted" style="font-size:12.5px;margin-top:2px">${L.instructions?esc(L.instructions):'오른쪽 아래 대화창에서도 이 대표가 응대해요.'}</div></div>
     <button class="btn sm" onclick="agLeadEdit()">대표 설정</button></div>
     <textarea id="agReq" placeholder="무엇을 맡길까요? 예: 이번 주 마감 위험을 정리하고 주간보고 초안까지 써 줘  (Ctrl+Enter 맡기기)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();agQuick();}">${esc(keep.req)}</textarea>
@@ -149,7 +150,7 @@ function agRender(){
       <div style="margin-top:10px"><button class="btn sm" onclick="agTeamEdit()">빈 팀 직접 만들기</button></div></div>`}
   <div id="agTasks">${agTasksHtml()}</div>`;
 }
-const agPresetCards=()=>AG.presets.map(p=>`<button class="ag-preset" onclick="agPresetAdd('${esc(p.key)}')"><b>${esc(p.name)}</b> <span class="badge purple" style="font-size:11px">${esc(p.field)}</span><div>${esc(p.description)}</div><div>팀원 ${p.members}명 · 누르면 바로 만들어요</div></button>`).join('');
+const agPresetCards=()=>AG.presets.map(p=>`<button class="ag-preset" onclick="agPresetAdd('${esc(p.key)}')"><b>${esc(p.name)}</b> <span class="badge purple" style="font-size:11px">${esc(p.field)}</span><div>${esc(p.description)}</div><div>팀원 ${p.members}명</div></button>`).join('');
 // 간단한 입력 창. del: 왼쪽 아래 빨간 단추(지우기·빼기)
 function agForm(title,fields,submit,okText='저장',del){
   const ov=document.createElement('div');ov.className='ag-ov';

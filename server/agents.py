@@ -27,16 +27,16 @@ NAME_MAX, TEXT_MAX, REQUEST_MAX = 30, 2000, 8000
 
 # 분야별 팀 예시. 만들 때 고르면 팀원까지 채워 주고, 고른 뒤 마음대로 고친다.
 PRESETS = {
-    '문서': {'name': '문서팀', 'field': '문서 작성', 'description': '보고서·회의록·산출물 초안을 쓰고 검토합니다.', 'members': [
+    '문서': {'name': '문서팀', 'field': '문서 작성', 'description': '보고서·회의록·산출물 초안을 쓰고 검토해요.', 'members': [
         {'name': '보고서 담당', 'role': '확정된 결정과 WBS로 보고서 초안을 쓰고 문서 목록에 등록', 'instructions': '확정된 결정만 사실로 쓰고, 근거 노트를 [[이름]]으로 남긴다. 표는 간결하게.', 'can_write': True},
         {'name': '검토 담당', 'role': '문서 초안이 확정된 결정·일정과 맞는지 확인하고 고칠 점을 정리', 'instructions': '틀린 숫자·날짜·누락을 항목별로 짚고, 고칠 문장을 제안한다.', 'can_write': False}]},
-    '일정': {'name': '일정관리팀', 'field': '일정·WBS', 'description': 'WBS 진행을 점검하고 지연·마감 위험을 알립니다.', 'members': [
+    '일정': {'name': '일정관리팀', 'field': '일정·WBS', 'description': 'WBS 진행을 점검하고 지연·마감 위험을 알려요.', 'members': [
         {'name': '일정 담당', 'role': '기한 초과·이번 주 마감·담당 없는 작업을 찾아 위험 순으로 정리', 'instructions': '작업 번호·담당·마감일을 표로. 원인은 작업 이력에서 확인된 것만.', 'can_write': False},
         {'name': '기록 담당', 'role': '요청받은 작업의 진행 메모를 작업 이력에 남김', 'instructions': '요청에 적힌 사실만 기록하고 추측하지 않는다.', 'can_write': True}]},
-    '자료': {'name': '자료분석팀', 'field': '메일·회의록', 'description': '들어온 메일·회의록에서 바뀐 일정·범위를 찾아 정리합니다.', 'members': [
+    '자료': {'name': '자료분석팀', 'field': '메일·회의록', 'description': '들어온 메일·회의록에서 바뀐 일정·범위를 찾아 정리해요.', 'members': [
         {'name': '변경 분석 담당', 'role': '검토 대기 중인 변경 후보와 근거 원문을 비교해 확정할지 판단 자료를 만듦', 'instructions': '후보마다 이전 값·새 값·근거·영향 받는 작업을 정리한다. 확정은 사람이 한다.', 'can_write': False},
         {'name': '회의록 담당', 'role': '회의록·통화 기록을 결정·할 일·담당으로 요약해 문서 초안으로 등록', 'instructions': '결정과 할 일을 나눠 쓰고 담당과 기한을 붙인다.', 'can_write': True}]},
-    '품질': {'name': '품질팀', 'field': '검토·품질', 'description': '산출물과 결정이 서로 맞는지 교차 확인합니다.', 'members': [
+    '품질': {'name': '품질팀', 'field': '검토·품질', 'description': '산출물과 결정이 서로 맞는지 교차 확인해요.', 'members': [
         {'name': '대조 담당', 'role': '현재 결정과 문서·WBS가 어긋난 곳을 찾음', 'instructions': '어긋난 곳마다 어느 쪽을 고쳐야 하는지 근거와 함께 적는다.', 'can_write': False}]},
 }
 
@@ -44,7 +44,7 @@ PRESETS = {
 def _text(value, field, maximum, required=False):
     text = value.strip() if isinstance(value, str) else ''
     if required and not text: raise HTTPException(422, f'{field}을(를) 입력하세요.')
-    if len(text) > maximum: raise HTTPException(422, f'{field}은(는) {maximum}자까지 쓸 수 있습니다.')
+    if len(text) > maximum: raise HTTPException(422, f'{field}은(는) {maximum}자까지 쓸 수 있어요.')
     return text
 
 
@@ -101,7 +101,7 @@ def tasks(c, user, limit=60, task_id=None):
     names = {a['id']: a['name'] for a in c.execute('SELECT id,name FROM agents WHERE user_id=?', (user['id'],))}
     if task_id is not None:
         row = c.execute('SELECT * FROM agent_tasks WHERE id=? AND user_id=?', (task_id, user['id'])).fetchone()
-        if not row: raise HTTPException(404, '맡긴 일을 찾을 수 없습니다.')
+        if not row: raise HTTPException(404, '맡긴 일을 찾을 수 없어요.')
         return task_view(row, names)
     return [task_view(r, names) for r in c.execute('SELECT * FROM agent_tasks WHERE user_id=? ORDER BY id DESC LIMIT ?', (user['id'], limit))]
 
@@ -187,15 +187,15 @@ def add_task(db_path, runtime, user, body, origin='web', parent=None):
     with connection(db_path) as c:
         lead, teams = roster(c, user)
         agent = c.execute('SELECT * FROM agents WHERE id=? AND user_id=?', (body.get('agent_id'), user['id'])).fetchone()
-        if not agent: raise HTTPException(404, '에이전트를 찾을 수 없습니다.')
-        if agent['lead'] and origin != 'web': raise HTTPException(400, '대표에게는 다시 맡길 수 없습니다. 팀원의 agent_id를 고르세요.')
+        if not agent: raise HTTPException(404, '에이전트를 찾을 수 없어요.')
+        if agent['lead'] and origin != 'web': raise HTTPException(400, '대표에게는 다시 맡길 수 없어요. 팀원의 agent_id를 고르세요.')
         agent = dict(agent); agent['can_write'] = bool(agent['can_write'])
         team = next((t for t in teams if t['id'] == agent['team_id']), None)
     check_project(runtime, project)
     text = build_prompt(project, user, agent, team, (lead, teams))
     with connection(db_path) as c:
         if c.execute("SELECT COUNT(*) FROM agent_tasks WHERE user_id=? AND status='waiting'", (user['id'],)).fetchone()[0] >= 30:
-            raise HTTPException(429, '대기 중인 일이 30건입니다. 끝난 뒤에 더 맡기세요.')
+            raise HTTPException(429, '대기 중인 일이 30건이에요. 끝난 뒤에 더 맡기세요.')
         tid = c.execute('INSERT INTO agent_tasks(user_id,agent_id,project,title,request,status,created,updated,origin,parent_id,prompt,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                         (user['id'], agent['id'], project, title, request, 'waiting', time.time(), time.time(), origin, parent, text, agent.get('engine') or 'claude')).lastrowid
         return tasks(c, user, task_id=tid)
@@ -223,13 +223,13 @@ def finish(c, job, events, status):
     if not job.get('agent_task_id'): return
     done = next((e for e in reversed(events) if e.get('t') == 'done'), None)
     text = (done or {}).get('text') or ''.join(str(e.get('v', '')) for e in events if e.get('t') == 'text')
-    if status == 'error': text = next((str(e.get('v')) for e in reversed(events) if e.get('t') == 'error'), '처리하지 못했습니다.')
+    if status == 'error': text = next((str(e.get('v')) for e in reversed(events) if e.get('t') == 'error'), '처리하지 못했어요.')
     c.execute('UPDATE agent_tasks SET status=?,result=?,updated=? WHERE id=?', (status, text[:60000], time.time(), job['agent_task_id']))
 
 
 def expire(c, user_id):
     """PC가 15분 넘게 끝내지 못한 일은 실패로."""
-    c.execute("UPDATE agent_tasks SET status='error',result='PC 응답 시간이 초과되었습니다. 다시 맡겨 주세요.',updated=? WHERE user_id=? AND status='running' AND updated<?",
+    c.execute("UPDATE agent_tasks SET status='error',result='PC 응답 시간이 초과됐어요. 다시 맡겨 주세요.',updated=? WHERE user_id=? AND status='running' AND updated<?",
               (time.time(), user_id, time.time() - 900))
 
 
@@ -263,12 +263,12 @@ def lead_tool(db_path, runtime, job, user, name, args):
     if name == 'team_delegate':
         project = job['project'] or args.get('project')   # 처음 화면 대화는 프로젝트를 인자로 받는다
         made = add_task(db_path, runtime, user, {**args, 'project': project}, origin='lead', parent=job.get('agent_task_id'))
-        return {'message': f"'{made['agent']}'에게 맡겼습니다(#{made['id']}). PC에서 차례로 처리됩니다.", 'task_id': made['id']}
+        return {'message': f"「{made['agent']}」에게 맡겼어요(#{made['id']}). PC에서 차례로 처리돼요.", 'task_id': made['id']}
     if name == 'team_result':
         with connection(db_path) as c:
             t = tasks(c, user, task_id=args.get('task_id'))
         return {k: t[k] for k in ('id', 'agent', 'title', 'status_label', 'result')}
-    raise HTTPException(400, '허용되지 않은 업무 도구입니다.')
+    raise HTTPException(400, '허용되지 않은 업무 도구예요.')
 
 
 def chat_block(db_path, user):
@@ -299,7 +299,7 @@ def mount_agents(app, db_path, runtime):
 
     def own(c, table, rid, uid, what):
         row = c.execute(f'SELECT * FROM {table} WHERE id=? AND user_id=?', (rid, uid)).fetchone()
-        if not row: raise HTTPException(404, f'{what}을(를) 찾을 수 없습니다.')
+        if not row: raise HTTPException(404, f'{what}을(를) 찾을 수 없어요.')
         return dict(row)
 
     @app.get('/api/agents')
@@ -317,12 +317,12 @@ def mount_agents(app, db_path, runtime):
     @app.post('/api/agents/teams')
     def agents_team_add(body: dict, u=Depends(user_dep)):
         preset = PRESETS.get(body.get('preset')) if body.get('preset') else None
-        if body.get('preset') and not preset: raise HTTPException(404, '팀 예시를 찾을 수 없습니다.')
+        if body.get('preset') and not preset: raise HTTPException(404, '팀 예시를 찾을 수 없어요.')
         name = _text(body.get('name') or (preset or {}).get('name'), '팀 이름', NAME_MAX, True)
         field = _text(body.get('field') or (preset or {}).get('field'), '분야', NAME_MAX)
         desc = _text(body.get('description') or (preset or {}).get('description'), '설명', TEXT_MAX)
         with connection(db_path) as c:
-            if c.execute('SELECT COUNT(*) FROM agent_teams WHERE user_id=?', (u['id'],)).fetchone()[0] >= 20: raise HTTPException(429, '팀은 20개까지 만들 수 있습니다.')
+            if c.execute('SELECT COUNT(*) FROM agent_teams WHERE user_id=?', (u['id'],)).fetchone()[0] >= 20: raise HTTPException(429, '팀은 20개까지 만들 수 있어요.')
             ensure_lead(c, u)
             tid = c.execute('INSERT INTO agent_teams(user_id,name,field,description,created) VALUES(?,?,?,?,?)', (u['id'], name, field, desc, time.time())).lastrowid
             engine = engine_value(body.get('engine'))
@@ -346,7 +346,7 @@ def mount_agents(app, db_path, runtime):
             team = own(c, 'agent_teams', tid, u['id'], '팀')
             ids = [r['id'] for r in c.execute('SELECT id FROM agents WHERE team_id=? AND user_id=?', (tid, u['id']))]
             if ids and c.execute(f"SELECT 1 FROM agent_tasks WHERE status='running' AND agent_id IN ({','.join('?' * len(ids))})", ids).fetchone():
-                raise HTTPException(409, '이 팀의 에이전트가 일하는 중입니다. 끝난 뒤에 지우세요.')
+                raise HTTPException(409, '이 팀의 에이전트가 일하는 중이에요. 끝난 뒤에 지우세요.')
             if ids: c.execute(f"UPDATE agent_tasks SET status='canceled',updated=? WHERE status='waiting' AND agent_id IN ({','.join('?' * len(ids))})", [time.time(), *ids])
             c.execute('DELETE FROM agents WHERE team_id=? AND user_id=?', (tid, u['id'])); c.execute('DELETE FROM agent_teams WHERE id=?', (tid,))
             audit(c, u, 'agent_team_deleted', team['name'])
@@ -356,7 +356,7 @@ def mount_agents(app, db_path, runtime):
     def agents_member_add(body: dict, u=Depends(user_dep)):
         with connection(db_path) as c:
             own(c, 'agent_teams', body.get('team_id'), u['id'], '팀')
-            if c.execute('SELECT COUNT(*) FROM agents WHERE team_id=?', (body.get('team_id'),)).fetchone()[0] >= 12: raise HTTPException(429, '한 팀에 에이전트는 12명까지입니다.')
+            if c.execute('SELECT COUNT(*) FROM agents WHERE team_id=?', (body.get('team_id'),)).fetchone()[0] >= 12: raise HTTPException(429, '한 팀에 에이전트는 12명까지예요.')
             v = member_values(body)
             c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,created) VALUES(?,?,0,?,?,?,?,?,?)',
                       (u['id'], body['team_id'], v['name'], v['role'], v['instructions'], v['can_write'], v['engine'], time.time()))
@@ -376,8 +376,8 @@ def mount_agents(app, db_path, runtime):
     def agents_member_delete(aid: int, u=Depends(user_dep)):
         with connection(db_path) as c:
             a = own(c, 'agents', aid, u['id'], '에이전트')
-            if a['lead']: raise HTTPException(400, '대표 에이전트는 지울 수 없습니다.')
-            if c.execute("SELECT 1 FROM agent_tasks WHERE agent_id=? AND status='running'", (aid,)).fetchone(): raise HTTPException(409, '이 에이전트가 일하는 중입니다. 끝난 뒤에 지우세요.')
+            if a['lead']: raise HTTPException(400, '대표 에이전트는 지울 수 없어요.')
+            if c.execute("SELECT 1 FROM agent_tasks WHERE agent_id=? AND status='running'", (aid,)).fetchone(): raise HTTPException(409, '이 에이전트가 일하는 중이에요. 끝난 뒤에 지우세요.')
             c.execute("UPDATE agent_tasks SET status='canceled',updated=? WHERE agent_id=? AND status='waiting'", (time.time(), aid))
             c.execute('DELETE FROM agents WHERE id=?', (aid,))
             return overview(c, u)
@@ -396,10 +396,10 @@ def mount_agents(app, db_path, runtime):
     def agents_task_cancel(task_id: int, u=Depends(user_dep)):
         with connection(db_path) as c:
             t = own(c, 'agent_tasks', task_id, u['id'], '맡긴 일')
-            if t['status'] not in ('waiting', 'running'): raise HTTPException(409, '이미 끝난 일입니다.')
+            if t['status'] not in ('waiting', 'running'): raise HTTPException(409, '이미 끝난 일이에요.')
             if t['status'] == 'running' and t['job_id']:
                 # PC가 보내는 나머지 진행 알림은 끝난 요청이라 받지 않는다.
                 c.execute("UPDATE automation_jobs SET status='error',events=? WHERE id=? AND status IN ('queued','running')",
-                          (json.dumps([{'t': 'error', 'v': '사용자가 중지했습니다.'}], ensure_ascii=False), t['job_id']))
+                          (json.dumps([{'t': 'error', 'v': '사용자가 중지했어요.'}], ensure_ascii=False), t['job_id']))
             c.execute("UPDATE agent_tasks SET status='canceled',updated=? WHERE id=?", (time.time(), task_id))
             return tasks(c, u, task_id=task_id)

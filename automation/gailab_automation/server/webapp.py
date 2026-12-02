@@ -104,7 +104,7 @@ def _pull_run(p) -> None:
 def _pull_error(e: BaseException) -> str:
     t = str(e)
     if any(k in t for k in ("Authorized user", "refresh", "invalid_grant", "RefreshError", "credentials")):
-        return "구글 로그인이 안 되어 있거나 만료됐어요. 연결 설정 → 구글 드라이브에서 '구글 로그인 및 연결 테스트'를 다시 눌러 주세요."
+        return "구글 로그인이 안 되어 있거나 만료됐어요. 연결 설정 → 구글 드라이브에서 「구글 로그인 및 연결 테스트」를 다시 눌러 주세요."
     if "403" in t or "404" in t or "notFound" in t or "forbidden" in t.lower():
         return "드라이브 폴더에 접근할 수 없어요. 폴더 주소와, 로그인한 구글 계정의 권한(공유 드라이브 멤버인지)을 확인하세요."
     return f"드라이브에서 가져오지 못했어요: {t}"
@@ -214,7 +214,7 @@ def sync_view() -> dict:
 
 # '메일과 기록' 화면용: 원문(메일·회의록…)마다 거기서 나온 변경 후보를 묶는다. 후보 노트의 sources 링크를 거꾸로 따라간다.
 def _records(p, src_notes) -> list[dict]:
-    """'메일과 기록' 화면의 목록: 메일·회의록·통화·카톡 기록·과업지시서 원문과, 거기서 나온 변경 후보. 최근 것이 위."""
+    """「메일과 기록」 화면의 목록: 메일·회의록·통화·카톡 기록·과업지시서 원문과, 거기서 나온 변경 후보. 최근 것이 위."""
     cands: dict[str, list[dict]] = {}
     for cid, m, _ in p.notes("inbox"):
         for s in m.get("sources") or []:
@@ -414,7 +414,7 @@ def _act(path: str, b: dict) -> dict:
     today = _today(b.get("today"))
     if path == "/api/project/create":
         name = core.create_project(CFG, b.get("name"))
-        return {"message": f"'{name}' 프로젝트를 만들었어요.", "name": name}
+        return {"message": f"「{name}」 프로젝트를 만들었어요.", "name": name}
     if path == "/api/project/enter":
         return {"name": core.enter_project(CFG, b.get("name") or "")}
     if path == "/api/project/status":   # 진행중·중단·완료
@@ -436,13 +436,13 @@ def _act(path: str, b: dict) -> dict:
         return {"message": msg, **r}
     if path == "/api/reject":
         core.reject(p, b["id"], b["by"], today, b.get("why", ""))
-        return {"message": "반려했습니다."}
+        return {"message": "반려했어요."}
     if path == "/api/task-status":
         core.set_task_status(p, b["id"], b["status"], b["by"], today)
         return {"message": f"{b['id']} 상태 변경"}
     if path == "/api/drive-pull":
         if not core.drive_ready(CFG):
-            raise SystemExit("연결 설정 → 구글 드라이브에서 폴더 주소를 입력하고 '구글 로그인 및 연결 테스트'를 먼저 하세요.")
+            raise SystemExit("연결 설정 → 구글 드라이브에서 폴더 주소를 입력하고 「구글 로그인 및 연결 테스트」를 먼저 하세요.")
         r = core.drive_pull(CFG, p, log=not core.vault_readonly(CFG))
         msg = _pull_message(r)
         PULL[p.name] = {"status": "done", "message": msg, "n": len(r["downloaded"])}
@@ -582,7 +582,7 @@ def act_ai(path: str, p, b: dict, today: dt.date) -> dict:
     if path == "/api/ai/add":   # 어디에 있든 고른 모델 파일을 등록 (경로는 이 PC 에만 저장)
         name, picked = ai_eval.add_model(p, b.get("path") or "", b.get("name") or "", today)
         _ai_link(p, name, picked)
-        return {"message": f"모델 '{name}'을 등록했어요. 종류와 목표를 정하고 평가하세요 (로그는 모델 파일이 있는 폴더, 또는 그 안의 logs 폴더에서 읽어요).", "name": name}
+        return {"message": f"모델 「{name}」을 등록했어요. 종류와 목표를 정하고 평가하세요 (로그는 모델 파일이 있는 폴더, 또는 그 안의 logs 폴더에서 읽어요).", "name": name}
     if path == "/api/ai/link":   # 이미 있는 모델(팀원이 등록한 것 포함)의 파일을 이 PC 에서 연결·변경
         name = b.get("name") or ""
         if not p.get("models", name):
@@ -590,7 +590,7 @@ def act_ai(path: str, p, b: dict, today: dt.date) -> dict:
         if not Path(b.get("path") or "").expanduser().exists():
             raise SystemExit("고른 모델을 찾을 수 없어요.")
         _ai_link(p, name, Path(b["path"]).expanduser())
-        return {"message": f"'{name}' 모델을 연결했어요: {b['path']}"}
+        return {"message": f"「{name}」 모델을 연결했어요: {b['path']}"}
     if path == "/api/ai/log-link":   # 이 PC 에서 이 모델의 평가 로그(파일 또는 폴더)를 직접 지정. path 가 비어 있으면 지정을 풀고 원래 위치(모델 폴더·logs)에서 찾음
         name = b.get("name") or ""
         if not p.get("models", name):
@@ -598,7 +598,7 @@ def act_ai(path: str, p, b: dict, today: dt.date) -> dict:
         raw = (b.get("path") or "").strip()
         if not raw:
             _ai_log_link(p, name, "")
-            return {"message": f"'{name}' 로그 지정을 풀었어요. 모델 파일이 있는 폴더(또는 logs 폴더)에서 찾아요."}
+            return {"message": f"「{name}」 로그 지정을 풀었어요. 모델 파일이 있는 폴더(또는 logs 폴더)에서 찾아요."}
         lp = Path(raw).expanduser()
         found = ai_eval.picked_log_files(lp)
         if not lp.exists():
@@ -608,13 +608,13 @@ def act_ai(path: str, p, b: dict, today: dt.date) -> dict:
         if not found:
             raise SystemExit("고른 곳에 로그 파일(.jsonl · .csv · .json)이 없어요.")
         _ai_log_link(p, name, lp)
-        return {"message": f"'{name}' 로그를 지정했어요: 로그 파일 {len(found)}개 ({lp})"}
+        return {"message": f"「{name}」 로그를 지정했어요: 로그 파일 {len(found)}개 ({lp})"}
     if path == "/api/ai/model":
         meta = ai_eval.save_model(p, b.get("name") or "", b.get("kind") or "", b.get("wbs") or "", b.get("targets"), today)
         return {"message": f"'{b['name']}' 설정을 저장했어요 (목표 {len(meta['targets'])}개).", "targets": meta["targets"]}
     if path == "/api/ai/targets":
         found = ai_eval.targets_from_wbs(p, b.get("wbs") or "")
-        return {"targets": found, "message": f"WBS 에서 목표 {len(found)}개를 찾았어요. 확인하고 '저장'을 누르세요." if found
+        return {"targets": found, "message": f"WBS 에서 목표 {len(found)}개를 찾았어요. 확인하고 「저장」을 누르세요." if found
                 else "이 WBS 작업의 이름·내용에서 정량 목표(예: 정확도 90% 이상)를 찾지 못했어요. 직접 입력하세요."}
     if path == "/api/ai/run":
         days = int(b["days"]) if str(b.get("days") or "").isdigit() and int(b["days"]) > 0 else None
@@ -736,7 +736,7 @@ def set_mail(b: dict) -> dict:
     local_settings.update(CFG["_base"], {"mail": mail, "secrets": {"HIWORKS_PASSWORD": pw} if pw else {}})
     _reload()
     MAIL_AUTO.update(fails=0, paused=False)
-    return {"message": f"하이웍스 메일 연결 성공 — 받은편지함 메일 {n}건. {mail_minutes()}분마다 최근 {days}일 메일을 자동으로 가져와 '메일과 기록'에 저장해요 (서버 메일은 지우지 않음)"}
+    return {"message": f"하이웍스 메일 연결 성공 — 받은편지함 메일 {n}건. {mail_minutes()}분마다 최근 {days}일 메일을 자동으로 가져와 「메일과 기록」에 저장해요 (서버 메일은 지우지 않음)"}
 
 
 # ---------------- 하이웍스 메일 자동 가져오기 ----------------
@@ -816,7 +816,7 @@ def mail_auto_run() -> dict:
         MAIL_AUTO["fails"] += 1
         stop = MAIL_AUTO["fails"] >= MAIL_MAX_FAILS
         MAIL_AUTO.update(status="error", last=now.strftime("%H:%M"), paused=stop,
-                         message=_mail_error(e) + (f" — 연속 {MAIL_MAX_FAILS}번 실패해서 자동 가져오기를 멈췄어요. 연결 설정에서 확인한 뒤 '저장하고 연결 테스트'를 누르세요." if stop else ""))
+                         message=_mail_error(e) + (f" — 연속 {MAIL_MAX_FAILS}번 실패해서 자동 가져오기를 멈췄어요. 연결 설정에서 확인한 뒤 「저장하고 연결 테스트」를 누르세요." if stop else ""))
         return MAIL_AUTO
     try:
         done, cands, skipped = _mail_ingest(files, now.date(), LOCK)
@@ -862,7 +862,7 @@ def set_github(b: dict) -> dict:
     m = re.search(r"github\.com[/:]([^/\s]+/[^/\s#?]+?)(?:\.git)?/?$", repo)
     repo = m.group(1) if m else repo
     if repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-        raise SystemExit("저장소는 '소유자/저장소이름' 형식으로 입력하세요. 예: gailab/police-rnd")
+        raise SystemExit("저장소는 「소유자/저장소이름」 형식으로 입력하세요. 예: gailab/police-rnd")
     project = b.get("project") or ""
     info = None
     if repo:
@@ -884,7 +884,7 @@ def set_github(b: dict) -> dict:
     local_settings.save(CFG["_base"], data)
     _reload()
     if not repo:
-        return {"message": f"'{project}' 프로젝트의 GitHub 연결을 해제했습니다." if project else "토큰을 저장했습니다."}
+        return {"message": f"「{project}」 프로젝트의 GitHub 연결을 해제했어요." if project else "토큰을 저장했어요."}
     vis = "비공개" if info.get("private") else "공개"
     return {"message": f"GitHub 연결 성공: {info.get('full_name')} ({vis}). 개발 구조 화면에서 코드와 PR을 볼 수 있어요."}
 
@@ -946,7 +946,7 @@ def set_weekly(b: dict) -> dict:
     local_settings.update(CFG["_base"], {"weekly": {"url": url}})
     _reload()
     weekly.forget()
-    return {"message": f"주간보고 서버를 {url} 로 저장했어요. 이 서버의 계정으로 로그인하세요." if url else "로그인 기능을 껐어요. 로그인 없이 씁니다."}
+    return {"message": f"주간보고 서버를 {url} 로 저장했어요. 이 서버의 계정으로 로그인하세요." if url else "로그인 기능을 껐어요. 로그인 없이 써요."}
 
 
 def set_readonly(b: dict) -> dict:
@@ -974,9 +974,9 @@ def set_drive(b: dict) -> dict:
         try:
             j = json.loads(raw)
         except json.JSONDecodeError:
-            raise SystemExit("credentials.json 파일이 올바르지 않습니다.")
+            raise SystemExit("credentials.json 파일이 올바르지 않아요.")
         if "installed" not in j:
-            raise SystemExit("'데스크톱 앱' 유형의 OAuth 클라이언트 파일이 아닙니다. Google Cloud에서 '데스크톱 앱'으로 다시 만드세요.")
+            raise SystemExit("「데스크톱 앱」 유형의 OAuth 클라이언트 파일이 아니에요. Google Cloud에서 「데스크톱 앱」으로 다시 만드세요.")
         (local_settings.config_dir(base) / (CFG.get("drive") or {}).get("credentials", "credentials.json")).write_bytes(raw)
     patch = {"drive": {"root_folder_id": folder, "shared_drive": bool(b.get("shared"))}}
     if b.get("on") is False:
@@ -984,9 +984,9 @@ def set_drive(b: dict) -> dict:
     local_settings.update(CFG["_base"], patch)
     _reload()
     if b.get("on") is False:
-        return {"message": "드라이브 업로드를 껐습니다. 첨부는 files 폴더에 저장됩니다."}
-    return {"message": "저장했습니다. '구글 로그인 및 연결 테스트'를 눌러 마무리하세요." if not b.get("credentials") else
-            "credentials.json을 저장했습니다. '구글 로그인 및 연결 테스트'를 누르세요."}
+        return {"message": "드라이브 업로드를 껐어요. 첨부는 files 폴더에 저장돼요."}
+    return {"message": "저장했어요. 「구글 로그인 및 연결 테스트」를 눌러 마무리하세요." if not b.get("credentials") else
+            "credentials.json을 저장했어요. 「구글 로그인 및 연결 테스트」를 누르세요."}
 
 
 # 볼트 동기화 켜기/끄기. 켤 때는 드라이브 연결·조회 전용 여부를 확인하고 바로 한 번 맞춘다. 끄면 이미 올라간 노트는 드라이브에 그대로 남는다.
@@ -995,7 +995,7 @@ def set_vault_sync(b: dict) -> dict:
     on = bool(b.get("on"))
     if on:
         if not core.drive_ready(CFG):
-            raise SystemExit("먼저 구글 드라이브 폴더를 저장하고 '구글 로그인 및 연결 테스트'를 눌러 연결하세요.")
+            raise SystemExit("먼저 구글 드라이브 폴더를 저장하고 「구글 로그인 및 연결 테스트」를 눌러 연결하세요.")
         if core.vault_readonly(CFG):
             raise SystemExit("조회 전용 상태에서는 동기화할 수 없어요.")
     local_settings.update(CFG["_base"], {"drive": {"vault_sync": on}})
@@ -1004,7 +1004,7 @@ def set_vault_sync(b: dict) -> dict:
         SYNC.update(status="off", message="꺼져 있어요")
         return {"message": "볼트 동기화를 껐어요. 이미 올라간 노트는 드라이브에 그대로 있어요."}
     threading.Thread(target=sync_run, daemon=True).start()
-    return {"message": "볼트 동기화를 켰어요. 지금 한 번 맞추는 중이에요 (처음엔 팀원 노트가 내려오고, 이름이 같고 내용이 다른 노트는 '(충돌한 사본)'으로 남아요)."}
+    return {"message": "볼트 동기화를 켰어요. 지금 한 번 맞추는 중이에요 (처음엔 팀원 노트가 내려오고, 이름이 같고 내용이 다른 노트는 「(충돌한 사본)」으로 남아요)."}
 
 
 # '지금 동기화' 버튼: 끝날 때까지 기다려 결과를 돌려준다. do_POST 가 LOCK 밖에서 부른다.
@@ -1025,7 +1025,7 @@ def drive_login(b: dict) -> dict:
     d = CFG.get("drive") or {}
     base = Path(CFG["_base"])
     if not _has("googleapiclient", "google_auth_oauthlib"):
-        raise SystemExit("먼저 '필요한 프로그램 설치' 버튼을 누르세요.")
+        raise SystemExit("먼저 「필요한 프로그램 설치」 버튼을 누르세요.")
     if not (local_settings.config_dir(base) / d.get("credentials", "credentials.json")).exists():
         raise SystemExit("credentials.json 파일을 먼저 올리세요.")
     if not d.get("root_folder_id"):
@@ -1036,7 +1036,7 @@ def drive_login(b: dict) -> dict:
     name = drv.svc.files().get(fileId=drv.root, fields="name", supportsAllDrives=True).execute()["name"]
     local_settings.update(CFG["_base"], {"drive": {"enabled": True}})
     _reload()
-    return {"message": f"구글 드라이브 연결 성공: '{name}' 폴더. 이제 메일 첨부가 이 폴더에 올라갑니다."}
+    return {"message": f"구글 드라이브 연결 성공: 「{name}」 폴더. 이제 메일 첨부가 이 폴더에 올라가요."}
 
 
 # AI 연결 저장 전 실제로 한 번 호출해 확인한다 (Claude Code 로그인 / API 키 / 라이브러리 설치 여부를 단계별로 안내). 실패하면 저장하지 않는다.
@@ -1055,7 +1055,7 @@ def set_ai(b: dict) -> dict:
                 raise SystemExit("쓸 수 있는 AI가 없어요. Claude Code에 로그인하거나 API 키를 입력하세요.")
             if llm.provider == "claude-code":
                 if not claude_cli():
-                    raise SystemExit("이 PC에 Claude Code가 없어요. '질문하기' 화면의 설치 명령으로 먼저 설치하세요.")
+                    raise SystemExit("이 PC에 Claude Code가 없어요. 「질문하기」 화면의 설치 명령으로 먼저 설치하세요.")
                 if not claude_login():
                     raise SystemExit("Claude Code에 로그인돼 있지 않아요. 명령 프롬프트에서 claude 를 실행해 로그인한 뒤 다시 누르세요.")
                 out = llm.text("한 단어로만 답하세요.", "연결 테스트입니다. '확인'이라고 답하세요.")
@@ -1067,7 +1067,7 @@ def set_ai(b: dict) -> dict:
                     raise SystemExit("API 키를 입력하세요.")
                 mod = "anthropic" if llm.provider == "anthropic" else "openai"
                 if not _has(mod):
-                    raise SystemExit(f"먼저 '{mod} 설치' 버튼을 누르세요.")
+                    raise SystemExit(f"먼저 「{mod} 설치」 버튼을 누르세요.")
                 try:
                     out = llm.text("한 단어로만 답하세요.", "연결 테스트입니다. '확인'이라고 답하세요.", max_tokens=20)
                 except Exception as e:  # noqa: BLE001
@@ -1075,7 +1075,7 @@ def set_ai(b: dict) -> dict:
     local_settings.update(CFG["_base"], patch)
     _reload()
     if provider == "none":
-        return {"message": "AI를 껐습니다. 규칙 기반으로 동작합니다."}
+        return {"message": "AI를 껐어요. 규칙 기반으로 동작해요."}
     name = {"claude-code": "Claude Code (내 계정)", "anthropic": "Claude API 키", "openai": "OpenAI API 키"}.get(llm.provider, llm.provider)
     return {"message": f"AI 연결 성공 ({name}): 응답 '{(out or '').strip()[:20]}'"}
 
@@ -1101,9 +1101,9 @@ def set_kordoc(b: dict) -> dict:
         patch["kordoc"]["profile"] = ""
     local_settings.update(CFG["_base"], patch)
     _reload()
-    msg = "저장했습니다."
+    msg = "저장했어요."
     if b.get("form"):
-        msg = "회사 양식의 표 서식을 저장했습니다. 이제 한글 변환에 이 서식이 적용됩니다."
+        msg = "회사 양식의 표 서식을 저장했어요. 이제 한글 변환에 이 서식이 적용돼요."
     if b.get("test"):
         return {"message": msg + " " + kordoc_test()["message"]}
     return {"message": msg}
@@ -1133,7 +1133,7 @@ def set_kordoc_form(b: dict) -> dict:
 def kordoc_test() -> dict:
     st = kordoc.status(CFG["_base"])
     if not st["ready"]:
-        raise SystemExit("Node.js 20 이상과 Kordoc 설치가 필요합니다.")
+        raise SystemExit("Node.js 20 이상과 Kordoc 설치가 필요해요.")
     with tempfile.TemporaryDirectory() as d:
         md = Path(d) / "t.md"
         md.write_text("# 연결 테스트 보고서\n\n> Kordoc 연결을 확인하고자 함\n\n## 1. 개요\n\n- 테스트 항목\n\n| 항목 | 값 |\n|---|---|\n| 상태 | 정상 |\n", encoding="utf-8")
@@ -1376,12 +1376,12 @@ def open_file(p, b: dict) -> dict:
     if b.get("folder"):
         target = target.parent if target.is_file() else target
     if not target.exists():
-        raise SystemExit("파일이 없습니다. 먼저 '한글 변환'을 누르세요.")
+        raise SystemExit("파일이 없어요. 먼저 「한글 변환」을 누르세요.")
     if os.name == "nt":
         os.startfile(str(target))  # noqa: S606 — 한글(또는 탐색기)로 열기
     else:
         subprocess.Popen(["xdg-open", str(target)])
-    return {"message": f"열었습니다: {target.name}"}
+    return {"message": f"열었어요: {target.name}"}
 
 
 # ---------------- 개발 구조 (GitHub + Archify) ----------------
@@ -1447,7 +1447,7 @@ def codemap_compare(q: dict) -> dict:
     p = _proj(q.get("p"))
     repo = core.github_repo(CFG, p)
     if not repo:
-        raise SystemExit("GitHub 저장소가 지정되지 않았습니다.")
+        raise SystemExit("GitHub 저장소가 지정되지 않았어요.")
     try:
         r = codemap.update_compare(CFG["_base"], repo, _codemap_dir(p), q.get("pr"), view=q.get("view") or "arch")
     except codemap.CodemapError as e:
@@ -1480,7 +1480,7 @@ def note(q: dict) -> dict:
     kinds = ("decisions", "sources", "documents", "tasks", "inbox") if q.get("kind") == "auto" else (q["kind"],)
     got = next((g for g in (p.get(k, q["name"]) for k in kinds) if g), None)  # auto: 대화 답의 [[이름]]은 종류를 모름
     if not got:
-        raise SystemExit("노트를 찾을 수 없습니다.")
+        raise SystemExit("노트를 찾을 수 없어요.")
     meta, body = got
     return {"name": q["name"], "body": body, "meta": {k: _s(v) if not isinstance(v, (list, dict)) else v for k, v in meta.items()}}
 

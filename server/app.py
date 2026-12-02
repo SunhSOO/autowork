@@ -32,11 +32,11 @@ def create_app(db_path=None):
     async def guard(request,call_next):
         if request.url.path.startswith(('/api/','/automation/')) and request.method not in ('GET','HEAD','OPTIONS'):
             origin=request.headers.get('origin')
-            if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않습니다.'},status_code=403)
+            if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않아요.'},status_code=403)
             if not request.headers.get('authorization','').startswith('Bearer ') and request.headers.get('x-requested-with')!='Weeknote': return JSONResponse({'detail':'올바른 보고 사이트에서 요청해 주세요.'},status_code=403)
             size=request.headers.get('content-length','0')
             limit=150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
-            if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 큽니다.'},status_code=413)
+            if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 커요.'},status_code=413)
         if request.url.path in ['/api/login','/api/signup','/api/setup','/api/recovery/username','/api/recovery/password'] and request.method=='POST':
             key=(request.client.host,request.url.path); q=attempts[key]; t=time.time()
             while q and q[0]<t-60: q.popleft()
@@ -101,7 +101,7 @@ def create_app(db_path=None):
     def self_password_reset(body:dict,c=Depends(db)):
         name=text_value(body,'name',maximum=60,required=True)
         username,raw=credentials(body)
-        if body.get('confirm')!=raw: raise HTTPException(422,'비밀번호 확인이 일치하지 않습니다.')
+        if body.get('confirm')!=raw: raise HTTPException(422,'비밀번호 확인이 일치하지 않아요.')
         # The internal site's owner explicitly chose username/name-only recovery.
         row=c.execute('SELECT id FROM users WHERE username=? AND name=? AND active=1',(username,name)).fetchone()
         if not row: raise HTTPException(400,'아이디와 이름을 확인해 주세요.')
@@ -109,20 +109,20 @@ def create_app(db_path=None):
         revoke(c,row['id'])
         c.execute('DELETE FROM recovery_requests WHERE user_id=?',(row['id'],))
         audit(c,row,'password_self_reset',row['id'])
-        return {'message':'비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요. 기존 AI 연결은 내 정보에서 다시 연결해 주세요.'}
+        return {'message':'비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요. 기존 AI 연결은 내 정보에서 다시 연결해 주세요.'}
     @app.post('/api/setup')
     def setup(body:dict,request:Request,response:Response,c=Depends(db)):
         if request.client.host not in ('127.0.0.1','::1') or request.url.hostname not in ('127.0.0.1','localhost','::1'): raise HTTPException(403,'서버 PC의 localhost에서 초기 설정해 주세요.')
-        if c.execute('SELECT 1 FROM users WHERE role=\'admin\'').fetchone(): raise HTTPException(409,'초기 관리자 설정이 완료되었습니다.')
+        if c.execute('SELECT 1 FROM users WHERE role=\'admin\'').fetchone(): raise HTTPException(409,'초기 관리자 설정이 완료됐어요.')
         name=text_value(body,'name',maximum=60,required=True); username,password=credentials(body,True)
         uid=c.execute('INSERT INTO users(id,username,name,password,role,created) VALUES(?,?,?,?,\'admin\',?)',(next_user_id(c),username,name,hasher.hash(password),now())).lastrowid
         new_session(c,uid,response,request.url.scheme=='https'); return {'ok':True}
     @app.post('/api/signup')
     def signup(body:dict,request:Request,response:Response,c=Depends(db)):
-        if not c.execute('SELECT 1 FROM users WHERE role=\'admin\'').fetchone(): raise HTTPException(409,'관리자 초기 설정 후 가입할 수 있습니다.')
+        if not c.execute('SELECT 1 FROM users WHERE role=\'admin\'').fetchone(): raise HTTPException(409,'관리자 초기 설정 후 가입할 수 있어요.')
         username,password=credentials(body); name,position,team=profile_fields(body)
         rank=rank_value(body)
-        if c.execute('SELECT 1 FROM users WHERE username=?',(username,)).fetchone(): raise HTTPException(409,'이미 사용 중인 아이디입니다.')
+        if c.execute('SELECT 1 FROM users WHERE username=?',(username,)).fetchone(): raise HTTPException(409,'이미 사용 중인 아이디예요.')
         uid=c.execute('INSERT INTO users(id,username,name,password,created,position,team,rank) VALUES(?,?,?,?,?,?,?,?)',(next_user_id(c),username,name,hasher.hash(password),now(),position,team,rank)).lastrowid
         new_session(c,uid,response,request.url.scheme=='https'); return {'ok':True}
     @app.get('/api/colleagues')
@@ -156,9 +156,9 @@ def create_app(db_path=None):
     @app.put('/api/users/{uid}')
     def set_user(uid:int,body:dict,u=Depends(user),c=Depends(db)):
         admin(u)
-        if uid==u['id']: raise HTTPException(422,'본인 관리자 계정은 비활성화할 수 없습니다.')
+        if uid==u['id']: raise HTTPException(422,'본인 관리자 계정은 비활성화할 수 없어요.')
         if type(body.get('active')) is not bool: raise HTTPException(422,'활성 상태를 선택해 주세요.')
-        if not c.execute('SELECT 1 FROM users WHERE id=?',(uid,)).fetchone(): raise HTTPException(404,'직원을 찾을 수 없습니다.')
+        if not c.execute('SELECT 1 FROM users WHERE id=?',(uid,)).fetchone(): raise HTTPException(404,'직원을 찾을 수 없어요.')
         c.execute('UPDATE users SET active=? WHERE id=?',(int(body['active']),uid))
         if not body['active']: revoke(c,uid)
         audit(c,u,'user_active_changed',uid); return {'ok':True}
@@ -167,9 +167,9 @@ def create_app(db_path=None):
     @app.delete('/api/users/{uid}')
     def delete_user(uid:int,body:dict,u=Depends(user),c=Depends(db)):
         admin(u)
-        if uid==u['id']: raise HTTPException(422,'본인 관리자 계정은 삭제할 수 없습니다.')
+        if uid==u['id']: raise HTTPException(422,'본인 관리자 계정은 삭제할 수 없어요.')
         row=c.execute('SELECT id,username,name,role FROM users WHERE id=?',(uid,)).fetchone()
-        if not row: raise HTTPException(404,'직원을 찾을 수 없습니다.')
+        if not row: raise HTTPException(404,'직원을 찾을 수 없어요.')
         if not isinstance(body.get('confirm_username'),str) or body['confirm_username'].strip().lower()!=row['username'].lower():
             raise HTTPException(422,'삭제할 계정의 아이디를 정확히 입력해 주세요.')
         counts={'reports':c.execute('SELECT COUNT(*) FROM reports WHERE user_id=?',(uid,)).fetchone()[0]}
@@ -182,7 +182,7 @@ def create_app(db_path=None):
     @app.post('/api/users/{uid}/reset')
     def reset(uid:int,body:dict,u=Depends(user),c=Depends(db)):
         admin(u); row=c.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
-        if not row: raise HTTPException(404,'직원을 찾을 수 없습니다.')
+        if not row: raise HTTPException(404,'직원을 찾을 수 없어요.')
         _,raw=credentials({'username':row['username'],'password':body.get('password')})
         c.execute('UPDATE users SET password=?,must_change=1 WHERE id=?',(hasher.hash(raw),uid)); revoke(c,uid); c.execute('DELETE FROM recovery_requests WHERE user_id=?',(uid,)); audit(c,u,'password_reset',uid); return {'ok':True}
     def project_out(c,pid,u):
@@ -190,7 +190,7 @@ def create_app(db_path=None):
     def set_members(c,pid,ids):
         if not isinstance(ids,list) or not all(type(i) is int for i in ids) or len(ids)>1000: raise HTTPException(422,'참여 직원 목록을 확인해 주세요.')
         for uid in ids:
-            if not c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(uid,)).fetchone(): raise HTTPException(422,'사용할 수 없는 직원 계정입니다.')
+            if not c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(uid,)).fetchone(): raise HTTPException(422,'사용할 수 없는 직원 계정이에요.')
         c.execute('DELETE FROM members WHERE project_id=?',(pid,)); c.executemany('INSERT INTO members VALUES(?,?)',[(pid,i) for i in set(ids)])
     @app.get('/api/projects')
     def projects(u=Depends(user),c=Depends(db)):
@@ -228,7 +228,7 @@ def create_app(db_path=None):
     @app.post('/api/projects/{pid}/join')
     def join_project(pid:int,u=Depends(user),c=Depends(db)):
         p=project_for(c,pid,u)
-        if p['status']!='active': raise HTTPException(409,'종료된 프로젝트에는 새로 참여할 수 없습니다.')
+        if p['status']!='active': raise HTTPException(409,'종료된 프로젝트에는 새로 참여할 수 없어요.')
         if u.get('team') not in TEAMS or not u.get('position'): raise HTTPException(422,'내 정보에서 소속 팀과 직책을 먼저 입력해 주세요.')
         if not p['is_member']:
             c.execute('INSERT INTO members(project_id,user_id) VALUES(?,?)',(pid,u['id']))
@@ -288,14 +288,14 @@ def create_app(db_path=None):
     @app.post('/api/reports/{rid}/request-changes')
     def changes(rid:int,body:dict,u=Depends(user),c=Depends(db)):
         admin(u); r=c.execute('SELECT * FROM reports WHERE id=?',(rid,)).fetchone()
-        if not r: raise HTTPException(404,'보고를 찾을 수 없습니다.')
+        if not r: raise HTTPException(404,'보고를 찾을 수 없어요.')
         period=period_for(c,r['project_id'],r['week'])
         if period['closed'] or r['state']!='submitted': raise HTTPException(409,'기간을 다시 열고 제출 완료된 보고를 선택해 주세요.')
         reason=text_value(body,'reason',maximum=1000,required=True)
         c.execute('UPDATE reports SET state=\'changes\',reason=?,version=version+1,updated=? WHERE id=?',(reason,now(),rid)); audit(c,u,'changes_requested',rid); return {'ok':True}
     def summary_for(c,sid,u):
         admin(u); r=c.execute('SELECT * FROM summaries WHERE id=?',(sid,)).fetchone()
-        if not r: raise HTTPException(404,'종합보고를 찾을 수 없습니다.')
+        if not r: raise HTTPException(404,'종합보고를 찾을 수 없어요.')
         return summary_dict(c,r)
     @app.post('/api/projects/{pid}/summaries')
     def make_summary(pid:int,body:dict,u=Depends(user),c=Depends(db)):
@@ -304,7 +304,7 @@ def create_app(db_path=None):
     def get_summary(sid:int,u=Depends(user),c=Depends(db)): return summary_for(c,sid,u)
     def update_summary(c,sid,u,body):
         s=summary_for(c,sid,u)
-        if s['state']=='final' or body.get('version')!=s['version']: raise HTTPException(409,'확정본이거나 다른 창에서 수정되었습니다. 새 종합보고를 만들거나 다시 불러와 주세요.')
+        if s['state']=='final' or body.get('version')!=s['version']: raise HTTPException(409,'확정본이거나 다른 창에서 수정됐어요. 새 종합보고를 만들거나 다시 불러와 주세요.')
         sections=validate_sections(body.get('sections'),summary=True)
         c.execute('UPDATE summaries SET sections=?,version=version+1,updated=?,editor_id=? WHERE id=?',(json.dumps(sections,ensure_ascii=False),now(),u['id'],sid)); audit(c,u,'summary_updated',sid); return summary_for(c,sid,u)
     @app.put('/api/summaries/{sid}')
@@ -313,9 +313,9 @@ def create_app(db_path=None):
     def finalize(sid:int,body:dict,u=Depends(user),c=Depends(db)):
         s=summary_for(c,sid,u)
         if s['state']=='final' or s['version']!=body.get('version'): raise HTTPException(409,'최신 종합보고 초안을 확인해 주세요.')
-        if s['stale']: raise HTTPException(409,'직원 보고 또는 보고 대상자가 변경되었습니다. 최신 제출본으로 새 종합보고를 만들어 주세요.')
+        if s['stale']: raise HTTPException(409,'직원 보고 또는 보고 대상자가 변경됐어요. 최신 제출본으로 새 종합보고를 만들어 주세요.')
         targets={x['id'] for x in s['targets']}; supplied={x['user_id'] for x in s['sources']}
-        if targets-supplied and body.get('allow_missing') is not True: raise HTTPException(409,'미제출 직원이 있습니다. 미포함 대상자를 확인하고 확정해 주세요.')
+        if targets-supplied and body.get('allow_missing') is not True: raise HTTPException(409,'미제출 직원이 있어요. 미포함 대상자를 확인하고 확정해 주세요.')
         sections=validate_sections(s['sections'],complete=True,summary=True)
         c.execute('UPDATE summaries SET state=\'final\',version=version+1,updated=?,sections=? WHERE id=?',(now(),json.dumps(sections,ensure_ascii=False),sid)); c.execute('UPDATE periods SET closed=1 WHERE project_id=? AND week=?',(s['project_id'],s['week'])); audit(c,u,'summary_finalized',sid); return summary_for(c,sid,u)
     @app.get('/api/summaries/{sid}/export')
@@ -354,7 +354,7 @@ def create_app(db_path=None):
     @app.get('/api/reporting/export')
     def reporting_export(week:str,team:str='',user_id:int|None=None,format:str='both',u=Depends(user),c=Depends(db)):
         if format not in ['individual','integrated','both','pdf']: raise HTTPException(422,'보고서 양식을 확인해 주세요.')
-        if u['role']!='admin' and format!='individual': raise HTTPException(403,'직원은 본인의 개별 보고만 내려받을 수 있습니다.')
+        if u['role']!='admin' and format!='individual': raise HTTPException(403,'직원은 본인의 개별 보고만 내려받을 수 있어요.')
         data=reporting_data(c,u,week,team,user_id)
         filename=f"지아이랩_{team or '전체'}_{'개별보고' if format=='individual' else '통합보고' if format=='integrated' else '통합현황' if format=='pdf' else '주간보고'}_{week}.{'pdf' if format=='pdf' else 'xlsx'}"
         return Response(export_reporting(data,format),media_type='application/pdf' if format=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(filename)})
@@ -368,7 +368,7 @@ def create_app(db_path=None):
     @app.delete('/api/connections/{cid}')
     def del_conn(cid:int,u=Depends(user),c=Depends(db)):
         row=c.execute('SELECT id FROM connections WHERE id=? AND user_id=?',(cid,u['id'])).fetchone()
-        if not row: raise HTTPException(404,'본인 연결을 찾을 수 없습니다.')
+        if not row: raise HTTPException(404,'본인 연결을 찾을 수 없어요.')
         c.execute('UPDATE connections SET revoked=1 WHERE id=?',(cid,)); audit(c,u,'connection_revoked',cid); return {'ok':True}
     @app.post('/api/connections/windows')
     def windows_setup(request:Request,u=Depends(user),c=Depends(db)):
@@ -395,13 +395,13 @@ def create_app(db_path=None):
         filename=f'gailab-{kind}-{u["username"]}.{extension}'
         return Response(content,media_type='application/octet-stream',headers={'Content-Disposition':f'attachment; filename="{filename}"','X-Connection-Id':str(conn['id'])})
     def connected(request):
-        if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요합니다.')
+        if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요해요.')
         with connection(db_path) as c: return authenticate(c,request)
     # Windows 연결 프로그램이 설치를 마친 뒤, 그 PC에서 바꿔 끼운 이전 연결 키를 해제한다. 본인 연결만 해제된다.
     @app.post('/api/connector/retire')
     def connector_retire(body:dict,request:Request):
         u=connected(request); tokens=body.get('tokens')
-        if not isinstance(tokens,list) or len(tokens)>20 or not all(isinstance(t,str) and 0<len(t)<200 for t in tokens): raise HTTPException(422,'해제할 연결 키 목록이 올바르지 않습니다.')
+        if not isinstance(tokens,list) or len(tokens)>20 or not all(isinstance(t,str) and 0<len(t)<200 for t in tokens): raise HTTPException(422,'해제할 연결 키 목록이 올바르지 않아요.')
         current=digest(request.headers['authorization'][7:]); retired=[]
         with connection(db_path) as c:
             for t in tokens:
@@ -433,7 +433,7 @@ def create_app(db_path=None):
         rows=c.execute('SELECT id,app,label,last_seen,client_version FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
         outdated=[{**dict(r),'windows':r['label'].startswith('Windows 통합 연결')} for r in rows if connector_outdated(r['client_version'])]
         return {'latest':CONNECTOR_VERSION,'outdated':outdated,
-                'changes':['일봄 대화창에서 AI 모델(Opus·Sonnet·Haiku)을 골라 답하게 합니다','Claude 대화창에 일정 달력·WBS 간트가 그려집니다','대화창에 파일을 끌어다 놓아 프로젝트 자료로 넣습니다','“PC에 저장해 줘”로 문서를 다운로드 폴더에 받습니다']}
+                'changes':['일봄 대화창에서 AI 모델(Opus·Sonnet·Haiku)을 골라 답하게 해요','Claude 대화창에 일정 달력·WBS 간트가 그려져요','대화창에 파일을 끌어다 놓아 프로젝트 자료로 넣어요','「PC에 저장해 줘」로 문서를 다운로드 폴더에 받아요']}
     # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
     @app.post('/api/connector/ui')
     def connector_ui(request:Request):
@@ -442,7 +442,7 @@ def create_app(db_path=None):
     # 대화에서 받은 서명 링크: 로그인 없이 열리되, 열 때마다 그 직원의 계정·권한을 다시 확인한다.
     def link_user(c,data):
         row=c.execute('SELECT * FROM users WHERE id=?',(data['u'],)).fetchone()
-        if not row or not row['active']: raise HTTPException(403,'이 링크를 만든 계정을 쓸 수 없습니다.')
+        if not row or not row['active']: raise HTTPException(403,'이 링크를 만든 계정을 쓸 수 없어요.')
         return dict(row)
     @app.get('/dl/{token}')
     def chat_download(token:str):
@@ -461,18 +461,18 @@ def create_app(db_path=None):
             if data['k']=='file':
                 result=app.state.automation.dispatch('GET','download',{'p':t['p'],'rel':t['rel']},{},u)
                 if isinstance(result,Response): return result
-            raise HTTPException(404,'링크가 올바르지 않습니다.')
+            raise HTTPException(404,'링크가 올바르지 않아요.')
         except HTTPException as e:
-            return chat_links.page('파일을 받을 수 없습니다',e.detail if isinstance(e.detail,str) else '파일을 찾을 수 없습니다.',e.status_code)
+            return chat_links.page('파일을 받을 수 없어요',e.detail if isinstance(e.detail,str) else '파일을 찾을 수 없어요.',e.status_code)
         except (SystemExit,ValueError,KeyError) as e:
-            return chat_links.page('파일을 받을 수 없습니다',str(e) or '파일을 찾을 수 없습니다.',400)
+            return chat_links.page('파일을 받을 수 없어요',str(e) or '파일을 찾을 수 없어요.',400)
     @app.get('/up/{token}')
     def chat_upload_page(token:str):
         try:
             data=chat_links.verify(link_key,token,'upload')
             with connection(db_path) as c: link_user(c,data)
         except HTTPException as e:
-            return chat_links.page('자료를 올릴 수 없습니다',e.detail,e.status_code)
+            return chat_links.page('자료를 올릴 수 없어요',e.detail,e.status_code)
         html=(ROOT/'connectors/ui/upload.html').read_text(encoding='utf-8').replace('{{PROJECT}}',escape(data['t']['p'])).replace('{{TOKEN}}',escape(token))
         return HTMLResponse(html,headers={'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Cache-Control':'no-store'})
     @app.post('/api/chat-upload/{token}')
@@ -486,7 +486,7 @@ def create_app(db_path=None):
         return result
     @app.post('/api/mcp/{tool}')
     def mcp(tool:str,body:dict,request:Request,u=Depends(user),c=Depends(db)):
-        if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요합니다.')
+        if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요해요.')
         if tool=='whoami': return {'user':public_user(u),'week':current_week(),'message':'보고 계정 연결 확인 완료',**update_notice(request)}
         if tool=='get_writing_request': return request_context(c,body.get('request_id'),u)
         return weekly_tool(c,u,tool,body)
@@ -502,7 +502,7 @@ def create_app(db_path=None):
         if tool=='get_project_reports': return review(c,body.get('project_id'),u,body.get('week'))
         if tool=='create_summary': return make_summary(body.get('project_id'),body,u,c)
         if tool=='save_summary': return update_summary(c,body.get('summary_id'),u,body)
-        raise HTTPException(404,'지원하지 않는 연결 기능입니다.')
+        raise HTTPException(404,'지원하지 않는 연결 기능이에요.')
     # 화면 대화창은 업무 앱 처리 스레드에서 부르므로 DB 연결을 짧게 따로 연다.
     def weekly_call(u,tool,body):
         with connection(db_path) as c: return weekly_tool(c,u,tool,body)
@@ -512,7 +512,7 @@ def create_app(db_path=None):
     def download(name:str,u=Depends(user)):
         if name not in ['weeknote-desktop.mcpb','weeknote-code.zip']: raise HTTPException(404)
         path=ROOT/'downloads'/name
-        if not path.is_file(): raise HTTPException(404,'연결 파일이 아직 준비되지 않았습니다.')
+        if not path.is_file(): raise HTTPException(404,'연결 파일이 아직 준비되지 않았어요.')
         return FileResponse(path,filename=name)
     mimetypes.add_type('application/javascript','.mjs')
     static=ROOT/'static'; static.mkdir(exist_ok=True)

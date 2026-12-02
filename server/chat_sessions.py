@@ -30,7 +30,7 @@ HISTORY_MAX = 6000
 def model_value(engine, model):
     model = model or ''
     if model not in {k for k, _ in MODELS.get(engine, [])}:
-        raise HTTPException(422, f'{agents.ENGINES.get(engine, engine)}에서 고를 수 없는 모델입니다.')
+        raise HTTPException(422, f'{agents.ENGINES.get(engine, engine)}에서 고를 수 없는 모델이에요.')
     return model
 
 
@@ -95,7 +95,7 @@ def sessions(c, user, query='', limit=80):
 
 def turns(c, user, cid):
     rows = [r for r in _rows(c, user) if r['cid'] == cid]
-    if not rows: raise HTTPException(404, '대화를 찾을 수 없습니다.')
+    if not rows: raise HTTPException(404, '대화를 찾을 수 없어요.')
     out = []
     for r in rows:
         text, tools, err, actions = answer_of(r['events'])
@@ -144,17 +144,17 @@ def mount_sessions(app, db_path):
 
     @app.get('/api/chat-sessions/{cid}')
     def open_session(cid: str, u=Depends(user_dep)):
-        if not conversation_value(cid): raise HTTPException(404, '대화를 찾을 수 없습니다.')
+        if not conversation_value(cid): raise HTTPException(404, '대화를 찾을 수 없어요.')
         with connection(db_path) as c: return turns(c, u, cid)
 
     @app.delete('/api/chat-sessions/{cid}')
     def delete_session(cid: str, u=Depends(user_dep)):
-        if not conversation_value(cid): raise HTTPException(404, '대화를 찾을 수 없습니다.')
+        if not conversation_value(cid): raise HTTPException(404, '대화를 찾을 수 없어요.')
         with connection(db_path) as c:
             ids = [r['id'] for r in _rows(c, u) if r['cid'] == cid]
-            if not ids: raise HTTPException(404, '대화를 찾을 수 없습니다.')
+            if not ids: raise HTTPException(404, '대화를 찾을 수 없어요.')
             if c.execute(f"SELECT 1 FROM automation_jobs WHERE id IN ({','.join('?' * len(ids))}) AND status IN ('queued','running')", ids).fetchone():
-                raise HTTPException(409, '답하는 중인 대화는 지울 수 없습니다. 끝난 뒤 지우세요.')
+                raise HTTPException(409, '답하는 중인 대화는 지울 수 없어요. 끝난 뒤 지우세요.')
             c.execute(f"DELETE FROM automation_jobs WHERE id IN ({','.join('?' * len(ids))})", ids)
             agents.audit(c, u, 'chat_deleted', cid)
         return {'deleted': len(ids)}

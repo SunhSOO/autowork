@@ -57,7 +57,7 @@ class Automation:
 
     def project(self,w,name):
         if not isinstance(name,str) or not name or name not in {p['name'] for p in w.core.all_projects(w.CFG)}:
-            raise HTTPException(404,'일봄 프로젝트를 찾을 수 없습니다.')
+            raise HTTPException(404,'일봄 프로젝트를 찾을 수 없어요.')
         return w.core.project(w.CFG,name)
 
     def file(self,w,p,rel):
@@ -70,9 +70,9 @@ class Automation:
         text=(SOURCE/'gailab_automation/server/web/index.html').read_text(encoding='utf-8')
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
-        text=text.replace('지아이랩 프로젝트 업무관리','일봄 · 지아이랩').replace('프로젝트 업무관리','일봄').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 뜹니다','아래 버튼에서 연결 프로그램을 받아 실행하세요')
+        text=text.replace('지아이랩 프로젝트 업무관리','일봄 · 지아이랩').replace('프로젝트 업무관리','일봄').replace('이 컴퓨터 볼트','회사 서버에 저장').replace('연결 안 됨 (가짜 PR 데이터)','저장소 연결 안 됨').replace('아래 버튼을 누르면 브라우저에 로그인 창이 떠요','아래 버튼에서 연결 프로그램을 받아 실행하세요')
         script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
-        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.10.0"></script></body>')
+        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.11.0"></script></body>')
 
     def attachment_links(self,w,p,note):
         converted=[]
@@ -95,7 +95,7 @@ class Automation:
     def dispatch(self,method,path,q,body,user):
         w=self.activate()
         if method=='POST' and path=='api/vault-sync':
-            if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+            if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있어요.')
             with w.LOCK:
                 w.CFG.clear(); w.CFG.update(w.core.load_config(self.root/'config/config.yaml'))
             return w.vault_sync_now(body)
@@ -109,7 +109,7 @@ class Automation:
             admin=user['role']=='admin'
             action=path.removeprefix('api/')
             if method!='GET' and (action.startswith('settings/') or action in ADMIN_ACTIONS or action=='auth/server') and not admin:
-                raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+                raise HTTPException(403,'관리자만 사용할 수 있어요.')
             if method!='GET' and action in FORBIDDEN_SETTINGS:
                 raise HTTPException(400,'계정과 관리자 권한은 주간보고의 직원 관리에서 설정하세요.')
             body=dict(body); body['by']=user['name']; q=dict(q)
@@ -117,14 +117,14 @@ class Automation:
             if selected: self.project(w,selected)
             if method=='GET':
                 if path=='api/settings':
-                    if not admin: raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+                    if not admin: raise HTTPException(403,'관리자만 사용할 수 있어요.')
                     result=w.settings_view(q)
                     result['integrated']=True; result['can_manage']=admin
                     result['admin']['set']=True
                     return result
                 if path=='download':
                     p=self.project(w,q.get('p')); target=self.file(w,p,q.get('rel',''))
-                    if not target.is_file(): raise HTTPException(404,'파일을 찾을 수 없습니다.')
+                    if not target.is_file(): raise HTTPException(404,'파일을 찾을 수 없어요.')
                     return FileResponse(target,filename=target.name,headers={'Content-Security-Policy':"sandbox; default-src 'none'"})
                 views={'api/state':w.state,'api/codemap':w.codemap_state,'api/codemap/compare':w.codemap_compare,'api/note':w.note}
                 if path in views:
@@ -138,25 +138,25 @@ class Automation:
                 if path=='dashboard':
                     p=self.project(w,q.get('p'))
                     return HTMLResponse(w.dashboard.build(p,w._today(q.get('today')),embed=True),headers={'Content-Security-Policy':"sandbox allow-scripts; default-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'"})
-                raise HTTPException(404,'페이지를 찾을 수 없습니다.')
-            if method!='POST': raise HTTPException(405,'허용되지 않은 요청입니다.')
+                raise HTTPException(404,'페이지를 찾을 수 없어요.')
+            if method!='POST': raise HTTPException(405,'허용되지 않은 요청이에요.')
             if admin:
                 w.admin._sessions={k:v for k,v in w.admin._sessions.items() if v>time.time()}
                 token=secrets.token_urlsafe(24)
                 w.admin._sessions[token]=time.time()+60
                 body['token']=token
             else: body.pop('token',None)
-            if path=='api/admin/login': return {'token':'company-admin-session','message':'관리자 계정으로 확인했습니다.'}
+            if path=='api/admin/login': return {'token':'company-admin-session','message':'관리자 계정으로 확인했어요.'}
             if path=='api/settings/admin':
                 p=self.project(w,body.get('p'))
                 w.contrib.save_ids(w.CFG['_base'],p.name,w.contrib.parse_ids(body.get('ids','')))
-                return {'message':'프로젝트의 GitHub 계정 연결을 저장했습니다.'}
+                return {'message':'프로젝트의 GitHub 계정 연결을 저장했어요.'}
             if path=='api/settings/ai' and body.get('provider') in ('auto','claude-code'):
-                raise HTTPException(400,'서버 자동 분류는 규칙 또는 회사 API를 선택하세요. 개인 AI는 대화창에서 사용합니다.')
+                raise HTTPException(400,'서버 자동 분류는 규칙 또는 회사 API를 선택하세요. 개인 AI는 대화창에서 사용해요.')
             if path in ('api/install','api/kordoc/install','api/codemap/install'):
-                return {'message':'서버에 포함된 도구를 사용합니다. 업데이트는 서버 배포 시 적용됩니다.'}
+                return {'message':'서버에 포함된 도구를 사용해요. 업데이트는 서버 배포 시 적용돼요.'}
             if path=='api/agent-office/issue':
-                if w.core.vault_readonly(w.CFG): raise HTTPException(403,'조회 전용에서는 이슈를 보낼 수 없습니다.')
+                if w.core.vault_readonly(w.CFG): raise HTTPException(403,'조회 전용에서는 이슈를 보낼 수 없어요.')
                 p=self.project(w,body.get('p'))
                 return agent_office.send_issue(w,p,body.get('id'),user['name'],w._today(body.get('today')))
             if path=='api/contrib': return w.contrib_view(body)
@@ -173,7 +173,7 @@ class Automation:
                 if body.get('versions'): target=self.file(w,p,'02_작업본/'+w.core.VERSION_DIR)
                 if body.get('hwpx'): target=self.file(w,p,'02_작업본/'+target.stem+'.hwpx')
                 if body.get('folder') and target.is_file(): target=target.parent
-                if not target.exists(): raise HTTPException(404,'파일이 없습니다. 먼저 문서를 생성하세요.')
+                if not target.exists(): raise HTTPException(404,'파일이 없어요. 먼저 문서를 생성하세요.')
                 base=(Path(w.CFG['files_dir'])/p.name).resolve()
                 files=[target] if target.is_file() else sorted(f for f in target.rglob('*') if f.is_file())
                 return {'message':'다운로드할 파일을 선택하세요.','files':[{'name':f.relative_to(base).as_posix(),'url':'/automation/download?'+urlencode({'p':p.name,'rel':f.relative_to(base).as_posix()})} for f in files if f.resolve().is_relative_to(base)]}
@@ -268,7 +268,7 @@ def mount_automation(app,db_path):
             if path=='' and e.status_code==401: return RedirectResponse('/#/',status_code=303)
             if path=='download' and e.status_code==401:
                 # Claude 대화에서 받은 파일 주소를 로그인하지 않은 브라우저로 열었을 때 오류 글자 대신 안내한다.
-                return HTMLResponse('<!doctype html><html lang="ko"><meta charset="utf-8"><title>일봄 · 지아이랩</title><body style="font-family:sans-serif;max-width:520px;margin:80px auto;line-height:1.7"><h2>로그인이 필요합니다</h2><p>회사 사이트에 로그인한 뒤 이 주소를 다시 열면 파일을 받을 수 있습니다.</p><p><a href="/">로그인하러 가기</a></p></body></html>',status_code=401)
+                return HTMLResponse('<!doctype html><html lang="ko"><meta charset="utf-8"><title>일봄 · 지아이랩</title><body style="font-family:sans-serif;max-width:520px;margin:80px auto;line-height:1.7"><h2>로그인이 필요해요</h2><p>회사 사이트에 로그인한 뒤 이 주소를 다시 열면 파일을 받을 수 있어요.</p><p><a href="/">로그인하러 가기</a></p></body></html>',status_code=401)
             return JSONResponse({'error':e.detail,'login':e.status_code==401},status_code=e.status_code)
         except (SystemExit,ValueError,KeyError) as e:
             return JSONResponse({'error':str(e)},status_code=400)

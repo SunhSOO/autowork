@@ -38,7 +38,7 @@ def mount_oauth(app,db_path,runtime):
     def download(request:Request):
         with connection(db_path) as c:
             user=authenticate(c,request)
-            if user['role']!='admin': raise HTTPException(403,'관리자만 연결할 수 있습니다.')
+            if user['role']!='admin': raise HTTPException(403,'관리자만 연결할 수 있어요.')
             config()
             token=secrets.token_urlsafe(32)
             c.execute('DELETE FROM automation_oauth WHERE expires<?',(time.time(),))
@@ -56,7 +56,7 @@ def mount_oauth(app,db_path,runtime):
         with connection(db_path) as c:
             row=c.execute('SELECT o.* FROM automation_oauth o JOIN users u ON u.id=o.user_id WHERE o.token=? AND o.expires>? AND o.used=0 AND u.active=1 AND u.role=?',
                 (digest(token),time.time(),'admin')).fetchone()
-            if not row: raise HTTPException(401,'로그인 요청이 만료되었습니다. 연결 프로그램을 다시 받아 주세요.')
+            if not row: raise HTTPException(401,'로그인 요청이 만료됐어요. 연결 프로그램을 다시 받아 주세요.')
             row=dict(row)
             cfg,client=config()
             if action=='start':
@@ -68,9 +68,9 @@ def mount_oauth(app,db_path,runtime):
                 params={'client_id':client['client_id'],'redirect_uri':redirect,'response_type':'code','scope':'https://www.googleapis.com/auth/drive',
                     'state':row['state'],'code_challenge':challenge,'code_challenge_method':'S256','access_type':'offline','prompt':'consent'}
                 return {'url':'https://accounts.google.com/o/oauth2/v2/auth?'+urlencode(params),'state':row['state']}
-            if action!='finish': raise HTTPException(404,'지원하지 않는 요청입니다.')
+            if action!='finish': raise HTTPException(404,'지원하지 않는 요청이에요.')
             if not row['redirect'] or not secrets.compare_digest(str(body.get('state','')),row['state']) or not isinstance(body.get('code'),str):
-                raise HTTPException(400,'로그인 확인 값이 일치하지 않습니다.')
+                raise HTTPException(400,'로그인 확인 값이 일치하지 않아요.')
             # One attempt per helper, including a failed exchange.
             c.execute('UPDATE automation_oauth SET used=1 WHERE token=?',(row['token'],))
 
@@ -80,16 +80,16 @@ def mount_oauth(app,db_path,runtime):
             from googleapiclient.discovery import build
             response=httpx.post('https://oauth2.googleapis.com/token',data={'client_id':client['client_id'],'client_secret':client['client_secret'],
                 'code':body['code'],'code_verifier':row['verifier'],'redirect_uri':row['redirect'],'grant_type':'authorization_code'},timeout=30)
-            if response.status_code!=200: raise HTTPException(400,'Google 로그인을 완료하지 못했습니다. 새 연결 프로그램으로 다시 시도하세요.')
+            if response.status_code!=200: raise HTTPException(400,'Google 로그인을 완료하지 못했어요. 새 연결 프로그램으로 다시 시도하세요.')
             data=response.json()
             creds=Credentials(data['access_token'],refresh_token=data.get('refresh_token'),token_uri='https://oauth2.googleapis.com/token',client_id=client['client_id'],client_secret=client['client_secret'],scopes=['https://www.googleapis.com/auth/drive'])
             service=build('drive','v3',credentials=creds,cache_discovery=False)
             try: service.files().get(fileId=cfg['drive']['root_folder_id'],fields='name',supportsAllDrives=True).execute()
-            except Exception: raise HTTPException(400,'선택한 드라이브 폴더에 접근할 수 없습니다. 공유 권한을 확인하세요.') from None
+            except Exception: raise HTTPException(400,'선택한 드라이브 폴더에 접근할 수 없어요. 공유 권한을 확인하세요.') from None
             w=runtime.activate()
             with w.LOCK:
                 path=runtime.root/'config/token.json'; temporary=path.with_suffix('.tmp')
                 temporary.write_text(creds.to_json(),encoding='utf-8'); temporary.replace(path)
                 w.local_settings.update(runtime.root,{'drive':{'enabled':True}})
-            return {'message':'구글 드라이브 연결이 완료되었습니다. 웹 화면을 새로고침하세요.'}
+            return {'message':'구글 드라이브 연결이 완료됐어요. 웹 화면을 새로고침하세요.'}
         return exchange()
