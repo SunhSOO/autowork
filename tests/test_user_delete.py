@@ -34,7 +34,8 @@ def test_admin_deletes_account_with_reports_and_username_can_sign_up_again(env, 
     assert ids['alice'] not in {u['id'] for u in a.get('/api/users').json()}
     # The same username can sign up again as a fresh account.
     again = client(app)
-    assert again.post('/api/signup', json={'username': 'alice', 'name': 'alice', 'password': PASSWORD, 'team': 'SI팀', 'position': '사원'}).status_code == 200
+    from test_app import join
+    join(a, again, {'username': 'alice', 'name': 'alice', 'password': PASSWORD, 'team': 'SI팀', 'position': '사원'})
     me = again.get('/api/me').json()['user']
     assert me['username'] == 'alice' and me['id'] != ids['alice']
 
@@ -47,5 +48,6 @@ def test_deleted_newest_account_number_is_not_given_to_the_next_signup(env):
     assert who.post('/api/connections', json={'app': 'code', 'label': '기록 남기기'}).status_code == 200  # leaves an audit row under this number
     assert a.request('DELETE', f'/api/users/{newest}', json={'confirm_username': name}).status_code == 200
     fresh = client(app)
-    assert fresh.post('/api/signup', json={'username': 'carol', 'name': 'carol', 'password': PASSWORD, 'team': 'SI팀', 'position': '사원'}).status_code == 200
+    from test_app import join
+    join(a, fresh, {'username': 'carol', 'name': 'carol', 'password': PASSWORD, 'team': 'SI팀', 'position': '사원'})
     assert fresh.get('/api/me').json()['user']['id'] > newest

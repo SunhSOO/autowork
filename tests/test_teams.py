@@ -10,7 +10,8 @@ def test_signup_profile_validation_and_self_update(env):
     base={'username':'newworker','name':'신입','password':PASSWORD}
     assert c.post('/api/signup',json=base).status_code==422
     assert c.post('/api/signup',json={**base,'team':'외부팀','position':'사원'}).status_code==422
-    assert c.post('/api/signup',json={**base,'team':'SI팀','position':'사원'}).status_code==200
+    from test_app import join
+    join(a,c,{**base,'team':'SI팀','position':'사원'})
     assert c.get('/api/me').json()['user']['team']=='SI팀'
     assert c.put('/api/profile',json={'name':'수정 이름','position':'대리','team':'AI개발팀','role':'admin','id':ids['bob']}).status_code==200
     me=c.get('/api/me').json()['user']
@@ -44,7 +45,8 @@ def test_all_projects_visible_self_join_and_closed_period_unchanged(env,monkeypa
     review=a.get(f"/api/projects/{q['id']}/review?week={WEEK}").json()
     assert review['closed'] and {t['id'] for t in review['targets']}=={ids['bob']}
     a.put(f"/api/projects/{q['id']}",json={'status':'closed'})
-    c=client(app); c.post('/api/signup',json={'username':'third','name':'third','password':PASSWORD,'team':'SI팀','position':'사원'})
+    from test_app import join
+    c=client(app); join(a,c,{'username':'third','name':'third','password':PASSWORD,'team':'SI팀','position':'사원'})
     assert c.post(f"/api/projects/{q['id']}/join",json={}).status_code==409
 
 

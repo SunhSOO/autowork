@@ -26,7 +26,8 @@ def test_stdio_bridge_authenticates_and_cannot_create_admin_summary(tmp_path,kin
             time.sleep(.02)
         with httpx.Client(base_url=f'http://127.0.0.1:{port}',headers={'X-Requested-With':'Weeknote'}) as c:
             c.post('/api/setup',json={'username':'admin','name':'관리자','password':'admin'})
-            c.post('/api/signup',json={'username':'worker','name':'테스트 직원','password':'password-long-123','team':'SI팀','position':'사원'})
+            from test_app import join
+            join(c,c,{'username':'worker','name':'테스트 직원','password':'password-long-123','team':'SI팀','position':'사원'})
             package=c.post('/api/connections/package',json={'app':kind})
             assert package.status_code==200
             archive=zipfile.ZipFile(io.BytesIO(package.content)); archive.extractall(tmp_path/'package')

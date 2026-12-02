@@ -9,7 +9,8 @@ from openpyxl import load_workbook
 def test_signup_rank_position_survive_login_and_profile_reload(env):
     app,a,_,_,_,_=env
     c=client(app)
-    assert c.post('/api/signup',json={'username':'profile_test','name':'홍길동','team':'AI개발팀','rank':'주임','position':'팀원','password':PASSWORD}).status_code==200
+    from test_app import join
+    join(a,c,{'username':'profile_test','name':'홍길동','team':'AI개발팀','rank':'주임','position':'팀원','password':PASSWORD})
     c.post('/api/logout',json={})
     assert c.post('/api/login',json={'username':'profile_test','password':PASSWORD}).status_code==200
     me=c.get('/api/me').json()['user']

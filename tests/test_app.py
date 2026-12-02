@@ -8,6 +8,27 @@ WEEK = '2026-10-12'
 PASSWORD = 'correct-horse-2026!'
 HEADERS = {'X-Requested-With': 'Weeknote'}
 
+def join(admin, c, body):
+    """가입 → 관리자 승인 → 로그인. 새 계정은 관리자가 승인해야 쓸 수 있다(2.14.1, 회사 밖에서도 열리면서)."""
+    r = c.post('/api/signup', json=body)
+    assert r.status_code == 200 and r.json().get('pending'), r.text
+    uid = next(u['id'] for u in admin.get('/api/users').json() if u['username'] == body['username'].strip().lower())
+    assert admin.put(f'/api/users/{uid}', json={'active': True}).status_code == 200
+    assert c.post('/api/login', json={'username': body['username'], 'password': body['password']}).status_code == 200
+    return r
+
+
+from contextlib import contextmanager
+
+
+@contextmanager
+def admin_http(base_url, password='admin'):
+    import httpx
+    with httpx.Client(base_url=base_url, headers={'X-Requested-With': 'Weeknote'}) as h:
+        assert h.post('/api/login', json={'username': 'admin', 'password': password}).status_code == 200
+        yield h
+
+
 def client(app):
     return TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 1234), headers=HEADERS)
 
@@ -18,7 +39,7 @@ def env(tmp_path):
     a, e, f = client(app), client(app), client(app)
     assert a.post('/api/setup', json={'username':'admin','name':'관리자','password':PASSWORD}).status_code == 200
     for c, name in [(e,'alice'),(f,'bob')]:
-        assert c.post('/api/signup', json={'username':name,'name':name,'password':PASSWORD,'role':'admin','team':'SI팀','position':'사원'}).status_code == 200
+        join(a, c, {'username':name,'name':name,'password':PASSWORD,'role':'admin','team':'SI팀','position':'사원'})
     users = a.get('/api/users').json()
     ids = {u['username']:u['id'] for u in users}
     p = a.post('/api/projects',json={'name':'프로젝트 A','description':'내부 업무','members':[ids['alice'],ids['bob']]}).json()

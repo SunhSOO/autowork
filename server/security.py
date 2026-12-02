@@ -43,4 +43,4 @@ def authenticate(c,request, allow_reset=False):
 def admin(user):
     if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있어요.')
 def public_user(user):
-    return {k:user[k] for k in ['id','username','name','role','active','must_change','team','rank','position']}
+    return {**{k:user[k] for k in ['id','username','name','role','active','must_change','team','rank','position']},'pending':bool(user['pending']) if 'pending' in user.keys() else False}

@@ -8,10 +8,17 @@ def test_username_availability_normalizes_and_signup_rechecks(env):
     assert c.get('/api/username-availability', params={'username': 'fresh_user'}).json()['available'] is True
     assert c.get('/api/username-availability', params={'username': 'bad name'}).status_code == 422
     body={'username':'fresh_user','name':'신규 직원','password':'1234','team':'SI팀','rank':'연구원','position':'팀원'}
-    assert c.post('/api/signup',json=body).status_code == 200
+    made = c.post('/api/signup',json=body)
+    assert made.status_code == 200 and made.json()['pending'] and c.get('/api/me').json()['user'] is None   # 승인 전에는 로그인되지 않는다
     assert client(app).get('/api/username-availability',params={'username':'FRESH_USER'}).json()['available'] is False
     assert client(app).post('/api/signup',json=body).status_code == 409
-    c.post('/api/logout')
+    waiting = c.post('/api/login',json={'username':'fresh_user','password':'1234'})
+    assert waiting.status_code == 403 and '승인' in waiting.json()['detail']
+    assert c.post('/api/login',json={'username':'fresh_user','password':'wrong'}).status_code == 401   # 비밀번호가 틀리면 승인 대기 여부도 알려 주지 않는다
+    listed = {u['username']: u for u in a.get('/api/users').json()}
+    assert listed['fresh_user']['pending'] and not listed['fresh_user']['active']
+    assert a.put(f"/api/users/{listed['fresh_user']['id']}", json={'active': True}).status_code == 200
+    assert not {u['username']: u for u in a.get('/api/users').json()}['fresh_user']['pending']
     assert c.post('/api/login',json={'username':'fresh_user','password':'1234'}).status_code == 200
     assert c.get('/api/me').json()['user']['rank'] == '연구원'
 

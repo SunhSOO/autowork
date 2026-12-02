@@ -87,19 +87,30 @@ def create_app(db_path=None):
         try: u=public_user(authenticate(c,request,allow_reset=True))
         except HTTPException: u=None
         return {'user':u,'setup_required':setup,'week':current_week()}
+    def internal(request):
+        import ipaddress
+        try: ip=ipaddress.ip_address(request.client.host)
+        except (ValueError,TypeError,AttributeError): return False
+        if ip.is_loopback: return True
+        nets=[ipaddress.ip_network(x.strip()) for x in os.environ.get('WEEKNOTE_INTERNAL_NETS','192.168.0.0/24').split(',') if x.strip()]
+        gateways={x.strip() for x in os.environ.get('WEEKNOTE_GATEWAY_IPS','192.168.0.1').split(',') if x.strip()}
+        return any(ip in n for n in nets) and str(ip) not in gateways
+    def internal_only(request):
+        # 아이디 찾기·비밀번호 재설정은 아이디와 이름만으로 되므로, 인터넷에 열린 뒤로는 회사 안에서만 받는다.
+        if not internal(request): raise HTTPException(403,'아이디 찾기와 비밀번호 재설정은 회사 안에서만 할 수 있어요. 회사 밖이면 관리자에게 비밀번호 초기화를 요청해 주세요.')
     def recovery_identity(body):
         name=text_value(body,'name',maximum=60,required=True)
         team=text_value(body,'team',maximum=20,required=True)
         if team not in TEAMS: raise HTTPException(422,'소속 팀을 선택해 주세요.')
         return name,team
     @app.post('/api/recovery/username')
-    def find_username(body:dict,c=Depends(db)):
-        name,team=recovery_identity(body)
+    def find_username(body:dict,request:Request,c=Depends(db)):
+        internal_only(request); name,team=recovery_identity(body)
         rows=c.execute('SELECT username,rank,position FROM users WHERE name=? AND team=? AND active=1 ORDER BY username',(name,team))
         return {'accounts':[dict(r) for r in rows]}
     @app.post('/api/recovery/password')
-    def self_password_reset(body:dict,c=Depends(db)):
-        name=text_value(body,'name',maximum=60,required=True)
+    def self_password_reset(body:dict,request:Request,c=Depends(db)):
+        internal_only(request); name=text_value(body,'name',maximum=60,required=True)
         username,raw=credentials(body)
         if body.get('confirm')!=raw: raise HTTPException(422,'비밀번호 확인이 일치하지 않아요.')
         # The internal site's owner explicitly chose username/name-only recovery.
@@ -123,8 +134,9 @@ def create_app(db_path=None):
         username,password=credentials(body); name,position,team=profile_fields(body)
         rank=rank_value(body)
         if c.execute('SELECT 1 FROM users WHERE username=?',(username,)).fetchone(): raise HTTPException(409,'이미 사용 중인 아이디예요.')
-        uid=c.execute('INSERT INTO users(id,username,name,password,created,position,team,rank) VALUES(?,?,?,?,?,?,?,?)',(next_user_id(c),username,name,hasher.hash(password),now(),position,team,rank)).lastrowid
-        new_session(c,uid,response,request.url.scheme=='https'); return {'ok':True}
+        uid=c.execute('INSERT INTO users(id,username,name,password,created,position,team,rank,active,pending) VALUES(?,?,?,?,?,?,?,?,0,1)',(next_user_id(c),username,name,hasher.hash(password),now(),position,team,rank)).lastrowid
+        c.execute('INSERT INTO audit(user_id,action,target,created) VALUES(?,?,?,?)',(uid,'signup_requested',str(uid),now()))
+        return {'ok':True,'pending':True,'message':'가입 신청을 받았어요. 관리자가 직원 관리에서 승인하면 로그인할 수 있어요.'}
     @app.get('/api/colleagues')
     def colleagues(u=Depends(user),c=Depends(db)):
         return [dict(r) for r in c.execute('SELECT id,name,team,rank,position FROM users WHERE active=1 ORDER BY team,name,id')]
@@ -139,7 +151,9 @@ def create_app(db_path=None):
     def login(body:dict,request:Request,response:Response,c=Depends(db)):
         username=text_value(body,'username',maximum=40).lower(); password=body.get('password','')
         row=c.execute('SELECT * FROM users WHERE username=?',(username,)).fetchone()
-        if not isinstance(password,str) or len(password)>128 or not row or not row['active'] or not check_password(row['password'],password): raise HTTPException(401,'아이디 또는 비밀번호를 확인해 주세요.')
+        if not isinstance(password,str) or len(password)>128 or not row or not check_password(row['password'],password): raise HTTPException(401,'아이디 또는 비밀번호를 확인해 주세요.')
+        if row['pending']: raise HTTPException(403,'가입 승인을 기다리고 있어요. 관리자에게 승인을 요청해 주세요.')
+        if not row['active']: raise HTTPException(401,'아이디 또는 비밀번호를 확인해 주세요.')
         new_session(c,row['id'],response,request.url.scheme=='https'); return {'ok':True}
     @app.post('/api/logout')
     def logout(request:Request,response:Response,c=Depends(db)):
@@ -159,7 +173,7 @@ def create_app(db_path=None):
         if uid==u['id']: raise HTTPException(422,'본인 관리자 계정은 비활성화할 수 없어요.')
         if type(body.get('active')) is not bool: raise HTTPException(422,'활성 상태를 선택해 주세요.')
         if not c.execute('SELECT 1 FROM users WHERE id=?',(uid,)).fetchone(): raise HTTPException(404,'직원을 찾을 수 없어요.')
-        c.execute('UPDATE users SET active=? WHERE id=?',(int(body['active']),uid))
+        c.execute('UPDATE users SET active=?,pending=0 WHERE id=?',(int(body['active']),uid))   # 활성화 = 가입 승인
         if not body['active']: revoke(c,uid)
         audit(c,u,'user_active_changed',uid); return {'ok':True}
     # 계정 삭제: 비활성화와 달리 계정과 그 직원의 보고·수정 이력·연결·작성 요청·프로젝트 참여를 모두 지운다.

@@ -40,7 +40,7 @@ def initialize(path):
             'automation_workers': {'engines': 'TEXT', 'models': 'TEXT'},
             'agents': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},
             'agent_tasks': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},
-            'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''"},
+            'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''", 'pending': 'INTEGER NOT NULL DEFAULT 0'},
             'reports': {'author_snapshot': 'TEXT'},
             'report_versions': {'author_snapshot': 'TEXT'},
         }.items():

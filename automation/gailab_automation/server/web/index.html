@@ -1810,7 +1810,8 @@ async function authSubmit(e){
       const id = d.username.trim().toLowerCase();
       if($('#aUser').dataset.checked!==id && !await checkUsername()) throw new Error('아이디 중복 확인 결과를 확인해 주세요.');
       if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않아요.');
-      await wk('/signup','POST',{username:id, password:d.password, name:d.name, team:d.team, rank:d.rank, position:d.position});
+      const made = await wk('/signup','POST',{username:id, password:d.password, name:d.name, team:d.team, rank:d.rank, position:d.position});
+      if(made?.pending){ showAuth('login'); toast(made.message); return; }   // 관리자가 승인해야 로그인할 수 있다
       toast('가입했어요. 주간보고의 프로젝트에서 참여를 선택하세요.'); await afterLogin();
     } else if(AUTHMODE==='find'){
       const r = await wk('/recovery/username','POST',{name:d.name, team:d.team});

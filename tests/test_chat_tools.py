@@ -186,7 +186,8 @@ def live(tmp_path, monkeypatch):
             time.sleep(.02)
         with httpx.Client(base_url=f'http://127.0.0.1:{port}', headers={'X-Requested-With': 'Weeknote'}, timeout=30) as c:
             c.post('/api/setup', json={'username': 'admin', 'name': '관리자', 'password': 'admin'})
-            c.post('/api/signup', json={'username': 'worker', 'name': '직원', 'password': 'password-long-123', 'team': 'SI팀', 'position': '사원'})
+            from test_app import join
+            join(c, c, {'username': 'worker', 'name': '직원', 'password': 'password-long-123', 'team': 'SI팀', 'position': '사원'})
             assert c.post('/automation/api/project/create', json={'name': '연결 달력'}).status_code == 200
             yield c
     finally:

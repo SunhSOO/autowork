@@ -4,6 +4,7 @@
 - 검토 대기: 새로 쌓인 변경 후보(inbox, status pending).
 - 맡긴 일: 내 에이전트에게 맡긴 일이 끝났거나(done) 실패함(error).
 - 주간보고: 관리자가 내 보고에 수정 요청을 남김.
+- 가입 승인 대기: 관리자에게만, 새 가입 신청.
 연결 프로그램(2.8.0~)이 연결 키로 1분마다 읽고(GET /api/connector/notices), 대화창을 열면 「봤음」으로 표시한다(POST …/seen).
 처음 읽을 때는 그때를 「봤음」으로 두어 쌓여 있던 옛 일이 한꺼번에 뜨지 않게 한다.
 """
@@ -69,6 +70,14 @@ def db_items(c, user):
             continue
         if at > since:
             items.append({'kind': 'weekly', 'label': '주간보고 수정 요청', 'title': f"{r['week']} 주", 'project': r['name'], 'at': at})
+    if user.get('role') == 'admin':   # 관리자: 새 가입 신청
+        for u in c.execute("SELECT name,team,created FROM users WHERE pending=1"):
+            try:
+                import datetime as dt
+                at = dt.datetime.fromisoformat(u['created']).timestamp()
+            except (TypeError, ValueError):
+                at = since + 1
+            if at > since: items.append({'kind': 'signup', 'label': '가입 승인 대기', 'title': u['name'], 'project': u['team'] or '', 'at': at})
     return since, items
 
 

@@ -53,7 +53,8 @@ def installer(tmp_path,monkeypatch):
             time.sleep(.02)
         with httpx.Client(base_url=f'http://127.0.0.1:{port}',headers={'X-Requested-With':'Weeknote'}) as c:
             c.post('/api/setup',json={'username':'admin','name':'관리자','password':'admin'})
-            c.post('/api/signup',json={'username':'worker','name':'직원','password':'password-long-123','team':'SI팀','position':'팀원'})
+            from test_app import join
+            join(c,c,{'username':'worker','name':'직원','password':'password-long-123','team':'SI팀','position':'팀원'})
             r=c.post('/api/connections/windows',json={}); assert r.status_code==200
             exe=tmp_path/'설치 프로그램.exe'; exe.write_bytes(r.content)
             yield exe,payload(r.content),c
@@ -189,7 +190,8 @@ def test_native_writing_request_and_account_mismatch_error(installer,tmp_path):
     own=c.post(f"/api/projects/{project['id']}/claude-request",json={'week':week}).json()
     assert '웹 보고 계정은 worker' in own['prompt'] and '먼저 whoami' in own['prompt']
     with httpx.Client(base_url=c.base_url,headers={'X-Requested-With':'Weeknote'}) as other:
-        other.post('/api/signup',json={'username':'other','name':'다른 직원','password':'password-long-123','team':'SI팀','position':'팀원'})
+        from test_app import join, admin_http
+        with admin_http(c.base_url) as adm: join(adm,other,{'username':'other','name':'다른 직원','password':'password-long-123','team':'SI팀','position':'팀원'})
         other.post(f"/api/projects/{project['id']}/join")
         wrong=other.post(f"/api/projects/{project['id']}/claude-request",json={'week':week}).json()
     def call(rid):
@@ -225,9 +227,9 @@ def test_reinstall_retires_replaced_connections_and_list_shows_only_active(insta
     listed={x['id'] for x in c.get('/api/connections').json()}
     assert listed=={other_data['desktopId'],other_data['codeId'],second['desktopId'],second['codeId']}, listed
     # Retire only touches the caller's own other connections.
-    c.post('/api/signup',json={'username':'second','name':'다른 직원','password':'password-long-456','team':'SI팀','position':'팀원'})
-    with httpx.Client(base_url=c.base_url,headers={'X-Requested-With':'Weeknote'}) as s:
-        s.post('/api/login',json={'username':'second','password':'password-long-456'})
+    from test_app import join, admin_http
+    with httpx.Client(base_url=c.base_url,headers={'X-Requested-With':'Weeknote'}) as s, admin_http(c.base_url) as adm:
+        join(adm,s,{'username':'second','name':'다른 직원','password':'password-long-456','team':'SI팀','position':'팀원'})
         theirs=s.post('/api/connections',json={'app':'code','label':'다른 직원'}).json()['token']
     r=c.post('/api/connector/retire',json={'tokens':[theirs,second['codeToken']]},headers={'Authorization':'Bearer '+second['codeToken']})
     assert r.status_code==200 and r.json()['retired']==0
