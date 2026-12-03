@@ -152,7 +152,7 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
             bits.append(f"기간 {out.get('start') or '미정'} ~ {out.get('due') or '미정'}")
         if out.get("parent"):
             bits.append(f"상위 {out['parent']}")
-        preview = f"작업 {shown} '{out['name']}'을(를) 등록합니다" + (f" ({', '.join(bits)})" if bits else "")
+        preview = f"작업 {shown} '{out['name']}'을(를) 등록해요" + (f" ({', '.join(bits)})" if bits else "")
 
     elif action == "set_status":
         if _provided(raw, "status"):
@@ -162,14 +162,14 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
             out["status"] = st
         if need:
             return _missing(spec, out, need)
-        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 상태를 {STATUS[tasks[out['id']]['status']]} → {STATUS[out['status']]}(으)로 바꿉니다" + (" (진행률도 100%가 돼요)" if out["status"] == "done" else "")
+        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 상태를 {STATUS[tasks[out['id']]['status']]} → {STATUS[out['status']]}(으)로 바꿔요" + (" (진행률도 100%가 돼요)" if out["status"] == "done" else "")
 
     elif action == "set_owner":
         if _provided(raw, "owner"):
             out["owner"] = "" if str(raw["owner"]).strip() in ("미정", "없음") else str(raw["owner"]).strip()
         if need:
             return _missing(spec, out, need)
-        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 담당을 {tasks[out['id']].get('owner') or '미정'} → {out['owner'] or '미정'}(으)로 바꿉니다"
+        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 담당을 {tasks[out['id']].get('owner') or '미정'} → {out['owner'] or '미정'}(으)로 바꿔요"
 
     elif action == "set_dates":
         for k, lb in (("start", "시작일"), ("due", "기한")):
@@ -183,7 +183,7 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
         s2, d2 = out.get("start", str(cur.get("start") or "")), out.get("due", str(cur.get("due") or ""))
         if s2 and d2 and s2 > d2:
             raise SystemExit("시작일이 기한보다 늦어요. 날짜를 다시 알려 주세요.")
-        preview = f"{out['id']} '{cur.get('name')}' 기간을 {s2 or '미정'} ~ {d2 or '미정'}(으)로 바꿉니다"
+        preview = f"{out['id']} '{cur.get('name')}' 기간을 {s2 or '미정'} ~ {d2 or '미정'}(으)로 바꿔요"
 
     elif action == "set_progress":
         if _provided(raw, "percent"):
@@ -199,7 +199,7 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
         kids = [t for t, par in wbs_tree.resolve_parents(tasks).items() if par == out["id"]]
         if kids:
             raise SystemExit(f"{out['id']}에는 하위 작업이 있어서 진행률을 직접 바꿀 수 없어요 (하위 작업의 평균으로 계산돼요). 하위 작업의 진행률을 알려 주세요.")
-        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 진행률을 {round(core.task_progress(tasks[out['id']]) * 100)}% → {out['percent']}%로 바꿉니다" + (" (완료로 바뀌어요)" if out["percent"] == 100 else "")
+        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 진행률을 {round(core.task_progress(tasks[out['id']]) * 100)}% → {out['percent']}%로 바꿔요" + (" (완료로 바뀌어요)" if out["percent"] == 100 else "")
 
     elif action == "set_parent":
         if _provided(raw, "parent"):
@@ -215,7 +215,7 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
             return _missing(spec, out, need)
         # 고리·깊이 점검은 실제와 같은 규칙으로 미리 해 본다 (실행 때 막히지 않도록)
         _check_parent(p, out["id"], out["parent"])
-        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 상위 작업을 {out['parent'] or '자동(번호로 판단)'}(으)로 연결합니다"
+        preview = f"{out['id']} '{tasks[out['id']].get('name')}' 상위 작업을 {out['parent'] or '자동(번호로 판단)'}(으)로 연결해요"
 
     elif action == "delete_task":
         kids = sorted(wbs_tree.descendants(out["id"], wbs_tree.resolve_parents(tasks))) if "id" in out else []
@@ -240,7 +240,7 @@ def _prepare(cfg, p: Project, action: str, spec: dict, raw: dict) -> dict:
         warn.append("삭제하면 되돌릴 수 없어요." + (" 동기화를 켜 두었다면 드라이브·팀원 PC에서도 지워져요." if (cfg.get("drive") or {}).get("vault_sync") else ""))
         if kids and not out["with_children"]:
             warn.append(f"하위 작업 {len(kids)}건은 남고, 번호로 상위가 자동 판단돼요.")
-        preview = f"작업 {', '.join(targets)}을(를) 삭제합니다" + (" (GitHub 후보에서도 제외)" if out["exclude_github"] and gh else "")
+        preview = f"작업 {', '.join(targets)}을(를) 삭제해요" + (" (GitHub 후보에서도 제외)" if out["exclude_github"] and gh else "")
 
     changes, undo = _changes(tasks, action, out)
     return {"status": "ready", "action": action, "label": spec["label"], "params": out, "preview": preview, "warnings": warn, "destructive": action in DESTRUCTIVE,

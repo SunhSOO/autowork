@@ -796,7 +796,7 @@ async function gsPick(i){
     .cx-box{border-radius:16px;padding:8px 10px 6px 12px}.cx-bar{flex-wrap:wrap}.cx-ai{max-width:120px}.cx-who{max-width:140px}
     .tdcard{padding:12px 14px}.tdcard .td-it{flex-wrap:wrap}
     #bellPop{position:fixed!important;left:8px!important;right:8px!important;top:60px!important;width:auto!important;max-height:70vh}
-    .wbsbar{flex-direction:column;align-items:stretch}.wbsf{overflow-x:auto;flex-wrap:nowrap}.wbsf .pill{flex:none;white-space:nowrap}
+    .wbsbar{flex-direction:column;align-items:stretch}.wbsf{overflow-x:auto;flex-wrap:nowrap}.wbsf .pill{flex:none;white-space:nowrap}.wbsbar,.wbsf{min-width:0;max-width:100%}
     .card.wbs{overflow:visible!important;padding:0;background:none;box-shadow:none;border:0}
     .wbs table,.wbs tbody,.wbs tr,.wbs td{display:block;width:auto}.wbs tr:first-child{display:none}
     .wbs tr{background:var(--card);border:1px solid var(--ln);border-radius:12px;margin:0 0 10px;padding:10px 12px;position:relative}
