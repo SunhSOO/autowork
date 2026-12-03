@@ -15,7 +15,7 @@ const CHAT_EXAMPLES=[
 // 화면: [이름, 메뉴(tab), 주간보고 하위 메뉴(wk), 프로젝트 필요]
 const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['기록 (자료 넣기)','records','',1],records:['기록','records','',1],
   docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],ai:['AI 평가','ai','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
-  agents:['에이전트 오피스','agents','',0],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
+  agents:['에이전트 오피스','agents','',0],thisweek:['이번 주 보고','weekly','nav-thisweek',1],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
   account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
 // 답에 쓴 도구(진행 표시 이름) → 이어서 볼 화면
 const CX_TOOL_SCREEN={'프로젝트 현황':'home','WBS 작업':'tasks','일정 달력':'tasks','작업 메모 기록':'tasks','실행 준비':'tasks','작업 바꾸기':'tasks','WBS 엑셀 만들기':'tasks',
@@ -670,7 +670,7 @@ let CXCTXOFF='';
 function cxScreen(){
   if(CX_SOLO||$('#landing')?.classList.contains('show'))return '';
   const proj=S?.title||S?.project||'';
-  if(TAB==='weekly'){const n=(typeof WKNAME!=='undefined'&&WKNAME[WKVIEW])||'주간보고';return `주간보고 · ${n}`;}
+  if(TAB==='weekly'){const n=(typeof WKNAME!=='undefined'&&WKNAME[WKVIEW])||'주간보고';return WKVIEW==='nav-thisweek'?`${proj?'「'+proj+'」 ':''}${n}`:`주간보고 · ${n}`;}
   const name=(typeof TABNAME!=='undefined'&&TABNAME[TAB])||(TAB==='agents'?'에이전트 오피스':TAB);
   const edit=TAB==='tasks'&&typeof WBSEDIT!=='undefined'&&WBSEDIT?` · ${WBSEDIT.id} 고치는 중`:'';
   return `${proj?'「'+proj+'」 ':''}${name}${edit}`;

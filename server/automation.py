@@ -71,7 +71,7 @@ class Automation:
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
         script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
-        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.23.0"></script></body>')
+        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.24.0"></script></body>')
 
     def attachment_links(self,w,p,note):
         converted=[]

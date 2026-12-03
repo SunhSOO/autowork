@@ -19,46 +19,59 @@ WKNAME['nav-forms']='표준양식';
   forms.querySelector('svg').innerHTML='<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
   forms.onclick=()=>{pfRoleDefault();go('weekly','nav-forms');};(document.querySelector('#nav #navCompany')||report).after(forms);
 })();
-let WKDEEP=false,WKFROM='',WKPROJ=null;
-{const g0=go;go=function(t,wk){WKFROM=TAB;return g0.apply(this,arguments);};}
-// 왼쪽에서 일봄 프로젝트를 고른 채 다른 화면에서 「주간보고 작성」을 누르면 그 프로젝트의 내 보고로 바로 간다(주간보고 화면에서 한 번 더 누르면 목록).
+let WKDEEP=false,WKPROJ=null,WKSYNC=false;
+// 주간보고 프로젝트 가운데 이 일봄 프로젝트와 이어진 것(내가 참여 중이고 진행 중)을 찾는다. 없으면 한 번 새로 받아 다시 찾는다.
 async function wkProjectFor(name){
   if(!name)return null;
-  try{if(!WKPROJ)WKPROJ=await (await fetch('/api/projects')).json();}catch(e){return null}
-  const p=(Array.isArray(WKPROJ)?WKPROJ:[]).find(x=>(x.ilbom_project||x.name)===name&&x.is_member&&x.status==='active');return p?p.id:null;
+  const find=()=>(Array.isArray(WKPROJ)?WKPROJ:[]).find(x=>(x.ilbom_project||x.name)===name&&x.is_member&&x.status==='active');
+  try{if(!WKPROJ||!find())WKPROJ=await (await fetch('/api/projects')).json();}catch(e){return null}
+  const p=find();return p?p.id:null;
 }
+// 프로젝트 안 「이번 주 보고」에 이어진 주간보고가 없을 때 안내
+function wkNone(show,name){
+  const box=$('#wkNone');box.hidden=!show;$('#wkHost').hidden=show;if(!show)return;
+  box.innerHTML=name
+    ?`<h2>이번 주 보고</h2><p>「${esc(name)}」와 이어진 주간보고 프로젝트가 없거나, 내가 그 프로젝트의 참여자가 아니에요.</p><p class="muted">관리자에게 주간보고 프로젝트에 넣어 달라고 하거나, 주간보고 작성 목록에서 쓸 프로젝트를 고르세요.</p><p><button class="btn pri" onclick="go('weekly','nav-projects')">주간보고 작성 목록</button></p>`
+    :`<h2>이번 주 보고</h2><p>왼쪽 위에서 프로젝트를 먼저 고르세요.</p><p><button class="btn pri" onclick="go('weekly','nav-projects')">주간보고 작성 목록</button></p>`;
+}
+const WK_HASH={'nav-projects':'#/projects','nav-reporting':'#/reporting','nav-forms':'#/forms','nav-users':'#/users','nav-account':'#/account'};
 wkNav=function(action){
   if(WKDEEP){WKDEEP=false;return;}
-  const fr=$('#wkFrame'),direct=action==='nav-projects'&&WKFROM!=='weekly'&&$('#proj').value;
-  if(direct){wkProjectFor($('#proj').value).then(id=>{
-    if(!id)return wkOpen(action);
-    const hash='#/project/'+id+'/report';
-    if(!WKLOADED){WKLOADED=true;fr.onload=null;fr.src='/?embed=1'+hash;return;}
-    fr.contentWindow?.postMessage({weeknoteGo:hash},location.origin);
-  });return;}
-  wkOpen(action);
+  if(action==='nav-thisweek'){
+    const name=$('#proj').value;
+    wkProjectFor(name).then(id=>{
+      if(TAB!=='weekly'||WKVIEW!=='nav-thisweek'||$('#proj').value!==name)return;
+      if(!id)return wkNone(true,name);
+      wkNone(false);wkGo('#/project/'+id+'/report');
+    });return;
+  }
+  wkNone(false);wkAction(action,WK_HASH[action]||'#/projects');
 };
-function wkOpen(action){
-  const fr=$('#wkFrame');
-  if(!WKLOADED){WKLOADED=true;fr.onload=null;fr.src='/?embed=1#/'+(WK_ROUTE[action]||'projects');return;}
-  wkClick(action);
-}
-// 주간보고 화면 안에서 이동하면(예: 내 정보 입력 단추) 바깥 메뉴 강조와 제목을 맞춘다.
-window.addEventListener('message',e=>{
-  if(e.origin!==location.origin||e.source!==$('#wkFrame').contentWindow||!e.data?.weeknoteView)return;
-  const action=WK_VIEW[e.data.weeknoteView];if(!action||TAB!=='weekly')return;
-  // 보고를 쓰는 프로젝트를 왼쪽 프로젝트 선택에도 보여 준다(일봄에 같은 프로젝트가 있을 때)
-  const want=e.data.ilbom;if(want&&$('#proj').value!==want&&[...$('#proj').options].some(o=>o.value===want)){$('#proj').value=want;$('#proj').dispatchEvent(new Event('change'));}
+// 주간보고 화면 안에서 이동하면(예: 내 정보 입력 단추) 바깥 메뉴 강조와 제목을 맞추고, 보고를 쓰는 프로젝트를 왼쪽 프로젝트 선택에도 보여 준다.
+function wkOnView(d){
+  let action=WK_VIEW[d.weeknoteView];if(!action||TAB!=='weekly')return;
+  const want=d.ilbom;
+  if(want&&$('#proj').value!==want&&[...$('#proj').options].some(o=>o.value===want)){WKSYNC=true;$('#proj').value=want;$('#proj').dispatchEvent(new Event('change'));WKSYNC=false;}
+  if(action==='nav-projects'&&d.weeknoteView==='project'&&WKVIEW==='nav-thisweek'&&want&&want===$('#proj').value)action='nav-thisweek';
   WKVIEW=action;document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='weekly'&&b.dataset.wk===action));setTop();
-});
+}
 // 보고 화면의 「일봄 대화창에서 쓰기」: 그 프로젝트로 새 대화를 열고 요청을 넣어 둔다(보내기는 사람이).
-window.addEventListener('message',e=>{
-  if(e.origin!==location.origin||e.source!==$('#wkFrame').contentWindow||!e.data?.weeknoteChat)return;
-  const w=e.data.weeknoteChat,has=[...$('#proj').options].some(o=>o.value===w.project);
+function wkOnChat(w){
+  const has=[...$('#proj').options].some(o=>o.value===w.project);
   if(typeof newChat==='function')newChat();CHAT.proj=has?w.project:'';openChat();
   const q=`「${w.name}」 ${w.week} 시작 주 내 주간보고 초안을 써 줘. 지난주 내 보고의 다음 주 계획, 이번 주 일봄 작업 변경과 들어온 기록을 근거로 쓰고, 근거 없는 일은 넣지 마. 제출은 하지 말고 임시 저장만 해 줘.`;
   setTimeout(()=>{const box=$('#chatQ');if(box){box.value=q;box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();}},60);
-});
+}
+wkFromApp=function(d){
+  if(!d||typeof d!=='object')return;
+  if(d.weeknoteView)return wkOnView(d);
+  if(d.weeknoteChat)return wkOnChat(d.weeknoteChat);
+  if(d.weeknoteFormWrite)return pfWrite(String(d.weeknoteFormWrite.code||''),String(d.weeknoteFormWrite.title||''));
+};
+// 「이번 주 보고」를 보는 중에 왼쪽 프로젝트를 바꾸면 그 프로젝트의 보고로 옮긴다
+$('#proj').addEventListener('change',()=>{if(!WKSYNC&&TAB==='weekly'&&WKVIEW==='nav-thisweek')wkNav('nav-thisweek');});
+// 제목 줄: 「이번 주 보고」는 프로젝트 이름 › 이번 주 보고
+{const st=setTop;setTop=function(m){st(m);if(TAB==='weekly'&&WKVIEW==='nav-thisweek')$('#tcrumb').innerHTML=`<span>${esc(S?.title||S?.project||$('#proj').value||'')}</span><span>›</span><strong>이번 주 보고</strong>`;};}
 // 주간보고 주소(#/project/7/report 등)로 들어오면 그 화면을 주간보고 메뉴 안에 바로 연다.
 const WK_START=new URLSearchParams(location.search).get('wk');
 const companyStartApp=startApp;
@@ -66,7 +79,7 @@ startApp=async function(){
   if(WK_START&&/^#\/[A-Za-z0-9\/?=&%._-]*$/.test(WK_START)){
     history.replaceState(null,'','/automation/');
     const view=(WK_START.match(/^#\/([a-z]+)/)||[])[1]||'projects';
-    $('#landing').classList.remove('show');WKLOADED=true;$('#wkFrame').src='/?embed=1'+WK_START;WKDEEP=true;go('weekly',WK_VIEW[view]||'nav-projects');return;
+    $('#landing').classList.remove('show');WKDEEP=true;go('weekly',WK_VIEW[view]||'nav-projects');wkMount(WK_START);return;
   }
   return companyStartApp();
 };
@@ -221,11 +234,6 @@ function pfRoleDefault(){
   const role=(PF.project===name&&PF.data?.role)||(typeof LAND!=='undefined'?(LAND.list||[]).find(p=>p.name===name)?.role:'')||'';
   if(role){try{localStorage.setItem('gailab-form-role',role);}catch(e){}}
 }
-// 주간보고 화면 안 표준양식의 「이 양식으로 쓰기」
-window.addEventListener('message',e=>{
-  if(e.origin!==location.origin||e.source!==$('#wkFrame')?.contentWindow||!e.data?.weeknoteFormWrite)return;
-  const f=e.data.weeknoteFormWrite;pfWrite(String(f.code||''),String(f.title||''));
-});
 
 
 // ==== 직원 관리 · 연결 설정 (docs/ux-improvement.md 2순위 I) ====

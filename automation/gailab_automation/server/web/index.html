@@ -69,7 +69,7 @@ nav .foot{padding:12px 6px 0;font-size:11px;color:var(--mu);line-height:1.8}
 .mainwrap{margin-left:248px;min-width:0;display:flex;flex-direction:column;min-height:100vh}
 .mtoggle{display:none}
 main{padding:30px 36px 70px;min-width:0;width:100%;max-width:1450px;margin:0 auto}
-.wkwrap{flex:1;display:flex;background:var(--page)}.wkwrap[hidden]{display:none}.wkwrap iframe{flex:1;min-height:calc(100vh - 64px);border:0;display:block}
+.wkwrap{flex:1;display:flex;background:var(--page)}.wkwrap[hidden]{display:none}.wkwrap>#wkHost{flex:1;min-width:0;min-height:calc(100vh - 64px);display:block}.wkwrap>#wkHost[hidden]{display:none}.wknone{margin:28px 32px;max-width:640px}
 .crumb{display:none}
 .mode{font-size:11px;background:#f1eff5;color:var(--mu);border-radius:4px;padding:3px 10px;font-weight:600;white-space:nowrap}
 h2{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.2px}.sub{color:var(--mu);margin:0 0 18px;font-size:13px;padding-bottom:14px;border-bottom:1px solid var(--ln)}
@@ -289,7 +289,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
 @media(max-width:860px){nav{transform:translateX(-100%);transition:transform .2s}nav.open{transform:none;box-shadow:20px 0 60px #29263830}.mainwrap{margin-left:0}.mtoggle{display:inline-grid}
   .top{height:auto;min-height:58px;flex-wrap:wrap;padding:8px 16px;gap:8px}.search{display:none}main{padding:22px 16px 50px}.kpis{grid-template-columns:repeat(2,1fr)}
   .lhead{padding:0 16px}.lhead .who{display:none}.lbody{padding:22px 16px 50px}.lsearch{width:100%}.ptable td.ctl{white-space:normal}.auth-form{padding:28px 22px}.form-grid{grid-template-columns:1fr}
-  .wkwrap iframe{min-height:calc(100vh - 58px)}}
+  .wkwrap>#wkHost{min-height:calc(100vh - 58px)}.wknone{margin:16px}}
 </style>
 </head>
 <body>
@@ -302,6 +302,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <button data-tab="home" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span class="lb">현황</span></button>
     <button data-tab="tasks"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span class="lb">일정과 업무</span><span class="cnt" id="cntTasks"></span></button>
     <button data-tab="records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="lb">기록</span></button>
+    <button class="wk-only" hidden data-tab="weekly" data-wk="nav-thisweek"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 2v6M16 2v6M4 10h16"/><path d="m8.5 15 2 2 4-4"/></svg><span class="lb">이번 주 보고</span></button>
     <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
     <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
     <button data-tab="code"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></svg><span class="lb">개발 구조</span><span class="cnt" id="cntCode"></span></button>
@@ -330,7 +331,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
   <button class="bell" id="bell" title="알림" aria-haspopup="true" onclick="bellToggle(event)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg><i></i></button>
     </header>
     <main id="main"></main>
-    <div class="wkwrap" id="wkWrap" hidden><iframe id="wkFrame" title="주간보고"></iframe></div>
+    <div class="wkwrap" id="wkWrap" hidden><div class="card wknone" id="wkNone" hidden></div><div id="wkHost" role="region" aria-label="주간보고"></div></div>
   </div>
 </div>
 <div id="landing" class="land"></div>
@@ -1296,19 +1297,31 @@ function setTop(mode){
   $('#tmode').textContent = m; $('#tmode').hidden = !m;
 }
 
-// ---- 주간보고 (회사 주간보고 서버의 화면을 이 앱 안에 띄움, 왼쪽 메뉴는 이 앱 것을 씀) ----
-let WKVIEW = 'nav-projects', WKLOADED = false;
-const WKNAME = {'nav-projects':'주간보고 작성','nav-reporting':'보고서','nav-users':'직원 관리','nav-account':'내 정보 · AI 연결'};
+// ---- 주간보고 (회사 주간보고 화면을 iframe 없이 이 화면 안에 붙임, 왼쪽 메뉴는 이 앱 것을 씀) ----
+// #wkHost의 shadow root 안에 주간보고 앱(/static/app.js)을 올린다 → 글꼴·색 규칙이 서로 섞이지 않고, 메뉴를 누르면 단추를 찾아 기다리지 않고 바로 옮긴다.
+let WKVIEW = 'nav-projects', WKLOADED = false, WKM = null, WKSTALE = false;
+const WKNAME = {'nav-projects':'주간보고 작성','nav-thisweek':'이번 주 보고','nav-reporting':'보고서','nav-users':'직원 관리','nav-account':'내 정보 · AI 연결'};
 function openWeekly(action){ $('#landing').classList.remove('show'); go('weekly', action); }
 function wkNav(action){  }   // automation/integration.js가 바꿔 쓴다(원래 본문은 지움)
-// 주간보고 화면 안의 (숨겨 둔) 메뉴 단추를 누른다. 화면이 아직 준비 중이면 잠깐 기다린다.
-function wkClick(action, tries=0){
-  let d=null; try{ d = $('#wkFrame').contentDocument; }catch(e){}
-  const b = d?.querySelector(`[data-action="${action}"]`);
-  if(b){ b.click(); return; }
-  if(tries < 60) setTimeout(()=>wkClick(action, tries+1), 150);
+function wkFromApp(m){  }    // 주간보고 앱이 알려 주는 일(화면 이동·대화창에서 쓰기·양식으로 쓰기) — integration.js가 바꿔 쓴다
+function wkVer(){ return (document.querySelector('script[src*="connector-update.js"]')?.src.match(/[?&]v=([^&]+)/)||[])[1]||''; }
+// 주간보고 화면 글꼴·색 규칙을 shadow root 안에서 쓰도록 바꾼다(:root → :host, body → .wkdoc)
+function wkCss(css){ return css.replace(/:root\b/g,':host').replace(/(^|[}\s;])body\{/gm,'$1.wkdoc{')+'\n:host{display:block}.wkdoc{min-height:100%}.embedded .shell{min-height:calc(100vh - 64px)}'; }
+async function wkMount(start){
+  if(WKM){ if(WKSTALE){ WKSTALE=false; await WKM.reboot?.(start); } else if(start) await WKM.go?.(start); return; }
+  WKLOADED = true;
+  const root = $('#wkHost').attachShadow({mode:'open'});
+  root.innerHTML = '<div class="wkdoc embedded"><div id="app"><div class="boot">주간보고<span>불러오는 중이에요.</span></div></div><div id="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog></div>';
+  WKM = window.WEEKNOTE_MOUNT = {root, host:$('#wkHost'), body:root.querySelector('.wkdoc'), start:start||'', send:m=>wkFromApp(m)};
+  const v = wkVer();
+  try{ const css = await (await fetch('/static/style.css?v='+v)).text(); const sh = new CSSStyleSheet(); sh.replaceSync(wkCss(css)); root.adoptedStyleSheets = [sh]; }catch(e){}
+  try{ await import('/static/app.js?v='+v); }catch(e){ root.querySelector('#app').innerHTML = '<div class="boot">주간보고 화면을 불러오지 못했어요<span>새로고침해 주세요.</span></div>'; }
 }
-function wkReset(){ WKLOADED = false; const fr=$('#wkFrame'); fr.onload=null; fr.src='about:blank'; }
+// 주간보고 화면 열기: hash(#/project/7/report 등)로, 또는 메뉴 이름(nav-reporting 등)으로
+function wkGo(hash){ if(WKM && !WKSTALE && !WKM.go){ WKM.start=hash; return; } return (!WKM || WKSTALE) ? wkMount(hash) : WKM.go(hash); }
+function wkAction(action, hash){ if(WKM && !WKSTALE && !WKM.nav){ WKM.start=hash; return; } return (!WKM || WKSTALE) ? wkMount(hash) : WKM.nav(action); }
+// 로그아웃·다른 사람 로그인·주간보고 주소 변경 뒤에는 다음에 열 때 처음부터 다시 불러온다
+function wkReset(){ WKLOADED = false; if(WKM) WKSTALE = true; }
 
 // --- 버튼 동작 --- 서버에 요청한 뒤 항상 load() 로 화면을 서버 기준으로 다시 맞춘다.
 // ---------------- 동작 ----------------
