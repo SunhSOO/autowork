@@ -84,6 +84,11 @@ def create_app(db_path=None):
     def username_availability(username:str,c=Depends(db)):
         username=username_value({'username':username})
         return {'username':username,'available':not bool(c.execute('SELECT 1 FROM users WHERE username=?',(username,)).fetchone())}
+    @app.get('/api/version')
+    def app_version():
+        from .automation import VERSION
+        return JSONResponse({'version':VERSION},headers={'Cache-Control':'no-store'})
+
     @app.get('/api/me')
     def me(request:Request,c=Depends(db)):
         setup=c.execute('SELECT COUNT(*) FROM users WHERE role=\'admin\'').fetchone()[0]==0

@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from .db import connection
-from . import agents, chat_scope, chat_sessions, instructions
+from . import agents, chat_scope, chat_sessions, instructions, local_ai
 from .security import authenticate, digest
 
 # 화면 대화의 실행 카드. 이 대화의 프로젝트 작업만 준비한다(실행은 사용자가 카드를 눌러서).
@@ -52,7 +52,7 @@ class Jobs:
         with connection(self.db_path) as c:
             return any(r['ready'] for r in agents.live_workers(c,uid))
 
-    def create(self,user,body):
+    def create(self,user,body,base=''):
         # 프로젝트가 없으면 처음 화면 대화: 모든 프로젝트를 work_ 도구의 project 인자로 다룬다.
         project=body.get('project') or body.get('p') or ''
         if not isinstance(project,str): raise HTTPException(400,'프로젝트 이름을 확인하세요.')
@@ -75,9 +75,13 @@ class Jobs:
             prompt+='\n지금 사용자가 보고 있는 화면: '+' '.join(view.split())[:200]+'. 「이거」「여기」「이 작업」처럼 말하면 이 화면을 가리킨다.\n'
         # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
         prompt+='\n'+agents.chat_block(self.db_path,user)
+        # 회사 AI(사내 올라마)는 PC 없이 이 서버가 답한다(server/local_ai.py).
+        local=body.get('engine')==local_ai.KEY
+        if local and not local_ai.available():
+            raise HTTPException(409,'회사 AI 서버에 닿지 않아요. 잠시 뒤 다시 하거나 다른 AI를 고르세요.')
         with connection(self.db_path) as c:
-            worker=next((r for r in agents.live_workers(c,user['id']) if r['ready']),None)
-            if not worker: raise HTTPException(409,'내 PC 연결이 꺼져 있어요. 연결 프로그램을 실행하고 대표 에이전트의 AI에 로그인하세요.')
+            worker=None if local else next((r for r in agents.live_workers(c,user['id']) if r['ready']),None)
+            if not worker and not local: raise HTTPException(409,'내 PC 연결이 꺼져 있어요. 연결 프로그램을 실행하고 대표 에이전트의 AI에 로그인하세요.')
             # Expire abandoned requests; never run two questions concurrently for one employee.
             c.execute("UPDATE automation_jobs SET status='error',events=? WHERE user_id=? AND status IN ('queued','running') AND created<?",
                 (json.dumps([{'t':'error','v':'PC 응답 시간이 초과됐어요. 다시 질문하세요.'}],ensure_ascii=False),user['id'],time.time()-900))
@@ -85,24 +89,25 @@ class Jobs:
             if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running') AND agent_task_id IS NULL",(user['id'],)).fetchone():
                 raise HTTPException(409,'이전 질문을 처리하고 있어요. 완료 후 다시 질문하세요.')
             # 대화창에서 고른 AI·모델(없으면 대표 에이전트의 AI, 기본 모델). 대화 번호(conversation)로 질문들을 한 대화로 묶는다.
-            engine=body.get('engine') if body.get('engine') in agents.ENGINES else agents.lead_engine(c,user)
+            engine=local_ai.KEY if local else body.get('engine') if body.get('engine') in agents.ENGINES else agents.lead_engine(c,user)
             model=chat_sessions.model_value(engine,body.get('model'),c,user['id'])
             effort=chat_sessions.effort_value(engine,body.get('effort'))
             cid=chat_sessions.conversation_value(body.get('conversation')) or str(uuid.uuid4())
             # 이 AI가 준비된 내 PC로 보낸다(PC가 여러 대면 같은 대화를 이어 온 PC 먼저).
             last=c.execute("SELECT connection_id FROM automation_jobs WHERE user_id=? AND conversation=? ORDER BY created DESC LIMIT 1",(user['id'],cid)).fetchone()
-            worker=agents.worker_for(c,user['id'],engine,last['connection_id'] if last else None)
-            if not worker:
+            worker=None if local else agents.worker_for(c,user['id'],engine,last['connection_id'] if last else None)
+            if not worker and not local:
                 raise HTTPException(409,f"내 PC에서 {agents.ENGINES[engine]}를 쓸 수 없어요. 대화창 아래에서 PC에 준비된 AI를 고르거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
             sid=body.get('session','')
-            resume=engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done' AND engine='claude'",
+            resume=not local and engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done' AND engine='claude'",
                 (user['id'],project,sid,worker['connection_id'])).fetchone())
             if not resume:
                 sid=str(uuid.uuid4())
                 prompt+=chat_sessions.history_block(c,user,cid)   # AI가 앞 대화를 기억하지 못하면 앞부분을 붙인다
             jid=uuid.uuid4().hex
             c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,engine,model,conversation,effort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                (jid,user['id'],project,msg,sid,int(resume),'queued',worker['connection_id'],time.time(),prompt,engine,model,cid,effort))
+                (jid,user['id'],project,msg,sid,int(resume),'running' if local else 'queued',None if local else worker['connection_id'],time.time(),prompt,engine,model,cid,effort))
+        if local: local_ai.start(self,jid,user,base)
         return {'id':jid,'session':sid,'conversation':cid}
 
     def tool(self,job,user,name=None,args=None,base=''):
@@ -137,8 +142,8 @@ class Jobs:
                 return actions.prepare(w.CFG,p,args['action'],args.get('params'))
         raise HTTPException(400,'허용되지 않은 업무 도구예요.')
 
-    async def stream(self,user,body):
-        created=await asyncio.to_thread(self.create,user,body)
+    async def stream(self,user,body,base=''):
+        created=await asyncio.to_thread(self.create,user,body,base)
         async def events():
             offset=0
             def read():
@@ -157,16 +162,21 @@ class Jobs:
         return StreamingResponse(events(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store'})
 
 
+def base_url(request):
+    return (os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url)).rstrip('/')
+
+
 def mount_jobs(app,db_path,runtime):
     jobs=Jobs(db_path,runtime,app)
     app.state.automation_jobs=jobs
+    local_ai.recover(db_path)
 
     @app.post('/api/automation/jobs')
     async def create_job(request:Request):
         def identify():
             with connection(db_path) as c: return jobs.identity(c,request)
         user,_=await asyncio.to_thread(identify)
-        return await asyncio.to_thread(jobs.create,user,await request.json())
+        return await asyncio.to_thread(jobs.create,user,await request.json(),base_url(request))
 
     @app.get('/api/automation/jobs/{jid}')
     def get_job(jid:str,request:Request):
@@ -228,7 +238,7 @@ def mount_jobs(app,db_path,runtime):
                 return None,job,user
         reply,job,user=await asyncio.to_thread(step)
         if reply is not None: return reply
-        base=(os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url)).rstrip('/')
+        base=base_url(request)
         if action=='tools': return await asyncio.to_thread(jobs.tool,job,user,None,None,base)
         if action=='call': return await asyncio.to_thread(jobs.tool,job,user,body.get('name'),body.get('arguments',{}),base)
         raise HTTPException(404,'요청을 찾을 수 없어요.')

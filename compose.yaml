@@ -1,7 +1,7 @@
 name: gailab-weekly-report
 services:
   web:
-    image: gailab-weekly-report:2.25.0-20261203
+    image: gailab-weekly-report:2.26.0-20261203
     build: .
     restart: unless-stopped
     init: true
@@ -11,6 +11,8 @@ services:
       WEEKNOTE_DB: /app/data/weeknote.sqlite3
       TZ: Asia/Seoul
       WEEKNOTE_PUBLIC_URL: http://ilbom.duckdns.org:18765
+      # 회사 AI: 이 서버의 올라마(사내 로컬 모델). 비우면 대화창에 회사 AI가 나오지 않는다.
+      WEEKNOTE_OLLAMA_URL: http://192.168.0.115:11434
     volumes:
       - report-data:/app/data
     read_only: true

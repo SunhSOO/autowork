@@ -22,6 +22,9 @@ from .security import authenticate, public_user
 from .reports import now
 from . import agent_office
 
+# 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
+VERSION='2.26.0'
+
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install'}
 FORBIDDEN_SETTINGS={'settings/weekly','auth/server'}
@@ -71,7 +74,7 @@ class Automation:
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
         script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
-        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v=2.25.0"></script></body>')
+        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v={VERSION}"></script></body>')
 
     def attachment_links(self,w,p,note):
         converted=[]
@@ -251,12 +254,16 @@ def mount_automation(app,db_path):
             body=json.loads(raw) if raw else {}
             if not isinstance(body,dict): raise HTTPException(400,'요청 내용을 확인하세요.')
             if path=='api/chat' and request.method=='POST':
-                return await app.state.automation_jobs.stream(user,body)
+                from .automation_jobs import base_url
+                return await app.state.automation_jobs.stream(user,body,base_url(request))
             if path=='api/settings/drive-login':
                 raise HTTPException(400,'구글 연결 프로그램을 다운로드하고 본인 PC에서 실행하세요.')
             result=await asyncio.to_thread(runtime.dispatch,request.method,path,dict(request.query_params),body,user)
             if path in ('api/state','api/projects') and isinstance(result,dict):   # 처음 화면 대화도 PC 준비 여부를 본다
                 ready=await asyncio.to_thread(app.state.automation_jobs.ready,user['id'])
+                if not ready:   # PC가 없어도 회사 AI(사내 올라마)가 있으면 대화창을 연다
+                    from . import local_ai
+                    ready=await asyncio.to_thread(local_ai.available)
                 result['personal_ai']={'cli':ready,'login':ready,'personal':True}
             if request.method!='GET':
                 def record():

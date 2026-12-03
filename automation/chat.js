@@ -34,6 +34,7 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cx{display:flex;flex:1;height:100%;min-height:0;background:#fff}
   .cx-side{width:248px;flex:none;border-right:1px solid #ebe9f0;background:#f8f7fa;display:flex;flex-direction:column;min-height:0}
   .cx.noside .cx-side{display:none}
+  .cx-shead{display:none}
   .cx-side .top{padding:14px 12px 8px;display:flex;flex-direction:column;gap:8px;flex:none}
   .cx-new{display:flex;align-items:center;gap:8px;width:100%;border:1px solid #e3e0ea;background:#fff;border-radius:10px;padding:8px 12px;font:inherit;font-size:13.5px;font-weight:600;color:#2b2838;cursor:pointer}
   .cx-new:hover{border-color:var(--ac);color:var(--ac)}.cx-new:disabled{opacity:.5;cursor:default}
@@ -135,7 +136,10 @@ function cxNewId(){const b=new Uint8Array(16);crypto.getRandomValues(b);return [
 function cxSel(){
   let v=null;try{v=JSON.parse(localStorage.getItem('gailab-chat-ai')||'null');}catch(e){}
   if(CHAT.ai)v=CHAT.ai;   // 다시 연 대화는 그 대화의 AI·모델로 잇는다(바꾸면 바뀐다)
-  return v&&v.engine?{effort:'',...v}:(CXOPT?.default||{engine:'claude',model:'',effort:''});
+  const s=v&&v.engine?{effort:'',...v}:(CXOPT?.default||{engine:'claude',model:'',effort:''});
+  // 내 PC 연결이 꺼져 있으면 회사 AI(사내 올라마)가 답한다. 고른 AI는 그대로 기억해 두고 PC가 켜지면 다시 그것으로.
+  if(CXOPT?.local&&!CXOPT.pc&&s.engine!=='local')return {engine:'local',model:'',effort:'',fallback:s.engine};
+  return s;
 }
 function cxAiName(s){
   const e=CXOPT?.engines.find(x=>x.key===s?.engine),m=e?.models.find(x=>x.key===(s?.model||''));
@@ -153,9 +157,10 @@ setInterval(()=>{if(CXOPT&&!CXOPT.pc&&$('#cxModel')?.offsetParent)cxLoadOptions(
 function cxDrawPicker(){
   const sel=$('#cxModel');if(!sel||!CXOPT)return;const cur=cxSel(),pc=CXOPT.pc;
   // PC가 꺼져 있으면(연결 프로그램 버전을 모름) 막지 않고 고르게 둔다. 켜져 있는데 예전 연결 프로그램이면 모델은 기본만.
-  const oldModel=pc&&!CXOPT.model_choice,oldEffort=pc&&!CXOPT.effort_choice;
-  sel.innerHTML=CXOPT.engines.map(e=>`<optgroup label="${esc(e.name)}${e.ready||!pc?'':' — 이 PC에서 준비 안 됨'}">${e.models.map(m=>{
-    const off=(pc&&!e.ready)||(m.key&&oldModel);
+  const local=cur.engine==='local',oldModel=pc&&!local&&!CXOPT.model_choice,oldEffort=pc&&!local&&!CXOPT.effort_choice;
+  const pcOff=!pc&&CXOPT.local;   // PC가 꺼져 있고 회사 AI가 있으면 PC의 AI는 고르지 못하게
+  sel.innerHTML=CXOPT.engines.map(e=>`<optgroup label="${esc(e.name)}${e.server?(e.ready?' — PC 없이 회사 서버가 답해요':' — 회사 AI 서버에 닿지 않음'):pcOff?' — 내 PC 연결 꺼짐':e.ready||!pc?'':' — 이 PC에서 준비 안 됨'}">${e.models.map(m=>{
+    const off=e.server?!e.ready:(pc&&!e.ready)||pcOff||(m.key&&oldModel);
     return `<option value="${e.key}|${esc(m.key)}" ${off?'disabled':''} ${cur.engine===e.key&&(cur.model||'')===m.key?'selected':''}>${esc(e.name)} · ${esc(m.name)}</option>`;}).join('')}</optgroup>`).join('');
   const e=CXOPT.engines.find(x=>x.key===cur.engine),ef=$('#cxEffort');
   if(ef){
@@ -164,7 +169,10 @@ function cxDrawPicker(){
     ef.innerHTML=list.map(x=>`<option value="${x.key}" ${(cur.effort||'')===x.key?'selected':''}>노력 ${esc(x.name)}</option>`).join('');
   }
   const h=$('#cxHint');if(!h)return;h.onclick=null;h.style.cursor='';
-  if(!pc){h.className='hint';h.textContent='내 PC 연결이 켜지면 답해요';}
+  if(local&&e&&!e.ready){h.className='hint warn';h.textContent='회사 AI 서버에 닿지 않아요. 잠시 뒤 다시 하거나 다른 AI를 고르세요.';}
+  else if(!pc&&cur.fallback){h.className='hint';h.textContent='내 PC 연결이 꺼져 있어 회사 AI가 답해요';}
+  else if(local){h.className='hint';h.textContent='회사 AI는 PC 없이 답해요 · 여러 단계 일은 Claude가 더 정확해요';}
+  else if(!pc){h.className='hint';h.textContent='내 PC 연결이 켜지면 답해요';}
   else if(e&&!e.ready){h.className='hint warn';h.textContent=`${e.name}는 이 PC에서 준비가 안 됐어요: ${e.help}`;}
   else if(oldModel||oldEffort){h.className='hint warn';h.textContent=`모델·노력을 고르려면 연결 프로그램을 다시 받으세요 (지금 ${CXOPT.version||'예전 버전'})`;
     h.style.cursor='pointer';h.title='내 정보 · AI 연결에서 연결 프로그램 받기';h.onclick=()=>typeof go==='function'&&go('weekly','nav-account');}
@@ -292,7 +300,7 @@ newChat=function(){if(CHAT.busy)return;CHAT={sid:'',cid:'',msgs:[],busy:false,no
 chatPanelRender=function(){
   const keep=$('#chatQ')?.value||'';
   $('#chatPanelBody').innerHTML=`<div class="cx ${CXSIDE?'':'noside'}">
-    <aside class="cx-side"><div class="top"><button class="cx-new" onclick="newChat()" ${CHAT.busy?'disabled':''}>＋ 새 대화</button>
+    <aside class="cx-side"><div class="top"><div class="cx-shead"><b>대화 목록</b><button type="button" onclick="cxSideNarrow()" aria-label="목록 닫기" title="목록 닫기">✕</button></div><button class="cx-new" onclick="newChat()" ${CHAT.busy?'disabled':''}>＋ 새 대화</button>
       <div class="cx-stabs" role="tablist"><button role="tab" class="${CXTAB==='chat'?'on':''}" aria-selected="${CXTAB==='chat'}" onclick="cxTab('chat')">대화</button><button role="tab" class="${CXTAB==='tasks'?'on':''}" aria-selected="${CXTAB==='tasks'}" onclick="cxTab('tasks')">맡긴 일 <span id="cxTaskN"></span></button></div>
       <input type="search" placeholder="대화 찾기" value="${esc(CXQ)}" oninput="cxSearch(this.value)" ${CXTAB==='tasks'?'hidden':''}></div><div class="cx-list" id="cxList"></div></aside>
     <section class="cx-main"><div class="cp-head"><button class="cx-tog" onclick="cxSide()" title="대화 목록 보기·숨기기" aria-label="대화 목록">☰</button>
@@ -380,7 +388,7 @@ if(CX_SOLO){
   document.querySelectorAll('link[rel~="icon"]').forEach(x=>x.remove());
   const ic=document.createElement('link');ic.rel='icon';ic.href='/static/ilbom-icon.png';document.head.appendChild(ic);
   const st=document.createElement('style');
-  st.textContent=`body.cx-solo>*:not(#chatPanel):not(#toast):not(dialog){display:none!important}
+  st.textContent=`body.cx-solo>*:not(#chatPanel):not(#toast):not(dialog):not(#verBar){display:none!important}
   body.cx-solo #chatPanel{display:block!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;margin:0!important}
   body.cx-solo #chatPanel .cp-head [data-wide],body.cx-solo #chatPanel .cp-head [aria-label="닫기"]{display:none}
   body.cx-solo.cx-auth>*:not(#chatPanel){display:revert!important}body.cx-solo.cx-auth #chatPanel{display:none!important}`;
@@ -686,7 +694,7 @@ function cxCtxDraw(){const el=$('#cxCtx');if(!el)return;const s=cxScreen();el.in
 
 // ---- 「내 PC 연결이 켜지면 답해요」에서 멈출 때: 대화창 안에서 원인과 해결 단추 ----
 let CXPC=null,CXPC_AT=0;
-const CX_ENG={claude:'Claude Code',codex:'Codex',gemini:'Gemini'};
+const CX_ENG={claude:'Claude Code',codex:'Codex',gemini:'Gemini',local:'회사 AI'};
 async function cxPcLoad(force){
   if(!force&&CXPC&&Date.now()-CXPC_AT<15000)return;
   try{const r=await fetch('/api/me/pc');if(r.ok){CXPC=await r.json();CXPC_AT=Date.now();}}catch(e){}
@@ -796,7 +804,10 @@ async function gsPick(i){
   @media(max-width:860px){
     #todayBand{padding:8px 16px}
     #chatPanel.on:not(.mini){position:fixed!important;inset:0!important;width:auto!important;height:auto!important;max-height:none!important;border-radius:0!important;z-index:90}
-    .cx-side{position:absolute;z-index:5;height:100%;box-shadow:10px 0 30px #0002}.cx.noside .cx-side{display:none}
+    .cx-side{position:absolute;z-index:5;height:100%;box-shadow:10px 0 30px #0002;width:min(300px,86vw)}.cx.noside .cx-side{display:none}
+    .cx{position:relative}.cx:not(.noside)::after{content:'';position:absolute;inset:0;background:#1b18262e;z-index:4}
+    .cx-shead{display:flex!important;align-items:center;justify-content:space-between;font-size:13px;color:#4b4658;padding:0 2px}
+    .cx-shead button{border:0;background:none;width:32px;height:32px;border-radius:8px;font-size:15px;color:#6b6578;cursor:pointer}.cx-shead button:hover{background:#ebe8f1}
     .cx-box{border-radius:16px;padding:8px 10px 6px 12px}.cx-bar{flex-wrap:wrap}.cx-ai{max-width:120px}.cx-who{max-width:140px}
     .tdcard{padding:12px 14px}.tdcard .td-it{flex-wrap:wrap}
     #bellPop{position:fixed!important;left:8px!important;right:8px!important;top:60px!important;width:auto!important;max-height:70vh}
@@ -905,3 +916,18 @@ async function cxHereForget(){
 {const base=chatSetupHtml;chatSetupHtml=function(){const h=base();if(!h||CXHERE)return h;
   return h.replace(/<\/div>$/,`<div class="pair">이 자리 PC의 AI로 답하게 하려면: 이 PC 바탕 화면 「봄」 동그라미(일봄 대화 창) → ⚙ → 「다른 브라우저용 코드」의 6자리 <input id="cxPairIn" inputmode="numeric" maxlength="6" placeholder="000000"> <button class="btn sm" onclick="cxHerePair($('#cxPairIn').value)">연결</button></div></div>`);};}
 {const base=chatPanelRender;chatPanelRender=function(...a){const r=base.apply(this,a);cxHereDraw();cxHereLoad();return r;};}
+
+// ---- 서버가 새 버전이면 ----
+// 「일봄 대화」 창은 며칠씩 켜 두므로 예전 화면을 계속 쓰게 된다(2.24.2의 좁은 창 고침이 안 보였던 까닭).
+// 쉬고 있으면(답하는 중·쓰던 글·첨부 없음) 저절로 새로 불러오고, 아니면 위쪽 띠로 알린다. 다른 화면은 띠만.
+let CXVER_AT=0;
+async function cxVerCheck(){
+  if(Date.now()-CXVER_AT<55000)return;CXVER_AT=Date.now();
+  const mine=typeof wkVer==='function'?wkVer():'';if(!mine)return;
+  let v='';try{const r=await fetch('/api/version',{cache:'no-store'});if(r.ok)v=(await r.json()).version||'';}catch(e){return;}
+  if(!v||v===mine)return;
+  const idle=!CHAT.busy&&!($('#chatQ')?.value||'').trim()&&!(typeof CXFILES!=='undefined'&&CXFILES.length);
+  if(CX_SOLO&&idle)return location.reload();
+  verBar();
+}
+setInterval(cxVerCheck,60000);window.addEventListener('focus',cxVerCheck);

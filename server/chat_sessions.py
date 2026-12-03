@@ -10,7 +10,7 @@ import time
 
 from fastapi import Depends, HTTPException, Request
 
-from . import agents
+from . import agents, local_ai
 from .db import connection
 from .security import authenticate
 from .setup_packages import version_tuple
@@ -26,7 +26,8 @@ MODELS = {
 }
 # 생각을 얼마나 깊게 할지(노력). Claude Code --effort, Codex model_reasoning_effort. Gemini CLI는 받지 않는다.
 EFFORT_NAMES = {'': '기본', 'low': '낮음', 'medium': '보통', 'high': '높음', 'xhigh': '매우 높음', 'max': '최대'}
-EFFORTS = {'claude': ['low', 'medium', 'high', 'xhigh', 'max'], 'codex': ['low', 'medium', 'high', 'xhigh', 'max'], 'gemini': []}
+EFFORTS = {'claude': ['low', 'medium', 'high', 'xhigh', 'max'], 'codex': ['low', 'medium', 'high', 'xhigh', 'max'], 'gemini': [],
+           'local': ['high']}   # 회사 AI: 높음 = 생각하고 답하기(느려짐)
 MODEL_CONNECTOR = '2.7.0'    # 모델을 PC에 넘기는 연결 프로그램 버전
 EFFORT_CONNECTOR = '2.8.0'   # 노력을 넘기고 Codex 모델 목록을 알려 주는 연결 프로그램 버전
 SLUG = re.compile(r'^[A-Za-z0-9._-]{1,60}$')
@@ -49,8 +50,13 @@ def reported_models(c, user_id):
     return out
 
 
+def engine_name(engine):
+    return local_ai.NAME if engine == local_ai.KEY else agents.ENGINES.get(engine, engine)
+
+
 def model_list(c, user_id, engine):
     """고를 수 있는 모델: PC가 알려 준 목록이 있으면 그것(우리 목록에 있는 모델은 우리 설명을 씀), 없으면 우리 목록."""
+    if engine == local_ai.KEY: return local_ai.model_choices()   # 회사 AI: 올라마에 올라와 있는 모델
     ours = dict(MODELS.get(engine, []))
     pc = reported_models(c, user_id).get(engine) if c is not None else None
     if not pc: return MODELS.get(engine, [])
@@ -60,14 +66,14 @@ def model_list(c, user_id, engine):
 def model_value(engine, model, c=None, user_id=None):
     model = model or ''
     if model not in {k for k, _ in model_list(c, user_id, engine)} | {k for k, _ in MODELS.get(engine, [])}:
-        raise HTTPException(422, f'{agents.ENGINES.get(engine, engine)}에서 고를 수 없는 모델이에요.')
+        raise HTTPException(422, f'{engine_name(engine)}에서 고를 수 없는 모델이에요.')
     return model
 
 
 def effort_value(engine, effort):
     effort = effort or ''
     if effort and effort not in EFFORTS.get(engine, []):
-        raise HTTPException(422, f'{agents.ENGINES.get(engine, engine)}에서 고를 수 없는 노력 단계예요.')
+        raise HTTPException(422, f'{engine_name(engine)}에서 고를 수 없는 노력 단계예요.')
     return effort
 
 
@@ -128,7 +134,7 @@ def sessions(c, user, query='', limit=80):
         needle = query.strip().lower()
         out = [g for g in out if needle in g['title'].lower() or needle in g['text'].lower() or needle in g['project'].lower()]
     for g in out:
-        g.pop('text'); g['ai'] = agents.ENGINES.get(g['engine'], g['engine']) + ' · ' + model_label(g['engine'], g['model'], g['effort'])
+        g.pop('text'); g['ai'] = engine_name(g['engine']) + ' · ' + model_label(g['engine'], g['model'], g['effort'])
     return out[:limit]
 
 
@@ -170,11 +176,21 @@ def options(c, user):
     notes = pc_notes(c, user['id'])
     version = worker_version(c, user['id'])
     at_least = lambda v: bool(version) and version_tuple(version) >= version_tuple(v)
-    return {'engines': [{'key': k, 'name': v, 'ready': ready.get(k, False), 'help': (not ready.get(k) and notes.get(k)) or agents.ENGINE_HELP[k],
-                         'models': [{'key': m, 'name': n} for m, n in model_list(c, user['id'], k)],
-                         'efforts': [{'key': e, 'name': EFFORT_NAMES[e]} for e in [''] + EFFORTS[k]] if EFFORTS[k] else []}
-                        for k, v in agents.ENGINES.items()],
-            'default': {'engine': agents.lead_engine(c, user), 'model': '', 'effort': ''},
+    engines = [{'key': k, 'name': v, 'ready': ready.get(k, False), 'help': (not ready.get(k) and notes.get(k)) or agents.ENGINE_HELP[k],
+                'models': [{'key': m, 'name': n} for m, n in model_list(c, user['id'], k)],
+                'efforts': [{'key': e, 'name': EFFORT_NAMES[e]} for e in [''] + EFFORTS[k]] if EFFORTS[k] else []}
+               for k, v in agents.ENGINES.items()]
+    local = local_ai.available()
+    if local_ai.enabled():   # 회사 AI(사내 올라마): PC 없이 서버가 답한다
+        engines.append({'key': local_ai.KEY, 'name': local_ai.NAME, 'ready': local, 'server': True,
+                        'help': local_ai.HELP if local else '회사 AI 서버에 닿지 않아요.',
+                        'models': [{'key': m, 'name': n} for m, n in local_ai.model_choices()],
+                        'efforts': [{'key': '', 'name': '기본'}, {'key': 'high', 'name': '높음(생각하고 답하기)'}]})
+    lead = agents.lead_engine(c, user)
+    return {'engines': engines,
+            # PC에서 쓸 수 있는 AI가 없으면 회사 AI가 기본
+            'default': {'engine': local_ai.KEY if local and not ready.get(lead) else lead, 'model': '', 'effort': ''},
+            'local': local,
             'pc': any(ready.values()),            # 지금 PC 연결이 켜져 있고 쓸 수 있는 AI가 있는가
             'version': version or '',             # 켜져 있는 연결 프로그램 버전(꺼져 있으면 '')
             'model_choice': at_least(MODEL_CONNECTOR), 'effort_choice': at_least(EFFORT_CONNECTOR),

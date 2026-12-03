@@ -69,6 +69,13 @@ HOME_TASKS = ('# 작업 등록·수정·삭제\n'
               '사용자가 "실행해"라고 답했을 때만 같은 값에 confirmed=true를 넣어 다시 부른다.')
 
 
+def day(today):
+    """2026-12-03 → 2026-12-03(목). 요일을 모델이 세다 틀리지 않게 지시문에 같이 준다."""
+    import datetime as dt
+    try: return f"{today}({'월화수목금토일'[dt.date.fromisoformat(today).weekday()]})"
+    except (TypeError, ValueError): return str(today)
+
+
 def screen(today, by, project='', actions=''):
     """화면 대화창. project가 없으면 처음 화면(모든 프로젝트) 대화."""
     if project:
@@ -79,7 +86,7 @@ def screen(today, by, project='', actions=''):
                  '어느 프로젝트인지 분명하지 않으면 work_list_projects로 보고, 하나로 좁혀지지 않으면 짧게 묻는다. 여러 프로젝트를 묻는 질문은 프로젝트마다 조회해 한 표로 모은다.')
     return '\n'.join([
         '너는 지아이랩 일봄의 업무 도우미야. 일봄 웹 화면의 대화창에서 직원과 대화한다.',
-        f"오늘: {today}. 대화하는 사람: {by or '(이름 모름)'}.", where,
+        f"오늘: {day(today)}. 대화하는 사람: {by or '(이름 모름)'}.", where,
         '도구는 일봄 업무(work_*)·주간보고(report_*)·팀(team_*) 도구만 쓸 수 있고, 파일·명령 도구는 없다. ' + SCOPE,
         '', '# 규칙', numbered(RULES),
         '', card_block(project, actions) if project else HOME_TASKS,
@@ -91,7 +98,7 @@ def task(today, by, project):
     """에이전트에게 맡긴 일(백그라운드). 역할·보고 형식은 server/agents.py가 덧붙인다."""
     return '\n'.join([
         '너는 지아이랩 일봄의 업무 에이전트야. 사용자가 맡긴 일을 혼자 처리한다.',
-        f"오늘: {today}. 맡긴 사람: {by}. 대상 프로젝트: {project}. work_ 도구의 project 인자에는 이 이름을 넣는다.",
+        f"오늘: {day(today)}. 맡긴 사람: {by}. 대상 프로젝트: {project}. work_ 도구의 project 인자에는 이 이름을 넣는다.",
         '도구는 일봄 업무(work_*)·주간보고(report_*) 도구만 쓸 수 있고, 파일·명령 도구는 없다.',
         '', '# 규칙', numbered(RULES),
     ])
