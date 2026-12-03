@@ -859,3 +859,49 @@ if(typeof wbsSave==='function'){const base=wbsSave;wbsSave=async function(id,f,v
   });
   return r;
 };}
+
+// ==== 지금 앉아 있는 PC의 AI가 답하게 (server/pc_device.py, 2.25.0) ====
+// 다른 직원 PC에서 로그인해도 그 PC(연결 프로그램이 다른 계정으로 설치돼 있어도)가 답한다. 일은 로그인한 사람 권한으로.
+// 이 브라우저가 어느 PC인지는 그 PC의 「일봄 대화」 창, 그 창의 6자리 코드, 또는 회사 안 같은 주소로만 알아본다.
+(()=>{const st=document.createElement('style');st.textContent=`
+  .cx-here{border-top:1px solid #ebe9f0;padding-top:8px;display:grid;gap:6px;font-size:12px;color:#5b566a}.cx-here b{font-size:12.5px;color:var(--tx)}
+  .cx-here .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cx-here input{width:96px;letter-spacing:3px;font:inherit;font-size:14px;padding:4px 8px;border:1px solid #d3d0db;border-radius:8px}
+  .cx-here .code{font-size:20px;font-weight:700;letter-spacing:4px;color:var(--ac)}.cx-heretag{font-size:11.5px;color:#23724f;white-space:nowrap}
+  .cx-pc .pair{margin-top:8px;padding-top:8px;border-top:1px dashed #f0c987}.cx-pc .pair input{width:96px;letter-spacing:3px;font:inherit;padding:3px 8px;border:1px solid #d3d0db;border-radius:8px}`;document.head.appendChild(st);})();
+let CXHERE=null,CXHERE_AT=0;
+async function cxHereLoad(force){
+  if(!force&&Date.now()-CXHERE_AT<20000)return CXHERE;
+  try{const r=await fetch('/api/me/pc');if(r.ok){const j=await r.json();CXHERE=j.here||null;CXPC=j;CXPC_AT=CXHERE_AT=Date.now();}}catch(e){}
+  cxHereDraw();return CXHERE;
+}
+function cxHereName(h){return h?(h.pc?`${h.pc} PC`:'이 PC')+(h.mine?'':` · ${h.owner} 님 연결`):'';}
+function cxHereDraw(){
+  const tag=$('#cxHereTag'),ai=$('#cxAi');
+  if(ai&&!tag)ai.insertAdjacentHTML('afterend','<span class="cx-heretag" id="cxHereTag"></span>');
+  const t=$('#cxHereTag');if(t){const on=CXHERE&&CXHERE.ready&&!CXHERE.mine;t.textContent=on?'· 이 PC가 답해요':'';t.title=on?cxHereName(CXHERE):'';}
+  const pop=$('#cxPop');if(!pop)return;let box=$('#cxHereBox');if(!box){box=document.createElement('div');box.id='cxHereBox';box.className='cx-here';pop.appendChild(box);}
+  const h=CXHERE;
+  box.innerHTML=h
+    ?`<b>이 PC</b><div>${esc(cxHereName(h))} · ${h.ready?'AI 준비됨 — 이 PC가 먼저 답해요':h.online?'AI 준비 안 됨 — 내 계정 PC가 답해요':'꺼져 있음 — 내 계정 PC가 답해요'}</div>
+      <div class="row"><button type="button" class="btn sm" onclick="cxHereCode(this)">다른 브라우저용 코드</button>${h.how==='cookie'?'<button type="button" class="btn sm" onclick="cxHereForget()">이 PC 쓰지 않기</button>':''}</div><div id="cxHereCode"></div>`
+    :`<b>이 PC의 AI로 답하게 하기</b><div>이 PC 바탕 화면의 「봄」 동그라미(일봄 대화 창) → ⚙ → 「다른 브라우저용 코드」의 6자리를 넣으세요.</div>
+      <div class="row"><input id="cxHereIn" inputmode="numeric" maxlength="6" placeholder="000000" onkeydown="if(event.key==='Enter'){event.preventDefault();cxHerePair(this.value)}"><button type="button" class="btn sm" onclick="cxHerePair($('#cxHereIn').value)">연결</button></div>`;
+}
+async function cxHerePair(code){
+  code=String(code||'').replace(/\D/g,'');if(code.length!==6)return toast('6자리 숫자를 넣으세요.',true);
+  try{const r=await fetch('/api/pc/pair',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'Weeknote'},body:JSON.stringify({code})});const j=await r.json().catch(()=>({}));
+    if(!r.ok)return toast(j.detail||'연결하지 못했어요.',true);
+    CXHERE=j.here;toast(`${cxHereName(j.here)}의 AI가 답해요.`);await cxHereLoad(true);if(typeof cxPcRecheck==='function')await cxPcRecheck();if(typeof cxLoadOptions==='function')cxLoadOptions(true);}catch(e){toast('연결하지 못했어요.',true);}
+}
+async function cxHereCode(b){
+  try{const r=await fetch('/api/pc/code');const j=await r.json().catch(()=>({}));if(!r.ok)return toast(j.detail||'코드를 받지 못했어요.',true);
+    const el=$('#cxHereCode');if(el)el.innerHTML=`<span class="code">${esc(j.code)}</span> <span>3분 안에 이 PC의 다른 브라우저(크롬·엣지) 일봄 대화창 ⚙에 넣으세요.</span>`;}catch(e){}
+}
+async function cxHereForget(){
+  if(typeof uiConfirm==='function'&&!await uiConfirm('이 브라우저에서 이 PC의 AI를 쓰지 않을까요? 그러면 내 계정에 연결된 PC가 답해요.'))return;
+  await fetch('/api/pc/forget',{method:'POST',headers:{'X-Requested-With':'Weeknote'}});await cxHereLoad(true);if(typeof cxPcRecheck==='function')await cxPcRecheck();if(typeof cxLoadOptions==='function')cxLoadOptions(true);
+}
+// 「내 PC 연결이 켜지면 답해요」 안내에도 코드 넣는 칸
+{const base=chatSetupHtml;chatSetupHtml=function(){const h=base();if(!h||CXHERE)return h;
+  return h.replace(/<\/div>$/,`<div class="pair">이 자리 PC의 AI로 답하게 하려면: 이 PC 바탕 화면 「봄」 동그라미(일봄 대화 창) → ⚙ → 「다른 브라우저용 코드」의 6자리 <input id="cxPairIn" inputmode="numeric" maxlength="6" placeholder="000000"> <button class="btn sm" onclick="cxHerePair($('#cxPairIn').value)">연결</button></div></div>`);};}
+{const base=chatPanelRender;chatPanelRender=function(...a){const r=base.apply(this,a);cxHereDraw();cxHereLoad();return r;};}

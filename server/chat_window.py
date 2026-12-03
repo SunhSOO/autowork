@@ -14,26 +14,27 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from . import agents
 from .db import connection
 from .security import authenticate, digest, new_session
+from . import pc_device
 
 CODE_SECONDS = 60
 _codes = {}            # digest(code) → (user_id, 만료 시각)
 _lock = threading.Lock()
 
 
-def issue(user_id):
+def issue(user_id, cid=None):
     code = secrets.token_urlsafe(24)
     with _lock:
         now = time.time()
         for k in [k for k, (_, until) in _codes.items() if until < now]: _codes.pop(k, None)
         if len(_codes) > 500: raise HTTPException(429, '잠시 뒤 다시 시도하세요.')
-        _codes[digest(code)] = (user_id, now + CODE_SECONDS)
+        _codes[digest(code)] = (user_id, now + CODE_SECONDS, cid)
     return code
 
 
 def take(code):
     if not isinstance(code, str) or not 10 < len(code) < 100: return None
     with _lock: got = _codes.pop(digest(code), None)
-    return got[0] if got and got[1] >= time.time() else None
+    return (got[0], got[2]) if got and got[1] >= time.time() else None
 
 
 EXPIRED = '''<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>일봄 대화 · 로그인 필요</title>
@@ -42,21 +43,24 @@ div{max-width:320px;text-align:center}b{display:block;font-size:17px;margin-bott
 <body><div><b>입장 주소가 만료됐어요</b>이 창을 닫고 작업 표시줄의 일봄 아이콘이나 Ctrl+Alt+B로 다시 여세요.</div></body></html>'''
 
 
-def mount_chat_window(app, db_path):
+def mount_chat_window(app, db_path, key=None):
     @app.post('/api/connector/chat-login')
     def chat_login(request: Request):
         # 연결 키(Bearer)로만 받는다. 로그인 쿠키로는 입장 주소를 만들 수 없다.
         if not request.headers.get('authorization', '').startswith('Bearer '): raise HTTPException(401, '본인 연결 인증이 필요해요.')
         with connection(db_path) as c:
             u = authenticate(c, request)
+            conn = c.execute('SELECT * FROM connections WHERE token=? AND revoked=0', (digest(request.headers['authorization'][7:]),)).fetchone()
+            cid = pc_device.worker_cid(c, conn) if conn else None
             c.execute('INSERT INTO audit(user_id,action,target,created) VALUES(?,?,?,?)', (u['id'], 'chat_window_login', str(u['id']), time.time())) \
                 if c.execute("SELECT 1 FROM sqlite_master WHERE name='audit'").fetchone() else None
-        return {'path': '/chat/open?code=' + issue(u['id'])}
+        return {'path': '/chat/open?code=' + issue(u['id'], cid)}
 
     @app.get('/chat/open')
     def chat_open(code: str = '', request: Request = None):
-        uid = take(code)
-        if not uid: return HTMLResponse(EXPIRED, status_code=410)
+        got = take(code)
+        if not got: return HTMLResponse(EXPIRED, status_code=410)
+        uid, cid = got
         with connection(db_path) as c:
             row = c.execute('SELECT active FROM users WHERE id=?', (uid,)).fetchone()
             if not row or not row['active']: return HTMLResponse(EXPIRED, status_code=410)
@@ -64,4 +68,6 @@ def mount_chat_window(app, db_path):
             new_session(c, uid, response, request.url.scheme == 'https')
         response.headers['Cache-Control'] = 'no-store'
         response.headers['Referrer-Policy'] = 'no-referrer'
+        # 이 창은 그 PC 위에 있다: 이 창에서 누가 로그인하든 이 PC의 AI가 답하게 기기 쿠키를 심는다.
+        if cid and key: response.set_cookie(pc_device.COOKIE, pc_device.sign(key, cid), max_age=pc_device.COOKIE_AGE, httponly=True, samesite='lax', secure=request.url.scheme == 'https')
         return response

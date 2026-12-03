@@ -38,7 +38,7 @@ def initialize(path):
             'connections': {'client_version': 'TEXT'},
             'projects': {'ilbom_project': 'TEXT'},
             'automation_jobs': {'agent_task_id': 'INTEGER', 'engine': "TEXT NOT NULL DEFAULT 'claude'", 'model': "TEXT NOT NULL DEFAULT ''", 'conversation': 'TEXT', 'effort': "TEXT NOT NULL DEFAULT ''"},
-            'automation_workers': {'engines': 'TEXT', 'models': 'TEXT', 'notes': 'TEXT'},
+            'automation_workers': {'engines': 'TEXT', 'models': 'TEXT', 'notes': 'TEXT', 'ip': 'TEXT'},
             'agents': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},
             'agent_tasks': {'engine': "TEXT NOT NULL DEFAULT 'claude'"},
             'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''", 'pending': 'INTEGER NOT NULL DEFAULT 0'},
@@ -51,8 +51,8 @@ def initialize(path):
                     c.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
         # 2.24.2: automation_workers 가 계정마다 한 줄(user_id 기본 키)이면 PC 두 대가 서로 덮어써 「연결 안 됨」이 오락가락했다 → 연결마다 한 줄로 옮긴다(내용은 그대로).
         if [r[1] for r in c.execute('PRAGMA table_info(automation_workers)') if r[5]] == ['user_id']:
-            c.execute('CREATE TABLE automation_workers_pc(user_id INTEGER REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER, engines TEXT, models TEXT, notes TEXT, PRIMARY KEY(user_id,connection_id))')
-            c.execute('INSERT OR IGNORE INTO automation_workers_pc SELECT user_id,connection_id,seen,ready,engines,models,notes FROM automation_workers WHERE connection_id IS NOT NULL')
+            c.execute('CREATE TABLE automation_workers_pc(user_id INTEGER REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER, engines TEXT, models TEXT, notes TEXT, ip TEXT, PRIMARY KEY(user_id,connection_id))')
+            c.execute('INSERT OR IGNORE INTO automation_workers_pc SELECT user_id,connection_id,seen,ready,engines,models,notes,ip FROM automation_workers WHERE connection_id IS NOT NULL')
             c.execute('DROP TABLE automation_workers'); c.execute('ALTER TABLE automation_workers_pc RENAME TO automation_workers')
         # Keep deleted IDs retired so stale links cannot point at new records.
         for table in ('projects', 'reports', 'summaries'):

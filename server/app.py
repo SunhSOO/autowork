@@ -15,7 +15,7 @@ from .db import initialize,connection,next_id
 from .security import authenticate,admin,public_user,hasher,check_password,new_session,revoke,digest
 from .reports import *
 from .excel import export_workbook
-from . import agents
+from . import agents, pc_device
 from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
@@ -31,6 +31,8 @@ def create_app(db_path=None):
     attempts=defaultdict(deque)
     @app.middleware('http')
     async def guard(request,call_next):
+        # 이 브라우저가 놓인 PC를 알아보는 데 쓰는 값(server/pc_device.py). 요청마다 새로.
+        pc_device.REQ.set((request.client.host if request.client else '',request.cookies.get(pc_device.COOKIE,''),link_key,request.cookies.get('weeknote_session','')))
         if request.url.path.startswith(('/api/','/automation/')) and request.method not in ('GET','HEAD','OPTIONS'):
             origin=request.headers.get('origin')
             if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않아요.'},status_code=403)
@@ -167,11 +169,11 @@ def create_app(db_path=None):
         c.execute('UPDATE users SET password=?,must_change=0 WHERE id=?',(hasher.hash(raw),u['id'])); revoke(c,u['id']); c.execute('DELETE FROM recovery_requests WHERE user_id=?',(u['id'],)); new_session(c,u['id'],response,request.url.scheme=='https'); audit(c,u,'password_changed',u['id']); return {'ok':True}
     @app.get('/api/users')
     def users(u=Depends(user),c=Depends(db)):
-        admin(u); return [{**public_user(dict(r)),'pc':pc_status(c,r['id'])} for r in c.execute('SELECT * FROM users ORDER BY name')]
-    def pc_status(c,uid):
+        admin(u); return [{**public_user(dict(r)),'pc':pc_status(c,r['id'],False)} for r in c.execute('SELECT * FROM users ORDER BY name')]
+    def pc_status(c,uid,device=True):
         # 직원 관리의 「PC 연결」 칸: 연결 프로그램 버전·마지막 접속, 대화 준비 여부와 AI마다 안 되는 까닭, 마지막 설치 결과.
         k=c.execute("SELECT client_version,last_seen FROM connections WHERE user_id=? AND revoked=0 AND label LIKE 'Windows 통합 연결%' AND app='code' ORDER BY id DESC LIMIT 1",(uid,)).fetchone()
-        w=agents.best_worker(c,uid)   # PC가 여러 대면 켜져 있고 준비된 PC 기준
+        w=agents.best_worker(c,uid,device)   # PC가 여러 대면 켜져 있고 준비된 PC 기준(본인 화면이면 이 자리 PC 먼저)
         r=c.execute('SELECT created,stage,ok,text,notes FROM connector_reports WHERE user_id=? ORDER BY id DESC LIMIT 1',(uid,)).fetchone()
         loads=lambda v:(json.loads(v) if v else {})
         return {'version':k['client_version'] if k else None,'last_seen':k['last_seen'] if k else None,
@@ -195,7 +197,35 @@ def create_app(db_path=None):
     @app.get('/api/me/pc')
     def my_pc(u=Depends(user),c=Depends(db)):
         # 대화창이 「내 PC 연결이 켜지면 답해요」에서 멈출 때 원인을 보여 준다(본인 것만).
-        return {**pc_status(c,u['id']),'now':time.time()}
+        return {**pc_status(c,u['id']),'here':pc_here(c,u),'now':time.time()}
+    # ---- 이 자리 PC의 AI 쓰기 (server/pc_device.py) ----
+    def pc_here(c,u):
+        cid,how=pc_device.here(c)
+        if not cid: return None
+        k=c.execute('SELECT k.user_id,u.name FROM connections k JOIN users u ON u.id=k.user_id WHERE k.id=?',(cid,)).fetchone()
+        w=c.execute('SELECT seen,ready,engines,notes FROM automation_workers WHERE connection_id=?',(cid,)).fetchone()
+        live=bool(w and w['seen']>time.time()-30)
+        return {'how':how,'owner':k['name'] if k else '','mine':bool(k and k['user_id']==u['id']),'pc':pc_device.pc_name(w['notes'] if w else ''),
+                'online':live,'ready':bool(live and w['ready']),'engines':agents.engines_of(w) if w else {}}
+    @app.get('/api/pc/here')
+    def pc_here_api(u=Depends(user),c=Depends(db)): return {'here':pc_here(c,u)}
+    @app.get('/api/pc/code')
+    def pc_code(u=Depends(user),c=Depends(db)):
+        # 이 PC 위의 창(「일봄 대화」 창이나 같은 주소로 알아본 브라우저)에서만: 다른 브라우저에 넣을 6자리 코드(3분).
+        cid,how=pc_device.here(c)
+        if not cid: raise HTTPException(409,'이 창이 어느 PC인지 몰라요. 그 PC의 「일봄 대화」 창(바탕 화면 동그라미)에서 코드를 보세요.')
+        return {'code':pc_device.issue_code(cid),'seconds':pc_device.CODE_SECONDS}
+    @app.post('/api/pc/pair')
+    def pc_pair(body:dict,request:Request,response:Response,u=Depends(user),c=Depends(db)):
+        cid=pc_device.take_code(u['id'],str(body.get('code','')).strip())
+        if not cid: raise HTTPException(400,'코드가 맞지 않거나 시간이 지났어요. 그 PC의 「일봄 대화」 창에서 새 코드를 받아 주세요.')
+        response.set_cookie(pc_device.COOKIE,pc_device.sign(link_key,cid),max_age=pc_device.COOKIE_AGE,httponly=True,samesite='lax',secure=request.url.scheme=='https')
+        audit(c,u,'pc_pair',cid)
+        pc_device.REQ.set((request.client.host if request.client else '',pc_device.sign(link_key,cid),link_key,request.cookies.get('weeknote_session','')))
+        return {'here':pc_here(c,u)}
+    @app.post('/api/pc/forget')
+    def pc_forget(response:Response,u=Depends(user)):
+        response.delete_cookie(pc_device.COOKIE); return {'ok':True}
     @app.post('/api/connector/report')
     def connector_report(body:dict,request:Request):
         # 연결 프로그램 2.8.1: 설치 결과와 이 PC의 AI 상태. 본인 연결 키로만 받는다.
@@ -581,7 +611,7 @@ def create_app(db_path=None):
     from .automation import mount_automation
     mount_automation(app,db_path)
     from .chat_window import mount_chat_window
-    mount_chat_window(app,db_path)
+    mount_chat_window(app,db_path,link_key)
     from .notices import mount_notices
     mount_notices(app,db_path)
     from .chat_attach import mount_attach

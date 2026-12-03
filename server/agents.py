@@ -18,6 +18,7 @@ from . import instructions
 from .db import connection
 from .reports import now
 from .security import authenticate
+from . import pc_device
 
 # 에이전트마다 고르는 AI. 맡긴 일은 그 직원 PC에 설치·로그인된 CLI로 처리된다(서버에는 어떤 AI 자격 증명도 없다).
 ENGINES = {'claude': 'Claude', 'codex': 'Codex', 'gemini': 'Gemini'}
@@ -60,15 +61,19 @@ def reported_engines(value, ready):
     return {'claude': bool(ready), 'codex': False, 'gemini': False}
 
 
-def live_workers(c, user_id, within=30):
-    """이 계정으로 연결된 PC 가운데 지금 켜져 있는 것(최근 30초 안에 물어 온 것). 준비된 PC·최근 것 먼저."""
-    return c.execute('SELECT w.* FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.seen>? AND k.revoked=0 AND k.expires>? '
+def live_workers(c, user_id, within=30, device=True):
+    """이 계정으로 연결된 PC 가운데 지금 켜져 있는 것(최근 30초 안에 물어 온 것). 준비된 PC·최근 것 먼저.
+    로그인한 본인의 요청이고 이 브라우저가 놓인 PC를 알면(server/pc_device.py) 그 PC가 맨 앞(다른 계정으로 설치된 연결이어도)."""
+    rows = c.execute('SELECT w.* FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.seen>? AND k.revoked=0 AND k.expires>? '
                      'ORDER BY w.ready DESC, w.seen DESC', (user_id, time.time() - within, time.time())).fetchall()
+    d = pc_device.device_row(c, user_id) if device else None
+    if d and d['ready']: rows = [d] + [r for r in rows if r['connection_id'] != d['connection_id']]
+    return rows
 
 
-def best_worker(c, user_id):
-    """화면에 보여 줄 PC 하나: 켜져 있고 준비된 것 → 켜져 있는 것 → 마지막으로 연결됐던 것."""
-    rows = live_workers(c, user_id)
+def best_worker(c, user_id, device=True):
+    """화면에 보여 줄 PC 하나: (이 자리 PC) → 켜져 있고 준비된 것 → 켜져 있는 것 → 마지막으로 연결됐던 것."""
+    rows = live_workers(c, user_id, device=device)
     if rows: return rows[0]
     return c.execute('SELECT w.* FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND k.revoked=0 ORDER BY w.seen DESC LIMIT 1', (user_id,)).fetchone()
 
@@ -90,6 +95,8 @@ def worker_engines(c, user_id):
 def worker_for(c, user_id, engine, prefer=None):
     """이 AI로 답할 PC 하나(켜져 있고 준비됨). 같은 대화를 이어 온 PC가 있으면 그 PC."""
     rows = [r for r in live_workers(c, user_id) if r['ready'] and engines_of(r).get(engine)]
+    d = pc_device.device_row(c, user_id)
+    if d and rows and rows[0]['connection_id'] == d['connection_id']: return rows[0]   # 지금 앉아 있는 PC가 먼저
     for r in rows:
         if prefer is not None and r['connection_id'] == prefer: return r
     return rows[0] if rows else None

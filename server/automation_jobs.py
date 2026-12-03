@@ -39,7 +39,9 @@ class Jobs:
         return user,conn['id'] if conn else None
 
     def owned(self,c,jid,uid,cid=None):
-        row=c.execute('SELECT * FROM automation_jobs WHERE id=? AND user_id=?',(jid,uid)).fetchone()
+        # 연결 프로그램(cid)은 자기 PC에 배정된 일이면 다른 계정의 일도 처리한다(그 자리에서 로그인한 사람의 일).
+        row=(c.execute('SELECT * FROM automation_jobs WHERE id=? AND connection_id=?',(jid,cid)) if cid is not None else
+             c.execute('SELECT * FROM automation_jobs WHERE id=? AND user_id=?',(jid,uid))).fetchone()
         if not row or (cid is not None and row['connection_id']!=cid):
             raise HTTPException(404,'요청을 찾을 수 없어요.')
         if cid is not None and (row['status']!='running' or row['created']<time.time()-900):
@@ -48,9 +50,7 @@ class Jobs:
 
     def ready(self,uid):
         with connection(self.db_path) as c:
-            return bool(c.execute('SELECT 1 FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
-                'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
-                (uid,time.time()-30,time.time())).fetchone())
+            return any(r['ready'] for r in agents.live_workers(c,uid))
 
     def create(self,user,body):
         # 프로젝트가 없으면 처음 화면 대화: 모든 프로젝트를 work_ 도구의 project 인자로 다룬다.
@@ -76,9 +76,7 @@ class Jobs:
         # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
         prompt+='\n'+agents.chat_block(self.db_path,user)
         with connection(self.db_path) as c:
-            worker=c.execute('SELECT w.connection_id FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
-                'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>? ORDER BY w.seen DESC',
-                (user['id'],time.time()-30,time.time())).fetchone()
+            worker=next((r for r in agents.live_workers(c,user['id']) if r['ready']),None)
             if not worker: raise HTTPException(409,'내 PC 연결이 꺼져 있어요. 연결 프로그램을 실행하고 대표 에이전트의 AI에 로그인하세요.')
             # Expire abandoned requests; never run two questions concurrently for one employee.
             c.execute("UPDATE automation_jobs SET status='error',events=? WHERE user_id=? AND status IN ('queued','running') AND created<?",
@@ -190,8 +188,9 @@ def mount_jobs(app,db_path,runtime):
                     # 새 연결 프로그램은 이 PC에서 쓸 수 있는 AI(claude·codex·gemini)를 알려 준다. 예전 것은 Claude만.
                     engines=agents.reported_engines(body.get('engines'),ready)
                     # 한 계정이 PC 여러 대에서 연결돼 있을 수 있다: 연결마다 한 줄(서로 덮어쓰지 않음). 하루 넘게 안 온 줄은 지운다.
-                    c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines) VALUES(?,?,?,?,?) ON CONFLICT(user_id,connection_id) DO UPDATE SET seen=excluded.seen,ready=excluded.ready,engines=excluded.engines',
-                        (user['id'],cid,time.time(),int(ready),json.dumps(engines)))
+                    ip=request.client.host if request.client else None   # 같은 PC의 브라우저를 알아보는 데 쓴다(server/pc_device.py)
+                    c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines,ip) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,connection_id) DO UPDATE SET seen=excluded.seen,ready=excluded.ready,engines=excluded.engines,ip=excluded.ip',
+                        (user['id'],cid,time.time(),int(ready),json.dumps(engines),ip))
                     c.execute('DELETE FROM automation_workers WHERE user_id=? AND seen<?',(user['id'],time.time()-86400))
                     # 연결 프로그램 2.8.0은 이 PC의 AI가 아는 모델 목록(Codex)을 같이 보낸다.
                     if isinstance(body.get('notes'),dict):   # 2.8.1: AI마다 찾은 곳·안 되는 까닭
@@ -199,8 +198,9 @@ def mount_jobs(app,db_path,runtime):
                         c.execute('UPDATE automation_workers SET notes=? WHERE user_id=? AND connection_id=?',(json.dumps(notes,ensure_ascii=False),user['id'],cid))
                     if isinstance(body.get('models'),dict):
                         c.execute('UPDATE automation_workers SET models=? WHERE user_id=? AND connection_id=?',(json.dumps(body['models'],ensure_ascii=False)[:20000],user['id'],cid))
-                    row=c.execute("SELECT * FROM automation_jobs WHERE user_id=? AND connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",
-                        (user['id'],cid,time.time()-900)).fetchone() if ready else None
+                    # 이 PC에 배정된 대화(이 자리에서 다른 계정으로 로그인한 사람의 것일 수도 있다)
+                    row=c.execute("SELECT * FROM automation_jobs WHERE connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",
+                        (cid,time.time()-900)).fetchone() if ready else None
                     if row and not engines.get(row['engine'] or 'claude'): row=None   # 이 PC에서 못 쓰는 AI의 대화는 넘기지 않는다
                     if row:
                         c.execute("UPDATE automation_jobs SET status='running' WHERE id=?",(row['id'],))
@@ -209,6 +209,10 @@ def mount_jobs(app,db_path,runtime):
                         agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid,engines)
                     return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model','effort') if k in row.keys()} if row else None},None,user
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
+                if job['user_id']!=user['id']:   # 다른 계정의 일: 도구는 그 일을 맡긴 사람의 권한으로 쓴다
+                    owner=c.execute('SELECT * FROM users WHERE id=? AND active=1',(job['user_id'],)).fetchone()
+                    if not owner: raise HTTPException(404,'요청을 찾을 수 없어요.')
+                    user=dict(owner)
                 if action=='event':
                     event=body.get('event')
                     if not isinstance(event,dict) or event.get('t') not in ('session','text','tool','action','done','error','warn'):
