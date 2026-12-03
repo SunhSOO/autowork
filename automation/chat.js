@@ -710,8 +710,8 @@ chatSetupHtml=function(){
   if(p.online&&ok.length){head='내 PC가 연결됐어요.';why.push('「다시 확인」을 누르면 바로 물어볼 수 있어요.');acts=again;}
   else if(p.online){head='PC는 연결됐지만 AI가 준비되지 않았어요.';
     why=eng.length?eng.map(([k])=>`${CX_ENG[k]||k}: ${p.notes?.[k]||'준비 안 됨'}`):['이 PC에서 Claude Code나 Codex를 찾지 못했어요.'];
-    why.push('Claude Code는 명령 창에서 claude 를 한 번 실행해 로그인하면 돼요.');acts=again;}
-  else if(p.report&&!p.report.ok){head='연결 프로그램 설치가 끝나지 않았어요.';why.push(`${p.report.stage?p.report.stage+' 단계: ':''}${p.report.text||'설치 중 문제가 생겼어요.'}`.slice(0,300));why.push('연결 프로그램을 다시 받아 실행해 주세요.');}
+    why.push('연결 프로그램을 다시 받아 실행하면 Claude Code·Codex를 설치하고 로그인 창까지 띄워 줘요(이미 있으면 로그인 창만).');acts=install+again;}
+  else if(p.report&&!p.report.ok&&p.report.stage!=='ai'){head='연결 프로그램 설치가 끝나지 않았어요.';why.push(`${p.report.stage?p.report.stage+' 단계: ':''}${p.report.text||'설치 중 문제가 생겼어요.'}`.slice(0,300));why.push('연결 프로그램을 다시 받아 실행해 주세요.');}
   else if(p.version||p.last_seen){head='연결 프로그램이 꺼져 있어요.';why.push(`마지막 연결: ${cxAgo(p.last_seen)||'기록 없음'}${p.version?` (연결 프로그램 ${p.version})`:''}`);why.push('PC에서 시작 메뉴 → 「일봄」을 실행하거나, 알림 영역에 일봄 아이콘이 있는지 확인하세요.');}
   else{head='이 계정으로 설치한 연결 프로그램이 없어요.';why.push('「연결 프로그램 받기」에서 Windows용 연결 프로그램을 받아 실행하세요. 다른 계정으로 받은 설치 파일은 이 계정에 연결되지 않아요.');}
   return `<div class="cx-pc" role="status"><b>${head}</b><ul>${why.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="acts">${acts}</div></div>`;

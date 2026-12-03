@@ -16,13 +16,13 @@ using System.Drawing;
 using System.Diagnostics;
 
 // Windows .NET Framework 4.8: the same executable installs and serves stdio MCP.
-// No shell commands, third-party runtime, elevation, or global PATH changes.
+// No elevation or global PATH changes. 2.9.0부터 대화에 쓰는 Claude Code·Codex CLI가 없으면 공식 설치(사용자 폴더)로 설치한다.
 partial class Setup {
     static JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue };   // 여러 파일(합계 40MB)을 한 번에 보낼 수 있어야 한다
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
     // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-    const string Version = "2.8.1";
+    const string Version = "2.9.0";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
@@ -209,6 +209,70 @@ partial class Setup {
             Thread.Sleep(1000);
         }
         return false;
+    }
+    // ---- AI 프로그램 준비(2.9.0) ----
+    // 대화는 이 PC의 Claude Code·Codex CLI가 답한다. Claude Desktop·Codex 앱만 있는 PC가 많아서(앱으로는 대화에 답할 수 없음)
+    // 연결 등록 뒤에 없는 CLI를 이 사용자 계정에만 설치하고(관리자 권한 없이), 로그인이 안 됐으면 로그인 창을 띄운다.
+    static int RunHidden(string file,string args,int ms) {
+        try {
+            using(var p=Process.Start(new ProcessStartInfo(file,args){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true,RedirectStandardInput=true})) {
+                p.StandardInput.Close(); var o=p.StandardOutput.ReadToEndAsync(); var x=p.StandardError.ReadToEndAsync();
+                if(!p.WaitForExit(ms)) { try { p.Kill(); } catch { } return -1; }
+                return p.ExitCode;
+            }
+        } catch { return -1; }
+    }
+    static bool EditorOnly(Engine e) { return e!=null && e.Exe!=null && e.Exe.IndexOf(@"\extensions\",StringComparison.OrdinalIgnoreCase)>=0; }
+    static string Winget(string id) {
+        string winget=Which("winget.exe"); if(winget==null) return "winget 없음";
+        string common="install -e --id "+id+" --silent --disable-interactivity --accept-package-agreements --accept-source-agreements";
+        int code=RunHidden(winget,common+" --scope user",900000);   // 이 사용자에게만(관리자 권한 없이)
+        if(code!=0) code=RunHidden(winget,common,900000);           // 사용자 범위 설치가 없는 패키지
+        return code==0 ? "" : "winget 실패("+code+")";
+    }
+    // 없는 CLI를 설치한다. progress: 화면에 보일 진행 문구. 돌려주는 값: 설치한 것·못 한 것 한 줄씩.
+    static List<string> InstallAi(Action<string> progress) {
+        var lines=new List<string>();
+        var claude=ClaudeEngine();
+        if(claude==null || EditorOnly(claude)) {
+            progress("Claude Code를 설치하고 있어요(1~3분 걸려요)…");
+            // Anthropic 공식 설치(사용자 폴더 ~/.local/bin, 관리자 권한 없음). 안 되면 winget.
+            RunHidden("powershell.exe","-NoProfile -ExecutionPolicy Bypass -Command \"irm https://claude.ai/install.ps1 | iex\"",900000);
+            string why="";
+            if(ClaudeEngine()==null || EditorOnly(ClaudeEngine())) why=Winget("Anthropic.ClaudeCode");
+            var now=ClaudeEngine();
+            lines.Add(now!=null && !EditorOnly(now) ? "Claude Code 설치 완료" : now!=null ? "Claude Code 설치 실패 — VS Code 확장의 Claude Code로 답해요 ("+why+")" : "Claude Code 설치 실패 ("+why+") — 관리자에게 알려 주세요");
+        }
+        if(CodexEngine()==null) {
+            progress("Codex를 설치하고 있어요(1~3분 걸려요)…");
+            string why=Winget("OpenAI.Codex");
+            if(CodexEngine()==null) {
+                string npm=Which("npm.cmd");
+                if(npm!=null) { int code=RunHidden("cmd.exe","/c "+Quote(npm)+" install -g @openai/codex",900000); if(code!=0) why+=", npm 실패("+code+")"; }
+            }
+            lines.Add(CodexEngine()!=null ? "Codex 설치 완료" : "Codex 설치 실패 ("+why+") — 관리자에게 알려 주세요");
+        }
+        return lines;
+    }
+    // 로그인 창(명령 창)을 띄우고 닫힐 때까지 기다린다. 브라우저에서 로그인하면 창이 저절로 끝난다.
+    static void LoginWindow(Engine e,string title,string[] args) {
+        if(e==null || e.Exe==null) return;
+        string cmd=String.Join(" ",new[]{e.Exe}.Concat(e.Prefix).Concat(args).Select(Quote));
+        string script="/c title "+title+" & echo "+title+": 브라우저가 열리면 회사 계정으로 로그인하세요. & echo. & "+cmd+" & echo. & echo 끝났어요. 이 창을 닫아도 돼요. & timeout /t 8";
+        try { using(var p=Process.Start(new ProcessStartInfo("cmd.exe",script){UseShellExecute=true})) p.WaitForExit(15*60*1000); } catch { }
+    }
+    // 로그인이 안 된 AI만 차례로(Claude Code → Codex) 로그인 창을 띄운다.
+    static void LoginAi(Action<string> progress) {
+        var engines=Engines();
+        if(!engines["claude"].Ready && engines["claude"].Exe!=null) { progress("Claude Code 로그인 창을 열었어요. 브라우저에서 로그인을 마쳐 주세요…"); LoginWindow(engines["claude"],"Claude Code 로그인",new[]{"auth","login"}); }
+        if(!engines["codex"].Ready && engines["codex"].Exe!=null) { progress("Codex 로그인 창을 열었어요. 브라우저에서 로그인을 마쳐 주세요…"); LoginWindow(engines["codex"],"Codex 로그인",new[]{"login"}); }
+    }
+    static string AiSummary(out bool ready) {
+        var engines=Engines();
+        ready=engines["claude"].Ready && engines["codex"].Ready;
+        Func<string,string,string> line=(name,key)=>(engines[key].Ready?"✔ ":"✘ ")+name+": "+(engines[key].Ready?"준비됨":engines[key].Note);
+        return "AI 준비 상태\r\n"+line("Claude Code","claude")+"\r\n"+line("Codex","codex")
+            +(ready?"\r\n\r\n일봄 대화창에서 바로 물어볼 수 있어요.":"\r\n\r\n「AI 로그인」을 눌러 로그인을 마친 뒤 「다시 확인」을 눌러 주세요.");
     }
     static string Install(string testRoot) { return Install(testRoot,false); }
     // 설치 결과(성공·실패·대기 이유와 이 PC의 AI 상태)를 서버에 알린다. 관리자가 직원 관리에서 본다. 알리지 못해도 설치는 그대로.
@@ -476,6 +540,12 @@ partial class Setup {
         if(args.Length==3 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2]);
         if(args.Length==4 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2],args[3]);
         if(args.Length==2 && args[0]=="--mcp") { try { return Bridge(args[1]); } catch { return 1; } }
+        // 지원용: 아무것도 설치하지 않고 이 PC의 Claude Code·Codex 준비 상태만 보여 준다.
+        if(args.Length==1 && args[0]=="--check-ai") {
+            bool ready; string report=AiSummary(out ready);
+            try { using(var output=new StreamWriter(Console.OpenStandardOutput(),Utf8){AutoFlush=true}) output.WriteLine(report); } catch { }
+            return ready ? 0 : 2;
+        }
         // 지원용: 아무것도 바꾸지 않고, 이 프로그램이 보는 Claude 프로세스와 다시 열 Claude Desktop 위치를 보여 준다.
         if(args.Length>=1 && args[0]=="--check-claude") {
             var lines=new List<string>();
@@ -515,18 +585,41 @@ partial class Setup {
             if(!acquired) { MessageBox.Show("연결 프로그램이 이미 실행 중이에요.","일봄 연결 프로그램"); return 1; }
             try {
                 var form=new Form { Text="일봄 연결 프로그램",ClientSize=new Size(640,440),StartPosition=FormStartPosition.CenterScreen,Font=new Font("맑은 고딕",10),MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog };
-                var text=new TextBox { Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=SystemColors.Control,Location=new Point(24,24),Size=new Size(590,345),Text="Claude Desktop과 Code 연결을 설정하고 있어요.\r\n잠시 기다려 주세요." };
+                var text=new TextBox { Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=SystemColors.Control,ScrollBars=ScrollBars.Vertical,Location=new Point(24,24),Size=new Size(590,345),Text="Claude Desktop과 Code 연결을 설정하고 있어요.\r\n잠시 기다려 주세요." };
                 var close=new Button { Text="닫기",Enabled=false,Location=new Point(510,385),Size=new Size(100,32) };
                 var retry=new Button { Text="다시 확인",Visible=false,Location=new Point(330,385),Size=new Size(170,32) };
+                var login=new Button { Text="AI 로그인",Visible=false,Location=new Point(24,385),Size=new Size(130,32) };
+                var recheck=new Button { Text="다시 확인",Visible=false,Location=new Point(164,385),Size=new Size(130,32) };
                 bool busy=true, running=false; close.Click+=(s,e)=>form.Close(); form.FormClosing+=(s,e)=>{ if(busy)e.Cancel=true; };
-                form.Controls.Add(text); form.Controls.Add(close); form.Controls.Add(retry);
+                form.Controls.Add(text); form.Controls.Add(close); form.Controls.Add(retry); form.Controls.Add(login); form.Controls.Add(recheck);
+                string connected="";
+                Action<string> progress=msg=>text.BeginInvoke((Action)(()=>text.Text=msg+"\r\n\r\n"+connected));
+                // 연결 등록이 끝나면: 없는 AI 프로그램 설치 → 로그인 창 → 상태 보여 주기
+                Func<bool,Task> prepare=async doLogin=> {
+                    busy=true;close.Enabled=false;login.Visible=false;recheck.Visible=false;
+                    try {
+                        var installed=await Task.Run(()=>InstallAi(progress));
+                        if(doLogin) await Task.Run(()=>LoginAi(progress));
+                        bool ready=false; string summary=await Task.Run(()=>AiSummary(out ready));
+                        if(installed.Count>0) summary=String.Join("\r\n",installed)+"\r\n\r\n"+summary;
+                        text.Text=summary+"\r\n\r\n────────\r\n"+connected;
+                        login.Visible=recheck.Visible=!ready;
+                        bool ok=ready; string said=summary;
+                        var report=Task.Run(()=>{ try { int n; ReportInstall(Payload(Self(),out n),"ai",ok,said); } catch { } });   // 관리자가 직원 관리에서 본다(기다리지 않음)
+                    } catch(Exception ex) {
+                        text.Text="AI 프로그램 준비 중 문제가 생겼어요: "+ex.Message+"\r\n\r\n────────\r\n"+connected; login.Visible=recheck.Visible=true;
+                    } finally { busy=false;close.Enabled=true; } };
+                login.Click+=async (s,e)=>await prepare(true);
+                recheck.Click+=async (s,e)=>await prepare(false);
                 Func<bool,Task> install=async closeApps=> {
                     busy=true;close.Enabled=false;retry.Visible=false;
                     text.Text=closeApps ? "Claude를 종료하고 연결을 등록하고 있어요.\r\n등록 후 Claude Desktop을 다시 열고 연결이 뜨는지 확인해요(최대 1분)." : "Claude 연결을 확인하고 있어요.";
-                    try { text.Text=await Task.Run(()=>Install(null,closeApps)); running=false; }
+                    bool ok=false;
+                    try { connected=await Task.Run(()=>Install(null,closeApps)); text.Text=connected; running=false; ok=true; }
                     catch(ClaudeRunning ex) { text.Text="연결 설정 대기\r\n\r\n"+ex.Message;running=true;retry.Text="Claude 종료 후 설정";retry.Visible=true; }
                     catch(Exception ex) { text.Text="연결 설정 실패\r\n\r\n"+ex.Message;running=false;retry.Text="다시 확인";retry.Visible=true; }
-                    finally { busy=false; close.Enabled=true; } };
+                    finally { busy=false; close.Enabled=true; }
+                    if(ok) await prepare(true); };
                 form.Shown+=async (s,e)=>await install(false);
                 retry.Click+=async (s,e)=>await install(running);
                 Application.Run(form); return 0;

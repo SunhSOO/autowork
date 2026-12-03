@@ -141,13 +141,13 @@ partial class Setup {
         var all=new Dictionary<string,Engine>();
         string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var claude=ClaudeEngine();
-        if(claude==null) claude=new Engine{Note="Claude Code를 찾지 못했어요. 설치: 명령 프롬프트(PowerShell)에서 irm https://claude.ai/install.ps1 | iex"};
+        if(claude==null) claude=new Engine{Note="Claude Code를 찾지 못했어요. 연결 프로그램을 다시 받아 실행하면 설치돼요."};
         else {
             string where=claude.Note; int code; string text=Output(claude,new[]{"auth","status","--json"},12000,out code);
             Dictionary<string,object> status=null; try { status=Read(text.Substring(Math.Max(0,text.IndexOf('{')))); } catch { }
             if(status!=null && status.ContainsKey("loggedIn")) {
                 claude.Ready=Convert.ToBoolean(status["loggedIn"]);
-                claude.Note=claude.Ready ? "준비됨: "+where : "Claude Code 로그인이 필요해요. 명령 프롬프트에서 claude를 실행해 로그인하세요. ("+where+")";
+                claude.Note=claude.Ready ? "준비됨: "+where : "Claude Code 로그인이 필요해요. 연결 프로그램의 「AI 로그인」이나 명령 프롬프트의 claude auth login 으로 로그인하세요. ("+where+")";
             } else {
                 // 예전 Claude Code는 auth status가 없다 → 로그인 정보 파일이나 API 키가 있으면 쓴다.
                 bool creds=File.Exists(Path.Combine(home,@".claude\.credentials.json")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
@@ -157,11 +157,11 @@ partial class Setup {
         }
         all["claude"]=claude;
         var codex=CodexEngine();
-        if(codex==null) codex=new Engine{Note=File.Exists(Path.Combine(home,@".codex\models_cache.json")) ? "Codex 앱은 있지만 대화에 쓸 Codex CLI가 없어요. 설치: npm install -g @openai/codex" : "Codex CLI를 찾지 못했어요. 설치: npm install -g @openai/codex"};
+        if(codex==null) codex=new Engine{Note=File.Exists(Path.Combine(home,@".codex\models_cache.json")) ? "Codex 앱은 있지만 대화에 쓸 Codex CLI가 없어요. 연결 프로그램을 다시 받아 실행하면 설치돼요." : "Codex CLI를 찾지 못했어요. 연결 프로그램을 다시 받아 실행하면 설치돼요."};
         else {
             string where=codex.Note; int code; Output(codex,new[]{"login","status"},15000,out code);
             codex.Ready=code==0;
-            codex.Note=codex.Ready ? "준비됨: "+where : "Codex 로그인이 필요해요. 명령 프롬프트에서 codex login을 실행하세요. ("+where+")";
+            codex.Note=codex.Ready ? "준비됨: "+where : "Codex 로그인이 필요해요. 연결 프로그램의 「AI 로그인」이나 명령 프롬프트의 codex login 으로 로그인하세요. ("+where+")";
         }
         all["codex"]=codex;
         // 개인 Google 계정 로그인은 Gemini CLI 에서 더 이상 받지 않는다 → API 키나 회사(Vertex) 설정이 있어야 쓸 수 있다.
