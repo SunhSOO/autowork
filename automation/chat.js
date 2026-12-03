@@ -252,6 +252,10 @@ function cxSide(show){
   $('#chatPanelBody .cx')?.classList.toggle('noside',!CXSIDE);
 }
 try{const v=localStorage.getItem('gailab-chat-side');CXSIDE=v===null?window.innerWidth>=760:v==='1';}catch(e){CXSIDE=true;}
+// 좁은 창(휴대폰·PC 「일봄 대화」 창)에서는 대화 목록이 대화를 덮으므로 처음엔 접어 두고, 대화를 고르거나 바깥을 누르면 접는다(넓은 화면 설정은 그대로 둠).
+if(window.innerWidth<860)CXSIDE=false;
+function cxSideNarrow(){if(window.innerWidth<860&&CXSIDE){CXSIDE=false;$('#chatPanelBody .cx')?.classList.add('noside');}}
+document.addEventListener('click',e=>{if(window.innerWidth>=860||!CXSIDE)return;const cx=e.target.closest?.('#chatPanelBody .cx');if(cx&&!e.target.closest('.cx-side')&&!e.target.closest('[onclick*="cxSide"]'))cxSideNarrow();});
 // ---- 대화 그리기 ----
 const CX_SEND='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 function cxGrow(t){t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px';}
@@ -809,7 +813,9 @@ async function gsPick(i){
   }`;document.head.appendChild(st);})();
 // 기준일은 쓰는 화면(현황·일정과 업무)에서만 보이고, 오늘이 아니면 어느 화면에서든 띠로 알린다.
 // 휴대폰에서는 대화창을 열 때 대화 목록을 접어 둔다(☰로 펼침)
-{const base=openChat;openChat=function(...x){const r=base.apply(this,x);if(innerWidth<860&&CXSIDE&&typeof cxSide==='function')cxSide(false);return r;};}
+{const base=openChat;openChat=function(...x){const r=base.apply(this,x);cxSideNarrow();return r;};}
+{const base=cxOpen;cxOpen=async function(...x){const r=await base.apply(this,x);cxSideNarrow();return r;};}
+{const base=newChat;newChat=function(...x){const r=base.apply(this,x);cxSideNarrow();return r;};}
 function cxLocalDay(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function todayBand(){
   const inp=$('#today');if(!inp)return;let b=$('#todayBand');const now=cxLocalDay();

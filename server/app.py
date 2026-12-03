@@ -15,6 +15,7 @@ from .db import initialize,connection,next_id
 from .security import authenticate,admin,public_user,hasher,check_password,new_session,revoke,digest
 from .reports import *
 from .excel import export_workbook
+from . import agents
 from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
@@ -170,7 +171,7 @@ def create_app(db_path=None):
     def pc_status(c,uid):
         # 직원 관리의 「PC 연결」 칸: 연결 프로그램 버전·마지막 접속, 대화 준비 여부와 AI마다 안 되는 까닭, 마지막 설치 결과.
         k=c.execute("SELECT client_version,last_seen FROM connections WHERE user_id=? AND revoked=0 AND label LIKE 'Windows 통합 연결%' AND app='code' ORDER BY id DESC LIMIT 1",(uid,)).fetchone()
-        w=c.execute('SELECT seen,ready,engines,notes FROM automation_workers WHERE user_id=?',(uid,)).fetchone()
+        w=agents.best_worker(c,uid)   # PC가 여러 대면 켜져 있고 준비된 PC 기준
         r=c.execute('SELECT created,stage,ok,text,notes FROM connector_reports WHERE user_id=? ORDER BY id DESC LIMIT 1',(uid,)).fetchone()
         loads=lambda v:(json.loads(v) if v else {})
         return {'version':k['client_version'] if k else None,'last_seen':k['last_seen'] if k else None,

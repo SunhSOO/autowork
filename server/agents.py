@@ -60,12 +60,39 @@ def reported_engines(value, ready):
     return {'claude': bool(ready), 'codex': False, 'gemini': False}
 
 
-def worker_engines(c, user_id):
-    row = c.execute('SELECT w.engines,w.ready FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.seen>? AND k.revoked=0 AND k.expires>?',
-                    (user_id, time.time() - 30, time.time())).fetchone()
-    if not row: return {k: False for k in ENGINES}
+def live_workers(c, user_id, within=30):
+    """이 계정으로 연결된 PC 가운데 지금 켜져 있는 것(최근 30초 안에 물어 온 것). 준비된 PC·최근 것 먼저."""
+    return c.execute('SELECT w.* FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.seen>? AND k.revoked=0 AND k.expires>? '
+                     'ORDER BY w.ready DESC, w.seen DESC', (user_id, time.time() - within, time.time())).fetchall()
+
+
+def best_worker(c, user_id):
+    """화면에 보여 줄 PC 하나: 켜져 있고 준비된 것 → 켜져 있는 것 → 마지막으로 연결됐던 것."""
+    rows = live_workers(c, user_id)
+    if rows: return rows[0]
+    return c.execute('SELECT w.* FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND k.revoked=0 ORDER BY w.seen DESC LIMIT 1', (user_id,)).fetchone()
+
+
+def engines_of(row):
     try: return reported_engines(json.loads(row['engines']) if row['engines'] else None, row['ready'])
     except ValueError: return reported_engines(None, row['ready'])
+
+
+def worker_engines(c, user_id):
+    """켜져 있는 내 PC들 어디서든 쓸 수 있는 AI."""
+    out = {k: False for k in ENGINES}
+    for row in live_workers(c, user_id):
+        if row['ready']:
+            for k, ok in engines_of(row).items(): out[k] = out[k] or ok
+    return out
+
+
+def worker_for(c, user_id, engine, prefer=None):
+    """이 AI로 답할 PC 하나(켜져 있고 준비됨). 같은 대화를 이어 온 PC가 있으면 그 PC."""
+    rows = [r for r in live_workers(c, user_id) if r['ready'] and engines_of(r).get(engine)]
+    for r in rows:
+        if prefer is not None and r['connection_id'] == prefer: return r
+    return rows[0] if rows else None
 
 
 def lead_engine(c, user):

@@ -38,7 +38,7 @@ HISTORY_MAX = 6000
 def reported_models(c, user_id):
     """연결 프로그램 2.8.0이 알려 준 이 PC의 AI별 모델 목록. {'codex': [(slug, 이름), ...]}"""
     import json
-    row = c.execute('SELECT models FROM automation_workers WHERE user_id=?', (user_id,)).fetchone()
+    row = agents.best_worker(c, user_id)
     try: data = json.loads(row['models'] or '{}') if row else {}
     except (ValueError, TypeError): data = {}
     out = {}
@@ -81,8 +81,9 @@ def conversation_value(value):
 
 
 def worker_version(c, user_id):
-    row = c.execute('SELECT k.client_version FROM automation_workers w JOIN connections k ON k.id=w.connection_id WHERE w.user_id=? AND w.seen>?',
-                    (user_id, time.time() - 30)).fetchone()
+    rows = agents.live_workers(c, user_id)
+    if not rows: return None
+    row = c.execute('SELECT client_version FROM connections WHERE id=?', (rows[0]['connection_id'],)).fetchone()
     return row['client_version'] if row else None
 
 
@@ -159,7 +160,7 @@ def history_block(c, user, cid):
 
 def pc_notes(c, user_id):
     import json
-    row = c.execute('SELECT notes FROM automation_workers WHERE user_id=?', (user_id,)).fetchone()
+    row = agents.best_worker(c, user_id)
     try: return json.loads(row['notes'] or '{}') if row else {}
     except (ValueError, TypeError): return {}
 

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, user_id INTEGER, action
 CREATE TABLE IF NOT EXISTS writing_requests(id TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, project_id INTEGER REFERENCES projects, week TEXT NOT NULL, created TEXT NOT NULL, expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS id_counters(entity TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recovery_requests(user_id INTEGER PRIMARY KEY REFERENCES users, requested TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS automation_workers(user_id INTEGER PRIMARY KEY REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER);
+CREATE TABLE IF NOT EXISTS automation_workers(user_id INTEGER REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER, engines TEXT, models TEXT, notes TEXT, PRIMARY KEY(user_id,connection_id));
 CREATE TABLE IF NOT EXISTS project_visibility(user_id INTEGER REFERENCES users, project_id INTEGER REFERENCES projects, week TEXT NOT NULL, visible INTEGER NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(user_id,project_id,week));
 CREATE TABLE IF NOT EXISTS agent_teams(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, name TEXT NOT NULL, field TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users, team_id INTEGER, lead INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', can_write INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
@@ -49,6 +49,11 @@ def initialize(path):
             for name, definition in columns.items():
                 if name not in existing:
                     c.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        # 2.24.2: automation_workers 가 계정마다 한 줄(user_id 기본 키)이면 PC 두 대가 서로 덮어써 「연결 안 됨」이 오락가락했다 → 연결마다 한 줄로 옮긴다(내용은 그대로).
+        if [r[1] for r in c.execute('PRAGMA table_info(automation_workers)') if r[5]] == ['user_id']:
+            c.execute('CREATE TABLE automation_workers_pc(user_id INTEGER REFERENCES users, connection_id INTEGER, seen REAL, ready INTEGER, engines TEXT, models TEXT, notes TEXT, PRIMARY KEY(user_id,connection_id))')
+            c.execute('INSERT OR IGNORE INTO automation_workers_pc SELECT user_id,connection_id,seen,ready,engines,models,notes FROM automation_workers WHERE connection_id IS NOT NULL')
+            c.execute('DROP TABLE automation_workers'); c.execute('ALTER TABLE automation_workers_pc RENAME TO automation_workers')
         # Keep deleted IDs retired so stale links cannot point at new records.
         for table in ('projects', 'reports', 'summaries'):
             maximum = c.execute(f'SELECT COALESCE(MAX(id),0) FROM {table}').fetchone()[0]

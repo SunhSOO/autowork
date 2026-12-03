@@ -77,7 +77,7 @@ class Jobs:
         prompt+='\n'+agents.chat_block(self.db_path,user)
         with connection(self.db_path) as c:
             worker=c.execute('SELECT w.connection_id FROM automation_workers w JOIN connections c ON c.id=w.connection_id '
-                'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>?',
+                'WHERE w.user_id=? AND w.ready=1 AND w.seen>? AND c.revoked=0 AND c.expires>? ORDER BY w.seen DESC',
                 (user['id'],time.time()-30,time.time())).fetchone()
             if not worker: raise HTTPException(409,'내 PC 연결이 꺼져 있어요. 연결 프로그램을 실행하고 대표 에이전트의 AI에 로그인하세요.')
             # Expire abandoned requests; never run two questions concurrently for one employee.
@@ -91,7 +91,10 @@ class Jobs:
             model=chat_sessions.model_value(engine,body.get('model'),c,user['id'])
             effort=chat_sessions.effort_value(engine,body.get('effort'))
             cid=chat_sessions.conversation_value(body.get('conversation')) or str(uuid.uuid4())
-            if not agents.worker_engines(c,user['id']).get(engine):
+            # 이 AI가 준비된 내 PC로 보낸다(PC가 여러 대면 같은 대화를 이어 온 PC 먼저).
+            last=c.execute("SELECT connection_id FROM automation_jobs WHERE user_id=? AND conversation=? ORDER BY created DESC LIMIT 1",(user['id'],cid)).fetchone()
+            worker=agents.worker_for(c,user['id'],engine,last['connection_id'] if last else None)
+            if not worker:
                 raise HTTPException(409,f"내 PC에서 {agents.ENGINES[engine]}를 쓸 수 없어요. 대화창 아래에서 PC에 준비된 AI를 고르거나 {agents.ENGINES[engine]}를 설치·로그인하세요.")
             sid=body.get('session','')
             resume=engine=='claude' and bool(isinstance(sid,str) and c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND project=? AND session=? AND connection_id=? AND status='done' AND engine='claude'",
@@ -186,14 +189,16 @@ def mount_jobs(app,db_path,runtime):
                     ready=body.get('ready') is True
                     # 새 연결 프로그램은 이 PC에서 쓸 수 있는 AI(claude·codex·gemini)를 알려 준다. 예전 것은 Claude만.
                     engines=agents.reported_engines(body.get('engines'),ready)
-                    c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET connection_id=excluded.connection_id,seen=excluded.seen,ready=excluded.ready,engines=excluded.engines',
+                    # 한 계정이 PC 여러 대에서 연결돼 있을 수 있다: 연결마다 한 줄(서로 덮어쓰지 않음). 하루 넘게 안 온 줄은 지운다.
+                    c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines) VALUES(?,?,?,?,?) ON CONFLICT(user_id,connection_id) DO UPDATE SET seen=excluded.seen,ready=excluded.ready,engines=excluded.engines',
                         (user['id'],cid,time.time(),int(ready),json.dumps(engines)))
+                    c.execute('DELETE FROM automation_workers WHERE user_id=? AND seen<?',(user['id'],time.time()-86400))
                     # 연결 프로그램 2.8.0은 이 PC의 AI가 아는 모델 목록(Codex)을 같이 보낸다.
                     if isinstance(body.get('notes'),dict):   # 2.8.1: AI마다 찾은 곳·안 되는 까닭
                         notes={k:str(v)[:300] for k,v in body['notes'].items() if k in agents.ENGINES}
-                        c.execute('UPDATE automation_workers SET notes=? WHERE user_id=?',(json.dumps(notes,ensure_ascii=False),user['id']))
+                        c.execute('UPDATE automation_workers SET notes=? WHERE user_id=? AND connection_id=?',(json.dumps(notes,ensure_ascii=False),user['id'],cid))
                     if isinstance(body.get('models'),dict):
-                        c.execute('UPDATE automation_workers SET models=? WHERE user_id=?',(json.dumps(body['models'],ensure_ascii=False)[:20000],user['id']))
+                        c.execute('UPDATE automation_workers SET models=? WHERE user_id=? AND connection_id=?',(json.dumps(body['models'],ensure_ascii=False)[:20000],user['id'],cid))
                     row=c.execute("SELECT * FROM automation_jobs WHERE user_id=? AND connection_id=? AND status='queued' AND created>? ORDER BY created LIMIT 1",
                         (user['id'],cid,time.time()-900)).fetchone() if ready else None
                     if row and not engines.get(row['engine'] or 'claude'): row=None   # 이 PC에서 못 쓰는 AI의 대화는 넘기지 않는다
