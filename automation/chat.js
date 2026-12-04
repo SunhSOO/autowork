@@ -12,10 +12,17 @@ const CHAT_EXAMPLES=[
   ['주간보고',[['이번 주 내 주간보고 초안 써 줘',0],['내 주간보고 지금 상태 보여 줘',1]]],
   ['에이전트',[['내 팀 현황 알려 줘',1],['팀에 맡겨 줘: ',0]]],
 ];
+// 지금 보는 화면에 맞는 예시를 맨 앞에(NN/g: 맥락에 맞는 추천만 눌린다). 처음 화면이면 원래 순서.
+const CX_SCREEN_GROUP={home:'현황·일정',tasks:'작업',records:'자료·검토',upload:'자료·검토',review:'자료·검토',docs:'문서',weekly:'주간보고',agents:'에이전트'};
+function cxExamples(){
+  const g=$('#landing')?.classList.contains('show')?'':CX_SCREEN_GROUP[typeof TAB!=='undefined'?TAB:''];
+  if(!g)return CHAT_EXAMPLES;
+  const hit=CHAT_EXAMPLES.find(x=>x[0]===g);return hit?[[`이 화면에서 · ${g}`,hit[1]],...CHAT_EXAMPLES.filter(x=>x!==hit)]:CHAT_EXAMPLES;
+}
 // 화면: [이름, 메뉴(tab), 주간보고 하위 메뉴(wk), 프로젝트 필요]
 const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['받은 자료함 (자료 넣기)','records','',1],records:['받은 자료함','records','',1],
   docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
-  agents:['에이전트 오피스','agents','',0],thisweek:['이번 주 보고','weekly','nav-thisweek',1],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
+  agents:['에이전트 오피스','agents','',0],thisweek:['이번 주 보고','weekly','nav-thisweek',1],weekly:['내 주간보고','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
   account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
 // 답에 쓴 도구(진행 표시 이름) → 이어서 볼 화면
 const CX_TOOL_SCREEN={'프로젝트 현황':'home','WBS 작업':'tasks','일정 달력':'tasks','작업 메모 기록':'tasks','실행 준비':'tasks','작업 바꾸기':'tasks','WBS 엑셀 만들기':'tasks',
@@ -273,7 +280,7 @@ chatHtml=function(){
     if(!chatReady())return '';   // 준비 전에는 위의 연결 안내만
     return `<div class="cv-empty"><div class="big">${av}</div><h2>무엇을 도와드릴까요?</h2>
       <p>${esc(who)}가 일봄의 기록을 조회하고, 문서를 만들고, 팀에 일을 맡겨요. 기록을 바꾸는 일은 실행 전에 확인을 받아요.</p>
-      <div class="cv-cards">${CHAT_EXAMPLES.map(([g,xs])=>`<div class="cv-card"><b>${esc(g)}</b>${xs.map(([x,go])=>`<button onclick="chatExample(this)" title="${go?'누르면 바로 물어봐요':'입력칸에 넣어요. 내용을 채워 보내세요'}">${esc(x.trim())}${go?'':' …'}</button>`).join('')}</div>`).join('')}</div></div>`;
+      <div class="cv-cards">${cxExamples().map(([g,xs])=>`<div class="cv-card"><b>${esc(g)}</b>${xs.map(([x,go])=>`<button onclick="chatExample(this)" title="${go?'누르면 바로 물어봐요':'입력칸에 넣어요. 내용을 채워 보내세요'}">${esc(x.trim())}${go?'':' …'}</button>`).join('')}</div>`).join('')}</div></div>`;
   }
   return `<div class="cv">${CHAT.msgs.map((m,mi)=>{
     if(m.role==='u')return `<div class="cv-u"><div class="bub">${esc(m.text)}</div></div>`;
@@ -496,32 +503,65 @@ $('#proj')?.addEventListener('change',()=>setTimeout(()=>cxRestore(true),50));
 // ---- 종 알림: 새 메일·검토 대기·맡긴 일·수정 요청·가입 승인 목록(server/notices.py, 동그라미와 「봤음」을 같이 씀) ----
 let BELL={items:[],count:0};
 async function bellLoad(){try{const r=await fetch('/api/notices');if(r.ok){const j=await r.json();BELL.items=j.items||[];BELL.count=j.count||0;}}catch(e){}bellDot();}
-function bellDot(){const b=$('#bell');if(!b)return;const pend=(typeof S!=='undefined'&&S?.kpi?.pending)||0;b.classList.toggle('has',BELL.count>0||pend>0);b.title=BELL.count?`알림 ${BELL.count}건`:'알림';
+function bellDot(){const b=$('#bell');if(!b)return;b.classList.toggle('has',BELL.count>0);   // 알림 = 새로 생긴 일만. 처리할 일(검토 대기 등)은 「오늘 할 일」에서b.title=BELL.count?`알림 ${BELL.count}건`:'알림';
   const i=b.querySelector('i');if(i){i.textContent=BELL.count?(BELL.count>99?'99+':String(BELL.count)):'';i.classList.toggle('n',BELL.count>0);}}   // 새 알림은 숫자로, 검토 대기만 있으면 점
 function bellClose(){$('#bellPop')?.remove();}
 async function bellToggle(e){
   e?.stopPropagation();if($('#bellPop'))return bellClose();
-  await bellLoad();const b=$('#bell'),r=b.getBoundingClientRect(),pend=(typeof S!=='undefined'&&S?.kpi?.pending)||0;
-  const rows=[...(pend?[{kind:'pending',label:'검토 대기',title:`이 프로젝트에 확정할 변경 후보 ${pend}건`,project:(typeof S!=='undefined'&&S?.project)||''}]:[]),...BELL.items];
+  await bellLoad();const b=$('#bell'),r=b.getBoundingClientRect();
+  const rows=[...BELL.items];   // 알림 = 새로 생긴 일만 (검토 대기처럼 계속 남는 일은 「오늘 할 일」·메뉴 숫자에서)
   const pop=document.createElement('div');pop.id='bellPop';pop.className='bellpop';pop.setAttribute('role','menu');
   pop.style.position='fixed';pop.style.top=(r.bottom+6)+'px';pop.style.right=Math.max(8,window.innerWidth-r.right)+'px';
-  pop.innerHTML=`<div class="hd">알림<span class="muted" style="font-weight:400;font-size:12px">새로 생긴 일</span></div>`+(rows.length?rows.map((x,i)=>`<button class="it" role="menuitem" onclick="bellGo(${i})"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></button>`).join(''):'<div class="empty">새 알림이 없어요.</div>');
+  pop.innerHTML=`<div class="hd">알림<span class="muted" style="font-weight:400;font-size:12px">새로 생긴 일</span></div>`+(rows.length?rows.map((x,i)=>x.detail?bellMail(x,i):`<button class="it" role="menuitem" onclick="bellGo(${i})"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></button>`).join(''):'<div class="empty">새 알림이 없어요.</div>');
   pop._rows=rows;document.body.appendChild(pop);pop.querySelector('.it')?.focus();
   if(BELL.count){fetch('/api/notices/seen',{method:'POST'}).catch(()=>{});BELL.count=0;bellDot();}
 }
-async function bellGo(i){
-  const x=$('#bellPop')?._rows?.[i];bellClose();if(!x)return;
+// 메일 알림 한 줄 = 펼치는 토글: 대표 에이전트가 정리한 보낸 사람·넣은 프로젝트(이유)·요약·할 일·업무 지시 (server/mail_triage.py)
+function bellMail(x,i,from='bellPop'){
+  const d=x.detail,adm=AUTH?.user?.role==='admin',un=d.status==='unassigned';
+  const projs=((typeof LAND!=='undefined'&&LAND.list)||(typeof S!=='undefined'&&S?.projects)||[]).map(p=>p.name);
+  return `<details class="bit${x.label==='업무 지시'?' ord':''}"><summary><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(d.from)} → ${esc(d.project)}${d.instruction&&d.assignee?` · 담당 ${esc(d.assignee)}`:''}</small></summary>
+    <div class="bd"><div><b>보낸 사람</b> ${esc(d.from)}${d.email&&d.email!==d.from?` <span class="muted">${esc(d.email)}</span>`:''}</div>
+    <div><b>프로젝트</b> ${esc(d.project)}${d.reason?` <span class="muted">— ${esc(d.reason)}</span>`:''}</div>
+    <div><b>요약</b> ${esc(d.summary||'(요약 없음)')}</div>
+    ${d.todos?.length?`<div><b>할 일</b><ul>${d.todos.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
+    <div class="acts">${d.source?`<button class="btn sm" onclick="bellGo(${i},'${from}')">받은 자료함에서 보기</button>`:''}${un&&adm&&projs.length?`<select class="sm" id="bpj${from}${i}"><option value="">프로젝트 고르기</option>${projs.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn sm pri" onclick="bellAssign(${i},'${from}')">넣기</button>`:''}</div></div></details>`;
+}
+// 「일봄 대화」 창(동그라미·Ctrl+Alt+B로 여는 창) 맨 위: 최근 알림 토글. 메일은 대표 에이전트 정리(보낸 사람·프로젝트·요약·할 일)를 펼쳐 본다.
+let CXNOTES=[];
+async function cxNotices(){
+  if(!CX_SOLO)return;
+  try{const r=await fetch('/api/notices?recent=1');if(!r.ok)return;CXNOTES=(await r.json()).items||[];}catch(e){return;}
+  cxNoticesDraw();
+}
+function cxNoticesDraw(){
+  if(!CX_SOLO)return;
+  let box=$('#cxNotices');const host=$('#chatPanelBody');if(!host)return;
+  if(!box){box=document.createElement('div');box.id='cxNotices';box.className='bellpop cxnotes';host.prepend(box);}
+  if(!CXNOTES.length){box.hidden=true;return;}
+  box.hidden=false;box._rows=CXNOTES;
+  box.innerHTML=`<details ${CXNOTES.some(x=>x.detail)?'open':''}><summary class="hd" style="cursor:pointer">최근 알림 ${CXNOTES.length}건<span class="muted" style="font-weight:400;font-size:12px">이틀 안 · 눌러서 펼치기</span></summary>${CXNOTES.map((x,i)=>x.detail?bellMail(x,i,'cxNotices'):`<div class="it"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></div>`).join('')}</details>`;
+}
+async function bellAssign(i,from='bellPop'){
+  const x=$('#'+from)?._rows?.[i],p=$('#bpj'+from+i)?.value;if(!x||!p)return toast('넣을 프로젝트를 고르세요.',true);
+  try{const r=await fetch('/api/mail-triage/'+x.detail.id+'/assign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:p})});const j=await r.json();
+    if(!r.ok)throw new Error(j.error||j.detail||'넣지 못했어요');toast(j.message);x.detail.status='filed';x.detail.project=p;x.detail.source=j.source;x.project=p;bellClose();}catch(e){toast(e.message,true);}
+}
+async function bellGo(i,from='bellPop'){
+  const x=$('#'+from)?._rows?.[i];bellClose();if(!x)return;
+  if(from==='cxNotices'&&x.detail?.source){window.open('/automation/?'+new URLSearchParams({p:x.project}),'_blank');return;}   // 대화 창에서는 일봄 화면을 새 창으로
   const inProj=async p=>{if(p&&(typeof S==='undefined'||S?.project!==p||$('#landing')?.classList.contains('show'))&&typeof enterProject==='function')await enterProject(p);};
-  if(x.kind==='mail'){await inProj(x.project);go('records');}
+  if(x.kind==='mail'){if(x.project==='미분류')return;await inProj(x.project);go('records');if(x.detail?.source&&typeof pickRec==='function')setTimeout(()=>pickRec(x.detail.source),400);}
   else if(x.kind==='review'||x.kind==='pending'){await inProj(x.project);go('review');}
   else if(x.kind==='task'){go('agents');if(x.task_id&&typeof agResult==='function')setTimeout(()=>agResult(x.task_id),300);}
+  else if(x.kind==='assign'){if(typeof S!=='undefined'&&S?.project){WBSF='mine';go('tasks');}else toast('프로젝트를 열면 「일정과 업무 → 내가 담당」에서 볼 수 있어요.');}
   else if(x.kind==='weekly')go('weekly','nav-projects');
   else if(x.kind==='signup')go('weekly','nav-users');
   else if(x.kind==='update')go('weekly','nav-account');
 }
 document.addEventListener('click',e=>{if(!e.target.closest?.('#bellPop,#bell'))bellClose();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')bellClose();});
-setInterval(()=>{if(!document.hidden)bellLoad();},60000);setTimeout(bellLoad,3000);
+setInterval(()=>{if(!document.hidden){bellLoad();cxNotices();}},60000);setTimeout(()=>{bellLoad();cxNotices();},3000);
 
 // ---- 왼쪽 위 프로젝트 고르기: 긴 이름이 잘리지 않게 두 줄 단추 + 찾을 수 있는 선택 창 ----
 function pjSync(){const sel=$('#proj'),b=$('#projPick');if(!sel||!b)return;const o=sel.options[sel.selectedIndex];const t=o?o.textContent.trim():'프로젝트 고르기';if(b.textContent!==t){b.textContent=t;b.title=t+' — 눌러서 다른 프로젝트로';}}
@@ -614,7 +654,7 @@ function cxMini(){
   if(!on){row?.remove();return;}
   if(!row){row=document.createElement('div');row.id='cxMiniRow';row.className='cx-minirow';const foot=$('#chatPanel .cx-foot');foot?.parentElement?.insertBefore(row,foot);}
   const recent=(CXLIST||[]).slice(0,3).map(s=>`<button class="rc" onclick="CXEXP=true;cxOpen('${esc(s.id)}')" title="이어서 대화">${esc(s.title.slice(0,24))}</button>`).join('');
-  const chips=CHAT_EXAMPLES.flatMap(([,xs])=>xs).filter(([,g])=>g).slice(0,4).map(([x])=>`<button onclick="CXEXP=true;chatExample(this)">${esc(x.trim())}</button>`).join('');
+  const chips=cxExamples().flatMap(([,xs])=>xs).filter(([,g])=>g).slice(0,4).map(([x])=>`<button onclick="CXEXP=true;chatExample(this)">${esc(x.trim())}</button>`).join('');
   row.innerHTML=recent+chips;
 }
 document.addEventListener('focusin',e=>{if(e.target?.id==='chatQ'&&e.target.closest('#landing')&&!CXEXP){CXEXP=true;cxMini();}});
@@ -948,6 +988,7 @@ async function cxHereForget(){
 {const base=chatSetupHtml;chatSetupHtml=function(){const h=base();if(!h||CXHERE)return h;
   return h.replace(/<\/div>$/,`<div class="pair">이 자리 PC의 AI로 답하게 하려면: 이 PC 바탕 화면 「봄」 동그라미(일봄 대화 창) → ⚙ → 「다른 브라우저용 코드」의 6자리 <input id="cxPairIn" inputmode="numeric" maxlength="6" placeholder="000000"> <button class="btn sm" onclick="cxHerePair($('#cxPairIn').value)">연결</button></div></div>`);};}
 {const base=chatPanelRender;chatPanelRender=function(...a){const r=base.apply(this,a);cxHereDraw();cxHereLoad();return r;};}
+{const base=chatPanelRender;chatPanelRender=function(...a){const r=base.apply(this,a);if(CXNOTES.length)cxNoticesDraw();return r;};}   // 패널을 다시 그려도 최근 알림은 맨 위에
 
 // ---- 서버가 새 버전이면 ----
 // 「일봄 대화」 창은 며칠씩 켜 두므로 예전 화면을 계속 쓰게 된다(2.24.2의 좁은 창 고침이 안 보였던 까닭).

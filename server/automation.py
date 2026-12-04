@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='2.32.0'
+VERSION='2.33.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}
@@ -97,6 +97,15 @@ class Automation:
         return note
 
     def dispatch(self,method,path,q,body,user):
+        result=self._dispatch(method,path,q,body,user)
+        if method=='POST' and getattr(self,'db_path',None):   # 작업 담당자를 정하면 그 사람에게 「업무 지시」 알림 (화면·대화 모두 여기로 온다)
+            try:
+                from .mail_triage import note_assignment
+                note_assignment(self.db_path,path,body,user,result)
+            except Exception: pass
+        return result
+
+    def _dispatch(self,method,path,q,body,user):
         w=self.activate()
         if method=='POST' and path=='api/vault-sync':
             if user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있어요.')
@@ -149,7 +158,11 @@ class Automation:
                     return HTMLResponse(pages[path](q),headers={'Content-Security-Policy':"sandbox allow-scripts; default-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; frame-ancestors 'self'"})
                 if path=='dashboard':
                     p=self.project(w,q.get('p'))
-                    return HTMLResponse(w.dashboard.build(p,w._today(q.get('today')),embed=True),headers={'Content-Security-Policy':"sandbox allow-scripts; default-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'"})
+                    # 대시보드는 sandbox(같은 출처 아님)라 화면이 높이를 읽지 못한다 → 대시보드가 자기 높이를 알려 주게 한다(잘림 방지)
+                    page=w.dashboard.build(p,w._today(q.get('today')),embed=True)
+                    tell="<script>(function(){function h(){parent.postMessage({dashH:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)},'*')}addEventListener('load',h);setTimeout(h,300);setTimeout(h,1500);try{new ResizeObserver(h).observe(document.body)}catch(e){}})()</script>"
+                    page=page.replace('</body>',tell+'</body>') if '</body>' in page else page+tell
+                    return HTMLResponse(page,headers={'Content-Security-Policy':"sandbox allow-scripts; default-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'"})
                 raise HTTPException(404,'페이지를 찾을 수 없어요.')
             if method!='POST': raise HTTPException(405,'허용되지 않은 요청이에요.')
             if admin:
@@ -210,7 +223,10 @@ class Automation:
 
 def mount_automation(app,db_path):
     runtime=Automation(Path(db_path).parent/'automation')
+    runtime.db_path=db_path
     app.state.automation=runtime
+    from .mail_triage import mount_mail_triage, triage_tick
+    mount_mail_triage(app,db_path,runtime)
     from .automation_jobs import mount_jobs
     mount_jobs(app,db_path,runtime)
     from .agents import mount_agents
@@ -233,6 +249,8 @@ def mount_automation(app,db_path):
                     sync=bool(w.CFG.get('drive',{}).get('vault_sync')) and time.time()-last_sync>=60
                 if mail:
                     w.mail_auto_run(); last_mail=time.time()
+                # 가져온 메일을 대표 에이전트(회사 AI)가 정리: 프로젝트 넣기·요약·할 일·업무 지시 알림 (몇 통씩)
+                triage_tick(runtime,db_path)
                 if sync:
                     w.sync_run(); last_sync=time.time()
             try: await asyncio.to_thread(tick)

@@ -83,16 +83,16 @@ def main():
     print(f"5) 현재 기준: 최근순, {n_all}건 중 3건만 표시 OK")
 
     # 6) 확인 필요: 마감이 급한 순(기한 초과 → 날짜 없는 검토 대기 → 가까운 마감), 4건만, 나머지는 건수
-    for tid, due in (("T-1", today - dt.timedelta(days=9)), ("T-2", today - dt.timedelta(days=2)), ("T-3", today + dt.timedelta(days=1)), ("T-4", today + dt.timedelta(days=5)),
-                     ("T-5", today + dt.timedelta(days=10)), ("T-6", today + dt.timedelta(days=13)), ("T-7", today + dt.timedelta(days=12))):
+    for tid, due in (("T-91", today - dt.timedelta(days=9)), ("T-92", today - dt.timedelta(days=2)), ("T-93", today + dt.timedelta(days=1)), ("T-94", today + dt.timedelta(days=5)),
+                     ("T-95", today + dt.timedelta(days=10)), ("T-96", today + dt.timedelta(days=13)), ("T-97", today + dt.timedelta(days=12))):
         p.put("tasks", tid, {"type": "task", "id": tid, "name": f"작업{tid}", "status": "todo", "due": due.isoformat(), "start": due.isoformat()}, "x\n")
     html = dashboard.build(p, today)
     todo = html.split('<ul class="todo">')[1].split("</ul>")[0]
     items = re.findall(r'<li class="t-(\w+)"><span class="badge">([^<]+)</span>([^<]*)</li>', todo)
     assert len(items) == dashboard.TODO_SHOWN == 4, items
-    due_order = [re.search(r"T-\d", x[2]).group(0) for x in items if "T-" in x[2]]
-    assert due_order == sorted(due_order, key=lambda t: {"T-1": 0, "T-2": 1, "T-3": 2, "T-4": 3, "T-5": 4, "T-7": 5, "T-6": 6}[t]), due_order   # 오래 지난 것 → 가까운 것
-    assert items[0][1] == "기한 초과" and "T-1" in items[0][2], items[0]
+    due_order = [re.search(r"T-\d+", x[2]).group(0) for x in items if "T-" in x[2]]
+    assert due_order == sorted(due_order, key=lambda t: {"T-91": 0, "T-92": 1, "T-93": 2, "T-94": 3, "T-95": 4, "T-97": 5, "T-96": 6}[t]), due_order   # 오래 지난 것 → 가까운 것
+    assert items[0][1] == "기한 초과" and "T-91" in items[0][2], items[0]
     kinds = [x[0] for x in items]
     assert "late" in kinds and all(k != "late" for k in kinds[kinds.index("late"):][kinds.count("late"):]), kinds   # 기한 초과가 맨 앞에 몰려 있음
     assert re.search(r"외 \d+건", todo), "넘치는 항목은 건수로만"

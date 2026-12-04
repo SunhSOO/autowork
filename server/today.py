@@ -53,7 +53,7 @@ def _vault(runtime, name, today):
             continue
         open_due, progress = [], []
         for tid, m in tasks.items():
-            progress.append(task_progress(m))
+            if not m.get('rolled'): progress.append(task_progress(m))   # 상위 작업은 하위에서 계산한 값이라 평균에서 뺀다
             if m.get('status') == 'done': continue
             try: due = dt.date.fromisoformat(str(m.get('due'))[:10])
             except ValueError: due = None

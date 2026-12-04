@@ -128,6 +128,10 @@ PROJECT_INFO = ("wbs", "프로젝트")
 # 프로젝트 상태 → 화면 이름. 'deleted' 는 지운 프로젝트의 흔적(묘비)이라 목록에서 빠지고, 동기화가 팀원 PC 에서도 지우게 한다.
 PROJECT_STATUS = {"active": "진행중", "paused": "중단", "done": "완료"}
 DELETED = "deleted"
+# 작업 상태 코드와 화면·대화에서 쓰는 다른 이름 (core.norm_task_status 와 Project.tasks 가 같이 쓴다)
+TASK_STATUS_ALIASES = {"todo": "todo", "시작 전": "todo", "시작전": "todo", "예정": "todo", "미착수": "todo", "대기": "todo",
+                       "in_progress": "in_progress", "진행 중": "in_progress", "진행중": "in_progress", "작업 중": "in_progress", "작업중": "in_progress",
+                       "done": "done", "완료": "done", "끝": "done", "종료": "done"}
 # 이 프로젝트에서 우리 회사의 역할 (표준용역체계 양식을 고를 때 씀). 비어 있으면 아직 정하지 않음.
 PROJECT_ROLE = {"수주": "수주처", "발주": "발주처"}
 
@@ -158,6 +162,51 @@ def project_role(project_dir: Path) -> str:
         return ""
     role = (meta or {}).get("role")
     return role if role in PROJECT_ROLE else ""
+
+
+# 상위 작업의 상태·진행률은 하위 작업에서 계산한다(MS Project 방식). 하위가 다 끝나면 상위도 완료라서
+# 끝난 일이 「기한 지남」·「오늘 할 일」에 남지 않는다. 상위에 직접 적은 상태는 status_own 에 남긴다.
+_PROGRESS = {"done": 1.0, "in_progress": 0.5, "todo": 0.0}
+
+
+def _leaf_progress(m: dict) -> float:
+    try:
+        if m.get("progress") not in (None, ""):
+            return max(0.0, min(1.0, float(m["progress"])))
+    except (TypeError, ValueError):
+        pass
+    return _PROGRESS.get(m.get("status"), 0.0)
+
+
+def rollup(tasks: dict[str, dict]) -> dict[str, dict]:
+    from .wbs_tree import resolve_parents
+    try:
+        parents = resolve_parents(tasks)
+    except Exception:
+        return tasks
+    kids: dict[str, list[str]] = {}
+    for t, par in parents.items():
+        if par and par in tasks:
+            kids.setdefault(par, []).append(t)
+    if not kids:
+        return tasks
+    def leaves(t):
+        out, stack = [], list(kids.get(t, []))
+        while stack:
+            x = stack.pop()
+            if x in kids: stack.extend(kids[x])
+            else: out.append(x)
+        return out
+    out = dict(tasks)
+    for t in kids:
+        ls = [tasks[x] for x in leaves(t) if x in tasks]
+        if not ls:
+            continue
+        sts = [x.get("status") for x in ls]
+        st = "done" if all(x == "done" for x in sts) else "in_progress" if any(x in ("done", "in_progress") for x in sts) else "todo"
+        prog = round(sum(_leaf_progress(x) for x in ls) / len(ls), 4)
+        out[t] = {**tasks[t], "status": st, "progress": prog, "status_own": tasks[t].get("status"), "rolled": True}
+    return out
 
 
 # 프로젝트 하나 = vault/<이름>/ 폴더. 노트를 읽고 쓰는 모든 접근은 이 클래스를 거친다.
@@ -216,7 +265,15 @@ class Project:
         return {n: m for n, m, _ in self.notes("decisions")}
 
     def tasks(self) -> dict[str, dict]:
-        return {n: m for n, m, _ in self.notes("tasks")}
+        """작업 노트. 상태가 한글(「완료」 등)로 적혀 있어도 todo·in_progress·done 으로 읽고 원래 글자는 status_raw 에 둔다."""
+        out = {}
+        for n, m, _ in self.notes("tasks"):
+            raw = str(m.get("status") or "todo").strip()
+            code = TASK_STATUS_ALIASES.get(raw) or TASK_STATUS_ALIASES.get(raw.lower()) or "todo"
+            if code != raw:
+                m = {**m, "status": code, "status_raw": raw}
+            out[n] = m
+        return rollup(out)
 
     # 검토 대기 중인 변경 후보 (inbox 노트 중 status 가 pending).
     def pending(self) -> list[tuple[str, dict, str]]:

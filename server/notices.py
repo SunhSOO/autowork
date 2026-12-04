@@ -51,20 +51,22 @@ def _vault_items(root, since):
                     continue
                 meta = meta or {}
                 if kind == 'mail' and meta.get('kind') != 'mail': continue
+                if kind == 'mail' and meta.get('agent'): continue   # 대표 에이전트가 정리한 메일은 메일 정리 알림(사람별로 거른 것)으로만
                 if kind == 'review' and meta.get('status') not in (None, 'pending'): continue
                 title = str(meta.get('subject') or meta.get('title') or f.stem)[:80]
                 out.append({'kind': kind, 'label': '새 메일' if kind == 'mail' else '검토 대기', 'title': title, 'project': project.name, 'at': at})
     return out
 
 
-def db_items(c, user):
-    """(since, DB에서 찾은 항목). since가 None이면 처음 읽음."""
+def db_items(c, user, since=None):
+    """(since, DB에서 찾은 항목). since가 None이면 「봤음」 뒤로(처음 읽으면 None, 빈 목록). since를 주면 그때부터(최근 알림 보기)."""
     c.execute(TABLE)
-    row = c.execute('SELECT seen FROM notice_seen WHERE user_id=?', (user['id'],)).fetchone()
-    if not row:
-        c.execute('INSERT INTO notice_seen(user_id,seen) VALUES(?,?)', (user['id'], time.time()))
-        return None, []
-    since = row['seen']
+    if since is None:
+        row = c.execute('SELECT seen FROM notice_seen WHERE user_id=?', (user['id'],)).fetchone()
+        if not row:
+            c.execute('INSERT INTO notice_seen(user_id,seen) VALUES(?,?)', (user['id'], time.time()))
+            return None, []
+        since = row['seen']
     items = []
     c.execute(ADMIN_TABLE)
     for n in c.execute('SELECT kind,label,title,created FROM admin_notices WHERE user_id=? AND created>? ORDER BY created DESC', (user['id'], since)):
@@ -89,10 +91,15 @@ def db_items(c, user):
             except (TypeError, ValueError):
                 at = since + 1
             if at > since: items.append({'kind': 'signup', 'label': '가입 승인 대기', 'title': u['name'], 'project': u['team'] or '', 'at': at})
+    # 하이웍스 메일: 대표 에이전트(회사 AI)가 정리한 보낸 사람·프로젝트·요약·할 일·업무 지시 (server/mail_triage.py)
+    from .mail_triage import notice_items
+    items += notice_items(c, user, since)
     return since, items
 
 
 def summary(items):
+    triaged = {x['title'] for x in items if x.get('detail')}
+    items = [x for x in items if x.get('detail') or not (x['kind'] == 'mail' and x['title'] in triaged)]
     items = sorted(items, key=lambda x: x['at'], reverse=True)
     return {'count': len(items), 'items': items[:LIMIT]}
 
@@ -115,12 +122,19 @@ def mount_notices(app, db_path):
         runtime = getattr(app.state, 'automation', None)   # 일봄 노트는 DB 거래를 닫은 뒤에 읽는다
         if runtime is not None:
             runtime.activate(); items += _vault_items(runtime.root, since)
-        return summary(items)
+        out = summary(items)
+        # 바탕 화면 동그라미·풍선은 「라벨 · 제목 (프로젝트)」 한 줄만 보여 주므로, 메일은 보낸 사람·할 일 수를 제목에 붙인다
+        for x in out['items']:
+            d = x.get('detail')
+            if d:
+                x['title'] = f"{x['title']} — {d.get('from') or ''}" + (f" · 할 일 {len(d.get('todos') or [])}" if d.get('todos') else '')
+        return out
 
     # 웹 화면의 종 알림: 로그인 쿠키로 같은 목록을 본다(동그라미와 「봤음」을 같이 쓴다).
     @app.get('/api/notices')
-    def web_notices(request: Request):
-        with connection(db_path) as c: u = authenticate(c, request); since, items = db_items(c, u)
+    def web_notices(request: Request, recent: int = 0):
+        # recent=1: 「봤음」과 상관없이 최근 이틀 치(「일봄 대화」 창 맨 위 최근 알림 — 동그라미를 누르면 이미 봤음이 되므로)
+        with connection(db_path) as c: u = authenticate(c, request); since, items = db_items(c, u, time.time() - 2 * 86400 if recent else None)
         if since is None: return summary([])
         runtime = getattr(app.state, 'automation', None)
         if runtime is not None:

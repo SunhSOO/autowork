@@ -199,7 +199,7 @@ docRow=function(d){
     <button class="btn sm ${pri('conv')}" onclick="openPreview('doc',${jsArg(d.name)},${jsArg(d.preset)},${jsArg(d.name)})" title="글 내용은 그대로 두고 한글 양식의 모양(서식)만 입혀요. 표준양식의 칸을 채우려면 「이 양식으로 쓰기」">${d.hwpx?'다시 변환':'한글 서식으로 바꾸기'}</button></div></div>`;
 };
 // 「이 프로젝트에 필요한 양식」: 우리 역할에 맞는 표준양식과 미작성·작성 중·확정 (server/project_forms.py)
-let PF={project:'',data:null,at:0,busy:false,todo:false};
+let PF={project:'',data:null,at:0,busy:false,todo:false,all:false};
 async function pfLoad(force){
   const p=S?.project;if(!p||PF.busy)return;if(!force&&PF.project===p&&Date.now()-PF.at<30000)return;
   PF.busy=true;try{const r=await fetch('/api/project-forms?project='+encodeURIComponent(p));if(r.ok){PF.data=await r.json();PF.project=p;PF.at=Date.now();}}catch(e){}PF.busy=false;
@@ -211,11 +211,16 @@ function pfHtml(){
   const d=PF.data,c=d.count,ST={todo:'미작성',doing:'작성 중',done:'확정'},role=d.role?`우리가 ${d.role==='수주'?'수주처':'발주처'}`:'우리 역할 미정 · 모든 양식';
   const open=(()=>{try{return localStorage.getItem('gailab-pf-open')==='1';}catch(e){return false;}})();
   const list=d.forms.filter(f=>!PF.todo||f.state!=='done');
-  const groups=Object.entries(d.stages).sort((a,b)=>a[0].localeCompare(b[0])).map(([k,name])=>[k,name,list.filter(f=>f.stage===k)]).filter(g=>g[2].length);
+  // 기본은 지금 단계와 다음 단계만: 지금 단계 = 작성 중·확정 양식이 있는 가장 늦은 단계(없으면 첫 단계). 90·99(수시·공통)는 「모든 단계」에서.
+  const order=Object.keys(d.stages).filter(k=>+k<90).sort(), touched=order.filter(k=>d.forms.some(f=>f.stage===k&&f.state!=='todo'));
+  const cur=touched.length?touched[touched.length-1]:order[0], nxt=order[order.indexOf(cur)+1];
+  const shown=PF.all?null:new Set([cur,nxt].filter(Boolean));
+  const groups=Object.entries(d.stages).sort((a,b)=>a[0].localeCompare(b[0])).filter(([k])=>!shown||shown.has(k)).map(([k,name])=>[k,name,list.filter(f=>f.stage===k)]).filter(g=>g[2].length);
+  const stageNote=PF.all?`모든 단계 ${d.forms.length}종`:`지금 단계 <b>${esc(cur)} ${esc(d.stages[cur]||'')}</b>${nxt?` · 다음 <b>${esc(nxt)} ${esc(d.stages[nxt]||'')}</b>`:''}`;
   const row=f=>`<div class="pfr"><span class="t"><b>${esc(f.code)}</b> ${esc(f.title)}</span><span class="pfst ${f.state}">${ST[f.state]}</span>${f.file?`<button class="btn sm" onclick="openFile(${jsArg(f.file)})" title="${esc(f.file)}">열기</button>`:''}<button class="btn sm" onclick="pfWrite(${jsArg(f.code)},${jsArg(f.title)})" title="대화창이 이 양식으로 쓰는 요청을 넣어 둬요">이 양식으로 쓰기</button></div>`;
   return `<details class="card pf" ${open?'open':''} ontoggle="try{localStorage.setItem('gailab-pf-open',this.open?'1':'')}catch(e){}"><summary>이 프로젝트에 필요한 양식<small>${esc(role)} · ${d.forms.length}종 · 미작성 ${c.todo} · 작성 중 ${c.doing} · 확정 ${c.done}</small></summary>
-    <div class="pfbar"><label class="tk"><input type="checkbox" ${PF.todo?'checked':''} onchange="PF.todo=this.checked;render()"> 아직 확정 안 된 것만</label><span class="muted" style="font-size:12.5px">${d.role?'':'처음 화면 ⋯ → 우리 역할을 정하면 그 역할의 양식만 보여요. '}02_작업본에 있으면 작성 중, 03_제출본에 있으면 확정이에요(파일 이름에 양식 번호나 이름이 있을 때).</span></div>
-    ${groups.map(([k,name,fs])=>`<details class="pfs" ${fs.some(f=>f.state==='doing')?'open':''}><summary><b>${esc(k)} · ${esc(name)}</b> <span class="muted">${fs.length}종 · 확정 ${fs.filter(f=>f.state==='done').length}</span></summary>${fs.map(row).join('')}</details>`).join('')||'<p class="muted">남은 양식이 없어요.</p>'}</details>`;
+    <div class="pfbar"><span style="font-size:13px">${stageNote}</span><label class="tk"><input type="checkbox" ${PF.all?'checked':''} onchange="PF.all=this.checked;render()"> 모든 단계 보기</label><label class="tk"><input type="checkbox" ${PF.todo?'checked':''} onchange="PF.todo=this.checked;render()"> 아직 확정 안 된 것만</label><span class="muted" style="font-size:12.5px">${d.role?'':'처음 화면 ⋯ → 우리 역할을 정하면 그 역할의 양식만 보여요. '}02_작업본에 있으면 작성 중, 03_제출본에 있으면 확정이에요(파일 이름에 양식 번호나 이름이 있을 때).</span></div>
+    ${groups.map(([k,name,fs])=>`<details class="pfs" ${fs.some(f=>f.state==='doing')||(!PF.all&&k===cur)?'open':''}><summary><b>${esc(k)} · ${esc(name)}</b> <span class="muted">${fs.length}종 · 확정 ${fs.filter(f=>f.state==='done').length}</span></summary>${fs.map(row).join('')}</details>`).join('')||'<p class="muted">남은 양식이 없어요.</p>'}</details>`;
 }
 function pfWrite(code,title){
   const project=$('#proj')?.value||'';

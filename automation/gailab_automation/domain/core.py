@@ -666,7 +666,21 @@ def github_get(path: str) -> object:
 
 
 # 작업 상태 변경 (todo/in_progress/done). 작업 노트 이력과 log.md 에 남긴다.
+# 작업 상태는 todo·in_progress·done 세 가지만 저장한다. 화면·대화에서 한글로 와도 코드로 바꾸고, 모르는 값은 거절한다
+# (예전에는 웹 API가 「완료」를 그대로 저장해 진행률·기한 지남 계산이 틀어졌다).
+from .vault import TASK_STATUS_ALIASES  # noqa: E402 — 한 곳에서 관리
+
+
+def norm_task_status(status) -> str:
+    key = str(status or "").strip()
+    got = TASK_STATUS_ALIASES.get(key) or TASK_STATUS_ALIASES.get(key.lower())
+    if not got:
+        raise SystemExit(f"작업 상태 '{key}'는 쓸 수 없어요. '시작 전', '진행 중', '완료' 중 하나로 골라 주세요.")
+    return got
+
+
 def set_task_status(p: Project, tid: str, status: str, by: str, today: dt.date, note: str = "") -> None:
+    status = norm_task_status(status)
     m, body = p.get("tasks", tid)
     old = m["status"]
     m["status"] = status
