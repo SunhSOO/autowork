@@ -37,6 +37,10 @@ details.more .menu label{font-size:12px;color:var(--mu)}details.more .menu .warn
 .pjdlg{border:1px solid var(--ln);border-radius:12px;padding:16px;width:min(420px,92vw)}.pjdlg input{width:100%;margin-bottom:8px}.pjdlg .lst{max-height:50vh;overflow:auto}.pjdlg .lst button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;color:inherit}.pjdlg .lst button:hover,.pjdlg .lst button.on{background:var(--row)}
 body.tab-weekly #chatFab{bottom:96px}#main{padding-bottom:96px}
 .bell i{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--wa);display:none}.bell.has i{display:block}
+.bell i.n{width:auto;height:auto;min-width:16px;top:0;right:0;padding:0 4px;border-radius:9px;color:#fff;font:700 10.5px/16px system-ui,sans-serif;font-style:normal;text-align:center}
+.newwrap{position:relative;margin:8px 0 4px}.newbtn{width:100%;justify-content:center}
+.newpop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:70;background:var(--card);border:1px solid var(--ln);border-radius:10px;box-shadow:0 14px 40px #1b163526;padding:4px}
+.newpop button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:8px 10px;font:inherit;font-size:13px;color:inherit;cursor:pointer}.newpop button:hover,.newpop button:focus{background:var(--row)}.newpop small{display:block;color:var(--mu);font-size:11.5px}
 select,input[type=date],input[type=text],input[type=password],textarea{background:var(--card);border:1px solid var(--ln2);border-radius:6px;padding:6px 10px;font-size:13px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--ac-bg);border-color:var(--ac)}
 textarea{width:100%;min-height:70px;resize:vertical}
@@ -298,10 +302,11 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <a class="brand" href="#" onclick="showLanding();return false" title="프로젝트 목록(처음 화면)으로"><img class="company-logo" src="/web/gailab-logo.svg" alt="지아이랩"><span>일봄</span></a>
     <div class="nav-lbl">내 프로젝트</div>
     <select id="proj"></select>
+    <div class="newwrap"><button class="btn pri newbtn" id="newBtn" aria-haspopup="true" aria-expanded="false" onclick="newMenu(event)">＋ 새로 쓰기</button></div>
     <div class="nav-lbl nav-sec">프로젝트</div>
     <button data-tab="home" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span class="lb">현황</span></button>
     <button data-tab="tasks"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span class="lb">일정과 업무</span><span class="cnt" id="cntTasks"></span></button>
-    <button data-tab="records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="lb">기록</span></button>
+    <button data-tab="records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="lb">받은 자료함</span></button>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-thisweek"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 2v6M16 2v6M4 10h16"/><path d="m8.5 15 2 2 4-4"/></svg><span class="lb">이번 주 보고</span></button>
     <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
     <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
@@ -628,7 +633,7 @@ records(){
   const filt=`<div class="recf"><input type="search" placeholder="제목·보낸 사람 찾기" value="${esc(RECQ)}" oninput="RECQ=this.value;recRedraw()" aria-label="기록 찾기">
     <select onchange="RECPER=this.value;render()" aria-label="기간">${[['all','전체 기간'],['7','최근 7일'],['30','최근 30일'],['90','최근 90일']].map(([k,l])=>`<option value="${k}" ${RECPER===k?'selected':''}>${l}</option>`).join('')}</select>
     <label class="tk"><input type="checkbox" ${RECPEND?'checked':''} onchange="RECPEND=this.checked;render()"> 처리 안 한 후보만</label></div>`;
-  return `<h2>기록</h2><p class="sub">메일·회의록·통화·카톡·주간보고 원문과 거기서 찾은 변경 후보예요. 하이웍스 메일은 <a href="#" onclick="go('settings')">연결 설정</a>에서 연결해 두면 자동으로 들어와요.</p>`
+  return `<h2>받은 자료함</h2><p class="sub">메일·회의록·통화·카톡·주간보고 원문과 거기서 찾은 변경 후보예요. 하이웍스 메일은 <a href="#" onclick="go('settings')">연결 설정</a>에서 연결해 두면 자동으로 들어와요.</p>`
    + recAdd()
    + (all.length ? `<div class="rec"><div class="card rlist">${filt}${chips}<div id="recItems">${items||'<p class="muted">조건에 맞는 기록이 없어요.</p>'}</div></div><div class="card rdet">${recDetail()}</div></div>`
       : `<div class="card empty"><b>아직 들어온 자료가 없어요</b><p class="muted">위 칸에 메일(.eml)·회의록·통화 기록 파일을 끌어다 놓거나, 통화·카톡 내용을 붙여 넣으면 여기에 모여요.</p></div>`);
@@ -743,6 +748,22 @@ function clientFormAsk(name){
   openChat(); if(typeof cxMode==='function') cxMode('chat');
   const q=$('#chatQ'); if(q){ q.value=msg; if(typeof cxGrow==='function') cxGrow(q); q.focus(); }
 }
+// 「＋ 새로 쓰기」: 자주 시작하는 일 네 가지를 한곳에서 (그룹웨어의 「메일쓰기·기안하기」처럼 왼쪽 메뉴 맨 위).
+const NEWITEMS=[['자료 넣기','메일·회의록·통화·카톡 파일을 받은 자료함에 넣어요',()=>go('upload')],
+  ['문서 초안 만들기','확정된 기준으로 보고서·회의록 초안을 써요',()=>{go('docs');setTimeout(()=>typeof openDraft==='function'&&openDraft(),50);}],
+  ['이번 주 보고 쓰기','이 프로젝트의 이번 주 내 주간보고',()=>go('weekly','nav-thisweek')],
+  ['일 맡기기','대표 에이전트에게 맡겨 두면 끝나고 알려 줘요',()=>typeof agOpenChat==='function'?agOpenChat():go('agents')]];
+function newMenu(e){
+  e?.stopPropagation();const old=$('#newPop');if(old){old.remove();$('#newBtn').setAttribute('aria-expanded','false');return;}
+  const needProj=!$('#proj')?.value;
+  const pop=document.createElement('div');pop.id='newPop';pop.className='newpop';pop.setAttribute('role','menu');
+  pop.innerHTML=NEWITEMS.map((x,i)=>`<button role="menuitem" data-i="${i}"><b>${esc(x[0])}</b><small>${esc(x[1])}</small></button>`).join('');
+  pop.onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;pop.remove();$('#newBtn').setAttribute('aria-expanded','false');
+    if(needProj&&b.dataset.i!=='3')return toast('먼저 프로젝트를 고르세요 (왼쪽 위 「내 프로젝트」).',true);NEWITEMS[+b.dataset.i][2]();};
+  $('#newBtn').after(pop);$('#newBtn').setAttribute('aria-expanded','true');pop.querySelector('button')?.focus();
+}
+document.addEventListener('click',e=>{const p=$('#newPop');if(p&&!p.contains(e.target)){p.remove();$('#newBtn')?.setAttribute('aria-expanded','false');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#newPop')){$('#newPop').remove();$('#newBtn')?.focus();}});
 // 대화 상태: sid=대화 번호(이어서 물을 때 서버가 같은 대화로 잇는다), msgs=지금까지의 말, busy=답을 받는 중.
 let CHAT = {sid:'', msgs:[], busy:false};
 function chatQs(){ return ['최종보고서 납기 언제야? 왜 바뀌었어?','담당C 남은 작업 알려줘','지금 검토 대기 중인 변경이랑 기한 넘긴 작업 있어?','이번 주 주간보고 초안 써 줘','자료 넣기는 어떻게 해?']; }
@@ -1322,7 +1343,7 @@ function go(t, wk){
 }
 document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab, b.dataset.wk));
 // 화면 이름 (위쪽 제목 줄)
-const TABNAME = {home:'현황',upload:'기록',records:'기록',tasks:'일정과 업무',code:'개발 구조',ai:'AI 평가',docs:'문서 작성',review:'검토·확정',contrib:'팀 기여도',settings:'연결 설정'};
+const TABNAME = {home:'현황',upload:'받은 자료함',records:'받은 자료함',tasks:'일정과 업무',code:'개발 구조',ai:'AI 평가',docs:'문서 작성',review:'검토·확정',contrib:'팀 기여도',settings:'연결 설정'};
 function setTop(mode){
   $('#tcrumb').innerHTML = TAB==='weekly'
     ? `<span>주간보고</span><span>›</span><strong>${esc(WKNAME[WKVIEW]||'')}</strong>`

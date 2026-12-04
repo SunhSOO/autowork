@@ -13,7 +13,7 @@ const CHAT_EXAMPLES=[
   ['에이전트',[['내 팀 현황 알려 줘',1],['팀에 맡겨 줘: ',0]]],
 ];
 // 화면: [이름, 메뉴(tab), 주간보고 하위 메뉴(wk), 프로젝트 필요]
-const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['기록 (자료 넣기)','records','',1],records:['기록','records','',1],
+const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['받은 자료함 (자료 넣기)','records','',1],records:['받은 자료함','records','',1],
   docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],ai:['AI 평가','ai','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
   agents:['에이전트 오피스','agents','',0],thisweek:['이번 주 보고','weekly','nav-thisweek',1],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
   account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
@@ -496,7 +496,8 @@ $('#proj')?.addEventListener('change',()=>setTimeout(()=>cxRestore(true),50));
 // ---- 종 알림: 새 메일·검토 대기·맡긴 일·수정 요청·가입 승인 목록(server/notices.py, 동그라미와 「봤음」을 같이 씀) ----
 let BELL={items:[],count:0};
 async function bellLoad(){try{const r=await fetch('/api/notices');if(r.ok){const j=await r.json();BELL.items=j.items||[];BELL.count=j.count||0;}}catch(e){}bellDot();}
-function bellDot(){const b=$('#bell');if(!b)return;const pend=(typeof S!=='undefined'&&S?.kpi?.pending)||0;b.classList.toggle('has',BELL.count>0||pend>0);b.title=BELL.count?`알림 ${BELL.count}건`:'알림';}
+function bellDot(){const b=$('#bell');if(!b)return;const pend=(typeof S!=='undefined'&&S?.kpi?.pending)||0;b.classList.toggle('has',BELL.count>0||pend>0);b.title=BELL.count?`알림 ${BELL.count}건`:'알림';
+  const i=b.querySelector('i');if(i){i.textContent=BELL.count?(BELL.count>99?'99+':String(BELL.count)):'';i.classList.toggle('n',BELL.count>0);}}   // 새 알림은 숫자로, 검토 대기만 있으면 점
 function bellClose(){$('#bellPop')?.remove();}
 async function bellToggle(e){
   e?.stopPropagation();if($('#bellPop'))return bellClose();
