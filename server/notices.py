@@ -69,10 +69,10 @@ def db_items(c, user):
     c.execute(ADMIN_TABLE)
     for n in c.execute('SELECT kind,label,title,created FROM admin_notices WHERE user_id=? AND created>? ORDER BY created DESC', (user['id'], since)):
         items.append({'kind': n['kind'], 'label': n['label'], 'title': n['title'], 'project': '', 'at': n['created']})
-    for t in c.execute("SELECT title,project,status,updated FROM agent_tasks WHERE user_id=? AND status IN ('done','error') AND updated>? ORDER BY updated DESC",
+    for t in c.execute("SELECT id,title,project,status,updated FROM agent_tasks WHERE user_id=? AND status IN ('done','error') AND updated>? ORDER BY updated DESC",
                        (user['id'], since)):
         items.append({'kind': 'task', 'label': '맡긴 일 끝남' if t['status'] == 'done' else '맡긴 일 실패', 'title': t['title'] or '맡긴 일',
-                      'project': t['project'] or '', 'at': t['updated']})
+                      'project': t['project'] or '', 'at': t['updated'], 'task_id': t['id']})   # 누르면 그 일의 결과 창을 연다
     for r in c.execute("SELECT p.name,r.week,r.updated FROM reports r JOIN projects p ON p.id=r.project_id WHERE r.user_id=? AND r.state='changes'", (user['id'],)):
         try:
             import datetime as dt

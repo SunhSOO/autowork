@@ -298,6 +298,7 @@ def state(q: dict) -> dict:
         "alerts": {"overdue": [t for t, _ in st["overdue"]], "mismatch": st["mismatch"], "stale": st["stale_docs"],
                    "soon": [t for t, _ in st["soon"]]},
         "tasks": task_rows, "pending": pending, "decisions": decisions, "docs": docs, "files": pfiles,
+        "client_forms": core.client_forms(CFG, p),   # 발주처 양식 (문서 작성 화면 위쪽 칸)
     }
 
 
@@ -388,7 +389,7 @@ def _ai_log_link(p, name: str, path) -> None:
 # 새로 노트를 바꾸는 API 를 만들면 여기에 추가해야 조회 전용 차단과 자동 동기화가 적용된다.
 VAULT_WRITES = {"/api/project/create", "/api/project/status", "/api/project/role", "/api/project/delete", "/api/task-add", "/api/task-dates", "/api/upload", "/api/wbs/xlsx", "/api/wbs/phases", "/api/github/register", "/api/github/ignore", "/api/github/match", "/api/ai/scan", "/api/ai/add", "/api/ai/link", "/api/ai/log-link", "/api/ai/model", "/api/ai/run", "/api/confirm", "/api/reject",
                 "/api/task-status", "/api/task-owner", "/api/task-progress", "/api/task-parent", "/api/task-delete", "/api/chat/execute", "/api/draft",
-                "/api/export", "/api/file-export", "/api/submit"}
+                "/api/export", "/api/file-export", "/api/submit", "/api/client-form/add", "/api/client-form/remove"}
 
 
 # 모든 POST 요청의 입구: 실제 처리(_act) 뒤에 볼트를 바꾸는 요청이면 동기화를 예약한다.
@@ -429,6 +430,23 @@ def _act(path: str, b: dict) -> dict:
     if path == "/api/upload":
         return act_upload(b)
     p = _proj(b.get("p"))
+    if path == "/api/client-form/add":   # 발주처 양식 등록: 파일 여러 개를 한 번에. 자료(결정 후보)로는 읽지 않는다
+        files = b.get("files") or [{"filename": b.get("filename"), "data": b.get("data")}]
+        added, failed = [], []
+        for x in files:
+            try:
+                added.append(core.add_client_form(CFG, p, x.get("filename") or "", base64.b64decode(x.get("data") or "")))
+            except (ValueError, OSError) as e:
+                failed.append(f"{x.get('filename')}: {e}")
+        if not added:
+            raise SystemExit("양식을 등록하지 못했어요. " + " / ".join(failed))
+        names = ", ".join(a["name"] for a in added)
+        later = [a["name"] for a in added if not a["usable"]]
+        return {"message": f"발주처 양식 {len(added)}개를 등록했어요: {names}" + (f" — {', '.join(later)}은 hwpx로 바꿔야 대화로 바로 쓸 수 있어요." if later else "")
+                + (f" (등록 못 함: {' / '.join(failed)})" if failed else ""), "added": added, "failed": failed}
+    if path == "/api/client-form/remove":   # 지우지 않고 _뺀양식 폴더로 옮긴다
+        r = core.remove_client_form(CFG, p, b.get("name") or "")
+        return {"message": f"'{r['name']}'을 발주처 양식에서 뺐어요. 파일은 {r['kept']}에 남아 있어요.", **r}
     if path == "/api/confirm":
         r = core.confirm(p, b["id"], b["by"], today, b.get("value") or None, b.get("reason") or None, b.get("tasks") or None)
         msg = f"확정: {r['old']} → {r['new']}"
@@ -1216,7 +1234,7 @@ def project_files(p, doc_names: set) -> list[dict]:
     found = []
     for f in root.rglob("*"):
         rel = f.relative_to(root)
-        if (not f.is_file() or any(x.startswith((".", "_")) or x in ("codemap", core.SUBMIT_DIR) for x in rel.parts)
+        if (not f.is_file() or any(x.startswith((".", "_")) or x in ("codemap", core.SUBMIT_DIR, core.CLIENT_FORM_DIR) for x in rel.parts)
                 or f.name.startswith("~$")):
             continue
         if f.suffix.lower() in LIST_EXT:

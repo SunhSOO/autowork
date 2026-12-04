@@ -30,7 +30,7 @@ def ui_resources():
 # ---------------- 문서 받기 ----------------
 @tool('work_list_forms', '표준용역체계 양식(86종)을 단계·이름으로 찾고 받기 링크(한글 hwpx·hwp, PDF, 엑셀)를 돌려줍니다. '
       '우리가 수주처일 때와 발주처일 때 쓰는 양식이 다르다: role(수주·발주)을 주거나 project를 주면 그 프로젝트에 정해 둔 우리 역할로 거른다. '
-      'query 없이 부르면 단계 목록과 단계별 양식 수만 돌려줍니다.',
+      'query 없이 부르면 단계 목록과 단계별 양식 수만 돌려줍니다. project를 주면 그 프로젝트에 등록된 발주처 양식(client_forms)도 같이 돌려줍니다 — 수주 프로젝트는 이것이 먼저입니다.',
       {'query': {'type': 'string', 'description': '양식 이름·번호·용도의 일부. 예: 착수계, 05-1, 검수'},
        'role': {'type': 'string', 'enum': ['수주', '발주'], 'description': '우리 역할. 수주=우리가 일을 받아 수행, 발주=우리가 업체에 맡김'},
        'project': {'type': 'string', 'description': '일봄 프로젝트 이름. 그 프로젝트의 우리 역할로 거른다(role이 있으면 role 우선)'},
@@ -40,9 +40,19 @@ def list_forms(ctx, a):
     from .standard_forms import catalog
     data = catalog(); forms = data['forms']; query = (a.get('query') or '').strip(); stage = (a.get('stage') or '').strip()
     role = a.get('role') if a.get('role') in ('수주', '발주') else ''
-    if not role and a.get('project'):
-        hit = [p for p in ctx.get('api/projects').get('projects', []) if p['name'] == ctx.project(a)]
-        role = hit[0].get('role', '') if hit else ''
+    client = {}
+    if a.get('project'):
+        name = ctx.project(a)
+        hit = [p for p in ctx.get('api/projects').get('projects', []) if p['name'] == name]
+        own = hit[0].get('role', '') if hit else ''
+        role = role or own
+        mine = ctx.locked(lambda w: w.core.client_forms(w.CFG, ctx.runtime.project(w, name)))
+        if mine or own == '수주':   # 수주 프로젝트는 발주처 양식이 먼저다 — 없으면 없다고 알려 등록을 권한다
+            client = {'client_forms': [pick(x, 'file', 'name', 'usable', 'note') for x in mine],
+                      'client_note': (f"「{name}」 프로젝트에 등록된 발주처 양식이에요. 이 프로젝트 문서는 표준양식보다 이것을 먼저 쓰세요"
+                                      "(work_form_outline·work_form_write의 file에 그 file 경로). usable=false는 hwpx로 바꿔 다시 올려야 해요." if mine else
+                                      f"「{name}」은 수주 프로젝트인데 발주처 양식이 아직 없어요. 발주처가 준 양식이 있으면 [문서 작성](ilbom:docs?p={name})의 「발주처 양식」 칸에 올리거나, "
+                                      "대화에 첨부한 파일이면 work_client_form_add로 등록하세요. 없으면 표준양식을 써요.")}
     if role: forms = [f for f in forms if role in f['sides']]
     if stage: forms = [f for f in forms if stage in (f['stage'], f['stage_name']) or (stage in f['stage_name'])]
     if query:
@@ -52,11 +62,11 @@ def list_forms(ctx, a):
         counts = {}
         for f in forms: counts[f['stage']] = counts.get(f['stage'], 0) + 1
         return {'stages': [{'stage': k, 'name': v, 'forms': counts.get(k, 0)} for k, v in data['stages'].items()], 'total': len(forms),
-                'role': role or '전체', 'message': '찾을 양식 이름이나 단계를 query·stage에 넣어 다시 부르세요.'}
+                'role': role or '전체', 'message': '찾을 양식 이름이나 단계를 query·stage에 넣어 다시 부르세요.', **client}
     limit = a.get('limit') or 15
     shown = [{**pick(f, 'code', 'title', 'stage_name', 'use'), 'extra': f['extra'] or None,
               'download': {kind: ctx.link('form', {'rel': rel}) for kind, rel in f['files'].items() if kind != 'md'}} for f in forms[:limit]]
-    return {'total': len(forms), 'role': role or '전체', 'forms': shown, **({'more': len(forms) - limit} if len(forms) > limit else {})}
+    return {**client, 'total': len(forms), 'role': role or '전체', 'forms': shown, **({'more': len(forms) - limit} if len(forms) > limit else {})}
 
 
 @tool('work_weekly_standard_hwpx', '주간보고 종합보고를 표준용역체계 「05-1 주간보고」 한글(hwpx) 양식으로 만들어 받기 링크를 돌려줍니다. '

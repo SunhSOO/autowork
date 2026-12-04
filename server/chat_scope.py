@@ -53,7 +53,7 @@ def _work(runtime, user, keep=()):
 
 
 # 맡긴 일은 PC에서 혼자 돌아 확인해 줄 사람이 없다. confirmed가 필요한 도구(확정·반려·제출)와 사람이 고를 일은 주지 않는다.
-BACKGROUND_SKIP = {'work_create_project', 'work_set_project_status', 'work_set_project_role', 'work_github_register', 'work_github_ignore', 'work_attach_files'}
+BACKGROUND_SKIP = {'work_create_project', 'work_set_project_status', 'work_set_project_role', 'work_github_register', 'work_github_ignore', 'work_attach_files', 'work_client_form_add'}
 
 
 # 기록을 맡긴 팀원(can_write)에게 더 주는 쓰기 도구.
@@ -113,7 +113,7 @@ LABELS = {
     'work_show_calendar': '일정 달력', 'work_list_forms': '표준양식', 'work_weekly_standard_hwpx': '주간보고 한글 파일',
     'work_github_candidates': 'GitHub 후보', 'work_github_register': 'GitHub 연결', 'work_github_ignore': 'GitHub 후보 숨기기',
     'work_ai_eval_status': 'AI 평가', 'work_run_ai_eval': 'AI 평가 실행', 'work_team_contribution': '팀 기여도',
-    'work_create_project': '프로젝트 만들기', 'work_set_project_status': '프로젝트 상태 바꾸기', 'work_set_project_role': '우리 역할 정하기', 'work_record_file': '첨부 파일을 자료로',
+    'work_create_project': '프로젝트 만들기', 'work_set_project_status': '프로젝트 상태 바꾸기', 'work_set_project_role': '우리 역할 정하기', 'work_record_file': '첨부 파일을 자료로', 'work_client_form_add': '발주처 양식 등록',
     'team_status': '내 팀', 'team_delegate': '팀원에게 맡기기', 'team_result': '맡긴 일 결과',
     'report_whoami': '주간보고 주차', 'report_list_projects': '주간보고 프로젝트', 'report_get_guidelines': '주간보고 가이드라인',
     'report_get_my_report': '내 주간보고', 'report_save_my_report': '주간보고 초안 저장', 'report_submit_my_report': '주간보고 제출',

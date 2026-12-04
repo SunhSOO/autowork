@@ -1059,6 +1059,79 @@ def export_hwp(cfg, p: Project, doc: str, preset: str | None = None) -> dict:
 VERSION_DIR = "_이전버전"
 SUBMIT_DIR = "03_제출본"
 
+# ================= 발주처 양식 =================
+# 우리가 수주처일 때 발주처가 준 양식(과업지시서·보고서·착수계 양식 등)을 프로젝트마다 따로 모아 둔다.
+# 자료 넣기로 올리면 '과업'이 든 이름은 과업지시서로 읽혀 결정 후보가 생기므로, 양식은 이 폴더에 그대로만 둔다.
+# 대화의 양식에 맞춰 쓰기(work_form_*)는 수주 프로젝트에서 이 양식을 표준양식보다 먼저 쓴다. 바로 쓸 수 있는 것은 .hwpx 뿐.
+CLIENT_FORM_DIR = "00_발주처양식"
+CLIENT_FORM_EXT = {".hwpx", ".hwp", ".hml", ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".txt", ".md"}
+CLIENT_FORM_REMOVED = "_뺀양식"   # 뺀 양식은 지우지 않고 여기로 옮긴다 (되살릴 수 있게)
+CLIENT_FORM_MAX = 30 * 1024 * 1024
+
+
+def client_form_dir(cfg, p: Project) -> Path:
+    return Path(cfg["files_dir"]) / p.name / CLIENT_FORM_DIR
+
+
+def client_form_state(ext: str) -> tuple[bool, str]:
+    """(대화로 바로 양식에 맞춰 쓸 수 있는지, 보여 줄 설명)."""
+    ext = ext.lower()
+    if ext == ".hwpx": return True, "바로 쓸 수 있어요"
+    if ext in (".hwp", ".hml"): return False, "한글에서 「다른 이름으로 저장 → HWPX」로 바꿔 다시 올리면 바로 쓸 수 있어요"
+    return False, "내용 참고용이에요 (양식에 맞춰 쓰려면 한글 hwpx 파일이 필요해요)"
+
+
+def client_forms(cfg, p: Project) -> list[dict]:
+    """등록된 발주처 양식 목록 (최근 것이 위)."""
+    d = client_form_dir(cfg, p)
+    if not d.is_dir():
+        return []
+    out = []
+    for f in sorted((x for x in d.iterdir() if x.is_file() and not x.name.startswith((".", "~$"))), key=lambda x: x.stat().st_mtime, reverse=True):
+        usable, note = client_form_state(f.suffix)
+        out.append({"name": f.name, "file": f"{CLIENT_FORM_DIR}/{f.name}", "ext": f.suffix.lstrip(".").upper(),
+                    "date": dt.date.fromtimestamp(f.stat().st_mtime).isoformat(), "size": f.stat().st_size,
+                    "usable": usable, "note": note})
+    return out
+
+
+def add_client_form(cfg, p: Project, filename: str, data: bytes) -> dict:
+    """발주처 양식 등록. 같은 이름이 있으면 이전 것은 _이전버전 에 보관하고 바꾼다."""
+    name = _local_name(Path(str(filename or "")).name, "")
+    ext = Path(name).suffix.lower()
+    if ext not in CLIENT_FORM_EXT:
+        raise ValueError(f"'{name}'은 양식으로 등록할 수 없는 형식이에요. 한글(hwpx·hwp)·PDF·Word·엑셀·PPT 파일을 올려 주세요.")
+    if not data:
+        raise ValueError(f"'{name}' 파일이 비어 있어요.")
+    if len(data) > CLIENT_FORM_MAX:
+        raise ValueError(f"'{name}'이 너무 커요(30MB까지).")
+    d = client_form_dir(cfg, p).resolve()
+    out = (d / name).resolve()
+    if out.parent != d:
+        raise ValueError("양식 파일 이름이 올바르지 않아요.")
+    d.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=d, prefix=".up-", delete=False) as f:
+        f.write(data)
+    replaced = out.exists()
+    save_version(Path(f.name), out)
+    usable, note = client_form_state(ext)
+    return {"name": name, "file": f"{CLIENT_FORM_DIR}/{name}", "replaced": replaced, "usable": usable, "note": note}
+
+
+def remove_client_form(cfg, p: Project, name: str) -> dict:
+    """양식 빼기: 지우지 않고 00_발주처양식/_뺀양식/ 으로 옮긴다."""
+    d = client_form_dir(cfg, p).resolve()
+    f = (d / Path(str(name or "")).name).resolve()
+    if f.parent != d or not f.is_file():
+        raise ValueError("그 이름의 발주처 양식이 없어요.")
+    keep = d / CLIENT_FORM_REMOVED
+    keep.mkdir(exist_ok=True)
+    dst, i = keep / f.name, 2
+    while dst.exists():
+        dst, i = keep / f"{f.stem}_{i}{f.suffix}", i + 1
+    shutil.move(str(f), str(dst))
+    return {"name": f.name, "kept": f"{CLIENT_FORM_DIR}/{CLIENT_FORM_REMOVED}/{dst.name}"}
+
 
 # 보관된 이전 버전 파일 이름 패턴. 예: '주간보고_20261015-101500.hwpx' (같은 초에 겹치면 -2, -3)
 def _version_re(out: Path) -> re.Pattern:

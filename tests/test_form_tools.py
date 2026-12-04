@@ -129,3 +129,46 @@ def test_company_documents_use_the_blank_standard_form_not_an_attached_contract(
     assert [f['code'] for f in found['forms']] == ['02-1']
     outline = ok(b, 'form_outline', project='발주 양식', standard='02-1')
     assert outline['form'].startswith('02-1') and outline['paragraphs'] > 0
+
+
+def test_client_forms_for_a_contractor_project(env):
+    """수주 프로젝트: 발주처가 준 양식을 「발주처 양식」 칸에 올리고, 대화가 표준양식보다 먼저 그 양식에 쓴다."""
+    import base64
+    app, a, e, *_ = env
+    b = connect(app, e)
+    ok(b, 'create_project', name='수주 양식')
+    assert e.post('/automation/api/project/role', json={'name': '수주 양식', 'role': '수주', 'by': '시험'}).status_code == 200
+    # 아직 없으면 없다고 알려 등록을 권한다
+    none = ok(b, 'list_forms', project='수주 양식', query='착수보고서')
+    assert none['client_forms'] == [] and '발주처 양식이 아직 없어요' in none['client_note']
+    # 화면에서 올리기: hwpx는 바로, hwp는 바꿔야 쓸 수 있다고 알림. 자료(결정 후보)로는 읽지 않는다
+    up = e.post('/automation/api/client-form/add', json={'p': '수주 양식', 'files': [
+        {'filename': '발주처_착수보고서_양식.hwpx', 'data': base64.b64encode(FORM.read_bytes()).decode()},
+        {'filename': '발주처_검수_양식.hwp', 'data': base64.b64encode(b'HWP Document File').decode()},
+        {'filename': '../나쁜.exe', 'data': base64.b64encode(b'x').decode()}]}).json()
+    assert [x['name'] for x in up['added']] == ['발주처_착수보고서_양식.hwpx', '발주처_검수_양식.hwp'] and len(up['failed']) == 1
+    assert 'hwpx로 바꿔야' in up['message']
+    state = e.get('/automation/api/state', params={'p': '수주 양식'}).json()
+    shown = {x['name']: x['usable'] for x in state['client_forms']}
+    assert shown == {'발주처_착수보고서_양식.hwpx': True, '발주처_검수_양식.hwp': False}
+    assert not any(f['folder'].startswith('00_발주처양식') for f in state['files'])   # 일반 파일 목록에는 겹쳐 보이지 않는다
+    assert state['pending'] == []
+    # 대화: 발주처 양식이 먼저, 그 file로 바로 쓴다
+    got = ok(b, 'list_forms', project='수주 양식', query='착수보고서')
+    first = next(x for x in got['client_forms'] if x['usable'])
+    assert first['file'] == '00_발주처양식/발주처_착수보고서_양식.hwpx' and '먼저' in got['client_note'] and got['forms']
+    made = ok(b, 'form_write', project='수주 양식', file=first['file'], name='착수보고서_발주처양식',
+              edits=[{'from': 'p24', 'to': 'p26', 'lines': ['▪ 목적: 발주처 양식 시험']}])
+    assert '그대로 따랐어요' in made['shape_check']
+    # 대화에 첨부한 파일을 발주처 양식으로 등록
+    att = app.state.automation.root / 'files/수주 양식/01_수신원본/2026-12-04_보고서_양식.hwpx'
+    att.parent.mkdir(parents=True, exist_ok=True); att.write_bytes(FORM.read_bytes())
+    reg = ok(b, 'client_form_add', project='수주 양식', file='01_수신원본/2026-12-04_보고서_양식.hwpx')
+    assert reg['name'] == '보고서_양식.hwpx' and reg['usable']
+    # 빼면 지우지 않고 옮겨 둔다
+    gone = e.post('/automation/api/client-form/remove', json={'p': '수주 양식', 'name': '발주처_검수_양식.hwp'}).json()
+    assert gone['kept'].startswith('00_발주처양식/_뺀양식/')
+    assert '발주처_검수_양식.hwp' not in {x['name'] for x in e.get('/automation/api/state', params={'p': '수주 양식'}).json()['client_forms']}
+    # 규칙: 수주 프로젝트는 발주처 양식부터
+    from server import instructions
+    assert 'client_forms' in next(r for r in instructions.RULES if r.startswith('회사 양식'))

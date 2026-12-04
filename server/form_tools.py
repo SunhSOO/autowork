@@ -7,6 +7,7 @@
 결과는 프로젝트의 02_작업본/<이름>.hwpx 에 저장하고, 같은 이름이 있으면 이전 것은 _이전버전 으로 옮긴다.
 """
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -16,8 +17,8 @@ from .automation_tools import PROJECT, file_name, tool
 from .form_writer import Form, FormError
 
 SOURCE = {
-    'file': {'type': 'string', 'description': '프로젝트 폴더 안의 양식 파일 경로(.hwpx). work_list_documents의 files[].file. 예: 01_수신원본/사업계획서_양식.hwpx. '
-             '사용자가 그 파일을 양식으로 쓰라고 가리켰을 때만 쓴다(다른 계약의 완성본을 바탕으로 덮어쓰지 않는다).'},
+    'file': {'type': 'string', 'description': '프로젝트 폴더 안의 양식 파일 경로(.hwpx). 발주처 양식은 work_list_forms의 client_forms[].file(00_발주처양식/…), '
+             '그 밖에는 work_list_documents의 files[].file. 예: 00_발주처양식/착수보고서_양식.hwpx. 첨부·작업본 파일은 사용자가 그 파일을 양식으로 쓰라고 가리켰을 때만 쓴다(다른 계약의 완성본을 바탕으로 덮어쓰지 않는다).'},
     'standard': {'type': 'string', 'description': '표준용역체계 양식 번호. work_list_forms의 code. 예: 02-1(과업지시서), 02-8(용역계약서). '
                  '과업지시서·계약서·착수계·검수조서 같은 회사 문서는 이것으로 빈 표준양식에 쓴다.'},
 }
@@ -66,7 +67,7 @@ def _fields(w, path):
 
 @tool('work_form_outline', '양식(한글 hwpx)에 맞춰 문서를 쓰기 전에 양식 구조를 봅니다: 부호(□ ○ - ※ 1. 가. …)별 문단 모양, 문단 번호가 붙은 본문·표 칸, 값을 채울 칸(fields). '
       '사용자가 "이 양식에 맞춰 써 줘"라고 하면 이것부터 부르고, 내용을 정한 뒤 work_form_write로 씁니다. '
-      '과업지시서·계약서처럼 회사 문서를 "우리 양식으로" 쓰라고 하면 work_list_forms로 찾은 standard(표준양식 번호)를 씁니다.',
+      '과업지시서·계약서처럼 회사 문서를 쓰라고 하면 work_list_forms(project 포함)로 찾습니다: 수주 프로젝트에 발주처 양식(client_forms)이 있으면 그 file, 없으면 standard(표준양식 번호).',
       {'project': PROJECT, **SOURCE}, ['project'])
 def form_outline(ctx, a):
     name = ctx.project(a)
@@ -125,7 +126,10 @@ def form_write(ctx, a):
             target = ctx.runtime.file(w, p, f'02_작업본/{stem}.hwpx')
             kept = w.core.save_version(tmp, target)
         left = Form(target.read_bytes()).leftovers()
-        return {'message': f"'{label}' 양식으로 {stem}.hwpx를 만들었습니다." + (f' 이전 파일 {kept}개는 보관했습니다.' if kept else ''),
+        lines = sum(r['lines'] for r in report)
+        shape = (f'새로 쓴 {lines}줄 모두 양식에서 같은 부호를 쓴 문단의 들여쓰기·내어쓰기·글꼴·글자 크기를 그대로 따랐어요.' if not unknown else
+                 f'새로 쓴 {lines}줄 중 양식에 없는 부호({" ".join(unknown)})를 쓴 줄은 부호 없는 문단 모양을 따랐어요. 양식에 있는 부호로 바꿔 다시 쓰면 모양이 맞아요.')
+        return {'message': f"'{label}' 양식으로 {stem}.hwpx를 만들었습니다." + (f' 이전 파일 {kept}개는 보관했습니다.' if kept else ''), 'shape_check': shape,
                 'download': ctx.download(name, f'02_작업본/{stem}.hwpx'), 'file': f'02_작업본/{stem}.hwpx', 'edits': report,
                 **({'filled_fields': filled} if filled else {}),
                 **({'unknown_symbols': f"양식에 없는 부호라 글자로 남겼어요: {' '.join(unknown)}"} if unknown else {}),
@@ -158,3 +162,26 @@ def _json(d, fields):
     path = Path(d) / 'fields.json'
     path.write_text(json.dumps({str(k): str(v) for k, v in fields.items()}, ensure_ascii=False), encoding='utf-8')
     return path
+
+
+@tool('work_client_form_add', '프로젝트 폴더에 있는 파일(대화창에 첨부한 파일 등)을 그 프로젝트의 「발주처 양식」으로 등록합니다(00_발주처양식에 복사). '
+      '수주 프로젝트에서 발주처가 준 양식이라고 사용자가 말했을 때 부릅니다. 자료(메일과 기록)로는 읽지 않습니다.',
+      {'project': PROJECT, 'file': {'type': 'string', 'description': '프로젝트 폴더 안 경로. 예: 01_수신원본/2026-12-04_착수보고서_양식.hwpx'},
+       'name': {'type': 'string', 'maxLength': 120, 'description': '등록할 이름(확장자 포함, 비우면 원래 이름에서 앞의 날짜를 뺀 것)'}},
+      ['project', 'file'], write=True)
+def client_form_add(ctx, a):
+    name = ctx.project(a)
+    def run(w):
+        if w.core.vault_readonly(w.CFG): raise HTTPException(403, '조회 전용에서는 양식을 등록할 수 없습니다.')
+        p = ctx.runtime.project(w, name)
+        path = ctx.runtime.file(w, p, a['file'].replace('\\', '/'))
+        if not path.is_file(): raise HTTPException(404, '파일이 없습니다. 첨부 줄의 경로를 확인하세요.')
+        shown = (a.get('name') or '').strip() or re.sub(r'^\d{4}-\d{2}-\d{2}_', '', path.name)
+        if not Path(shown).suffix: shown += path.suffix
+        try:
+            r = w.core.add_client_form(w.CFG, p, shown, path.read_bytes())
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        return {'message': f"「{r['name']}」을 발주처 양식으로 {'바꿔 ' if r['replaced'] else ''}등록했어요. {r['note']}.", **r,
+                'screen': f'[문서 작성](ilbom:docs?p={name})'}
+    return ctx.locked(run)

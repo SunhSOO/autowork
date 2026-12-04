@@ -51,7 +51,14 @@ async function ag(path,method='GET',body,quiet){
   .ag-preset{border:1px solid var(--ln2);border-radius:8px;padding:12px 14px;background:#fff;text-align:left;cursor:pointer;font:inherit}.ag-preset:hover{border-color:var(--ac);background:#faf9fd}
   .ag-preset b{font-size:14px}.ag-preset div{font-size:12px;color:var(--mu);margin-top:4px}
   .ag-empty{padding:22px;text-align:center;color:var(--mu);border:1px dashed var(--ln2);border-radius:8px}
-  #agMain table tr.click{cursor:pointer}#agMain table tr.click:hover td{background:var(--row)}`;
+  #agMain table tr.click{cursor:pointer}#agMain table tr.click:hover td{background:var(--row)}#agMain table tr.click:focus-visible td{outline:2px solid var(--ac);outline-offset:-2px}
+  #agMain table tr.sub td{background:#fcfbfe}#agMain table tr.sub td:nth-child(3){padding-left:26px}
+  .ag-why{font-size:12px;color:#7a4b00;background:#fff4e5;border-radius:6px;padding:8px 10px;margin-bottom:10px;line-height:1.6}
+  .ag-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 12px;counter-reset:st}.ag-steps div{background:var(--row);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.55}
+  .ag-steps div::before{counter-increment:st;content:counter(st);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ac);color:#fff;font-size:11.5px;font-weight:700;margin-right:6px}
+  .ag-warn{font-size:12px;color:#a86b12;background:#fff4e5;border-radius:12px;padding:3px 10px}
+  @media(max-width:640px){.ag-teams{grid-template-columns:1fr}.ag-steps{grid-template-columns:1fr}#agMain table th:nth-child(4),#agMain table td:nth-child(4),#agMain table th:nth-child(6),#agMain table td:nth-child(6){display:none}}
+  @media(prefers-reduced-motion:reduce){.ag-st.running::before{animation:none}}`;
   document.head.appendChild(st);
 })();
 const companyGo=go;
@@ -67,6 +74,7 @@ go=function(t,wk){
   AGTIMER=setInterval(()=>{if(TAB!=='agents'||document.hidden)return;AGTICK++;if(agOpen()||AGTICK%6===0)agLoad();},5000);
 };
 const agOpen=()=>!!AG?.tasks?.some(x=>x.status==='waiting'||x.status==='running');
+setInterval(()=>{if(TAB!=='agents'&&!document.hidden&&typeof CHATOPEN!=='undefined'&&CHATOPEN&&agOpen())agLoad();},8000);
 const companySetTop=setTop;
 setTop=function(mode){
   const day=$('#today')?.closest('label');if(day)day.style.display=TAB==='agents'?'none':'';
@@ -93,32 +101,61 @@ async function agLoad(fresh){
   // 처리 중이던 일이 끝나면 알린다.
   if(before.size){const ended=AG.tasks.filter(x=>['waiting','running'].includes(before.get(x.id))&&['done','error'].includes(x.status));
     if(ended.length)toast(ended.length===1?`#${ended[0].id} ${ended[0].title} — ${ended[0].status==='done'?'끝났어요':'처리하지 못했어요'}`:`맡긴 일 ${ended.length}건이 끝났어요`,ended.some(x=>x.status==='error'));}
+  if(typeof cxDrawTaskN==='function'){cxDrawTaskN();if(typeof CXTAB!=='undefined'&&CXTAB==='tasks'&&typeof cxDrawList==='function')cxDrawList();}
   if(TAB!=='agents')return;
   if(fresh||!$('#agTasks'))agRender();else agRenderTasks();
 }
 // 이 PC에서 쓸 수 있는 AI (연결 프로그램이 알려 준 것). 준비 안 된 AI의 일은 그 AI가 준비된 PC가 켜질 때까지 기다린다.
 const agEng=k=>(AG?.engines||[]).find(e=>e.key===k)||{key:k,name:k,help:''};
 const agReady=k=>!!AG?.pc_engines?.[k];
+// 오피스의 창(.ag-ov): 대화상자로 알리고, Esc로 닫고, 닫으면 누른 단추로 포커스를 돌려준다.
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(!(n instanceof HTMLElement)||!n.classList.contains('ag-ov'))return;
+  const back=document.activeElement;const box=n.querySelector('.ag-box');box?.setAttribute('role','dialog');box?.setAttribute('aria-modal','true');
+  const h=box?.querySelector('h3');if(h){h.id=h.id||'agdlg'+Date.now();box.setAttribute('aria-labelledby',h.id);}
+  const key=e=>{if(e.key==='Escape'&&document.body.contains(n)){e.stopPropagation();n.remove();}};document.addEventListener('keydown',key,true);
+  new MutationObserver((_,o)=>{if(!document.body.contains(n)){o.disconnect();document.removeEventListener('keydown',key,true);back?.focus?.();}}).observe(document.body,{childList:true});
+  if(!n.contains(document.activeElement))setTimeout(()=>(n.querySelector('input,textarea,select,button.pri,button'))?.focus(),0);}))).observe(document.body,{childList:true});
 const agMembers=()=>AG.teams.flatMap(t=>t.agents.map(a=>({...a,team:t.name})));
 const agFind=id=>id===AG.lead.id?AG.lead:agMembers().find(x=>x.id===id);
+// 팀이 실제로 쓰는 AI(대표·팀원) 중 이 PC에서 못 쓰는 것
+const agMissing=()=>{const used={};[AG.lead,...AG.teams.flatMap(t=>t.agents)].forEach(a=>{const k=a.engine||'claude';if(!agReady(k))used[k]=(used[k]||0)+1;});return Object.entries(used);};
 const agPc=()=>AG?.pc_ready
-  ?`<span class="ag-pc on">● 내 PC 연결됨</span>${(AG.engines||[]).map(e=>`<span class="ag-eng ${agReady(e.key)?'on':''}" title="${esc(agReady(e.key)?'이 PC에서 쓸 수 있어요':'준비 필요: '+e.help)}">${agReady(e.key)?'✔':'✕'} ${esc(e.name)}</span>`).join('')}`
+  ?`<span class="ag-pc on">● 내 PC 연결됨</span>${agMissing().map(([k,n])=>`<span class="ag-warn" title="${esc(agEng(k).help||'')}">⚠ ${n}명이 쓰는 ${esc(agEng(k).name)}를 이 PC에서 아직 못 써요</span>`).join('')}`
   :'<span class="ag-pc" title="연결 프로그램을 실행하면 이 PC에서 처리돼요">○ 내 PC 꺼짐 — 맡긴 일은 PC가 켜지면 처리돼요</span> <a href="#" onclick="go(\'weekly\',\'nav-account\');return false">연결하기</a>';
 // 팀원 AI 표시는 대표와 다르거나 이 PC에서 못 쓸 때만(대부분 같은 AI라 매번 붙이면 군더더기)
 const agBadge=(a,lead)=>{const k=a.engine||'claude';if(!lead&&k===((AG.lead||{}).engine||'claude')&&agReady(k))return '';return `<span class="ag-eng sel ${agReady(k)?'on':'off'}" title="${esc(agReady(k)?'이 PC에서 처리돼요':'이 PC에서 아직 못 써요: '+agEng(k).help)}">${esc(agEng(k).name)}</span>`;};
-const agEngineField=v=>({name:'engine',label:'AI',type:'select',value:v||'claude',options:(AG.engines||[]).map(e=>[e.key,e.name+(agReady(e.key)?' — 이 PC에서 사용 가능':' — 준비 필요 ('+e.help+')')])});
+const agEngineField=v=>({name:'engine',label:'AI',type:'select',value:v||'claude',options:(AG.engines||[]).map(e=>[e.key,e.name+(agReady(e.key)?' — 사용 가능':' — 이 PC에 설치 필요')]),
+  help:(AG.engines||[]).filter(e=>!agReady(e.key)&&e.help).map(e=>`${e.name}: ${e.help}`).join(' · ')});
+// 결과가 없는 일: 지금 왜 기다리는지 한 줄로
+function agWhy(t){
+  if(t.status==='waiting'){if(!AG.pc_ready)return '내 PC가 꺼져 있어 기다리는 중이에요. 연결 프로그램을 켜면 바로 시작해요.';
+    if(!agReady(t.engine||'claude'))return `이 일은 ${agEng(t.engine||'claude').name}로 처리하는데, 이 PC에서는 아직 못 써요. 팀원 설정에서 AI를 바꾸거나 그 AI를 설치하세요.`;
+    return '차례를 기다리고 있어요. 앞의 일이 끝나면 곧 시작해요.';}
+  if(t.status==='running'){const m=Math.max(0,Math.round((Date.now()/1000-(t.updated||t.created))/60));return `${m}분째 작업 중이에요. 15분이 넘으면 실패로 바뀌어요.`;}
+  if(t.status==='error')return '처리하지 못했어요. 「다시 맡기기」로 다시 보낼 수 있어요.';
+  if(t.status==='canceled')return '취소한 일이에요.';
+  return '';
+}
 const AG_EXAMPLES=['이번 주 마감·기한 초과 작업을 위험 순으로 정리해 줘','오늘 회의록을 결정·할 일·담당으로 요약해 문서 초안으로 등록해 줘',
   '검토 대기 변경 후보마다 근거와 영향 받는 작업을 정리해 줘','이번 주 내 주간보고 초안을 써 줘','최종보고서 초안이 확정된 결정과 맞는지 검토해 줘'];
 function agRenderTasks(){const el=$('#agTasks');if(el)el.innerHTML=agTasksHtml();}
 function agTasksHtml(){
-  const tk=AG.tasks.filter(x=>AGFILTER==='all'||x.status===AGFILTER);
+  const all=AG.tasks, inView=x=>AGFILTER==='all'||x.status===AGFILTER;
   const when=s=>{const d=new Date(s*1000);return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
-  const origin={web:'화면',chat:'대화',lead:'대표가 나눔'};
-  return `<div class="ag-sec"><h3>맡긴 일</h3><div class="ag-tabs">${[['all','전체'],['waiting','대기'],['running','작업 중'],['done','완료'],['error','실패']].map(([k,v])=>`<button class="${AGFILTER===k?'on':''}" onclick="AGFILTER='${k}';agRenderTasks()">${v} ${k==='all'?AG.tasks.length:AG.tasks.filter(x=>x.status===k).length}</button>`).join('')}</div></div>
-  ${tk.length?`<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>번호</th><th>에이전트</th><th>맡긴 일</th><th>프로젝트</th><th>상태</th><th>맡긴 곳</th><th>시각</th><th></th></tr></thead><tbody>
-    ${tk.map(x=>`<tr class="${x.result?'click':''}" ${x.result?`onclick="agResult(${x.id})" title="결과 보기"`:''}><td>#${x.id}</td><td>${esc(x.agent)}</td><td>${esc(x.title)}</td><td>${esc(x.project||'')}</td><td><span class="ag-st ${x.status}">${esc(x.status_label)}</span></td><td>${origin[x.origin]||''}</td><td>${when(x.updated)}</td>
-      <td style="white-space:nowrap" onclick="event.stopPropagation()">${x.result?`<button class="btn sm" onclick="agResult(${x.id})">결과 보기</button>`:''}${x.status==='waiting'?` <button class="btn sm warn" onclick="agCancel(${x.id})">취소</button>`:''}${x.status==='running'?` <button class="btn sm warn" onclick="agCancel(${x.id},true)">중지</button>`:''}${x.status==='error'||x.status==='canceled'?` <button class="btn sm" onclick="agRetry(${x.id})">다시 맡기기</button>`:''}</td></tr>`).join('')}</tbody></table></div>`
-    :'<div class="ag-empty">맡긴 일이 없어요. 대화창 입력칸 아래 <b>맡겨 두기</b>를 고르고 보내거나, 대표에게 「○○팀에 맡겨 줘」라고 말해 보세요.</div>'}`;
+  const origin={web:'직접 맡김',chat:'연결 대화에서',lead:'대표가 나눔'};
+  const who=x=>x.agent_id===AG.lead.id?'대표 에이전트':x.agent;
+  const ids=new Set(all.map(x=>x.id));
+  const kids=id=>all.filter(x=>x.parent_id===id);
+  // 부모가 목록에 있으면 부모 아래에 붙인다. 필터는 부모·자식 중 하나라도 맞으면 묶음째 보인다.
+  const tops=all.filter(x=>!x.parent_id||!ids.has(x.parent_id)).filter(x=>inView(x)||kids(x.id).some(inView));
+  const row=(x,sub)=>{const k=sub?[]:kids(x.id),busy=k.filter(y=>y.status==='waiting'||y.status==='running').length,why=agWhy(x);
+    return `<tr class="click${sub?' sub':''}" tabindex="0" onclick="agResult(${x.id})" onkeydown="if(event.key==='Enter')agResult(${x.id})" title="${esc(origin[x.origin]||'')} · 눌러서 자세히"><td>#${x.id}</td><td>${esc(who(x))}</td><td>${sub?'└ ':''}${esc(x.title)}</td><td>${esc(x.project||'')}</td>
+      <td><span class="ag-st ${x.status}" title="${esc(why)}">${esc(x.status_label)}</span>${busy?` <span class="muted" style="font-size:11.5px">팀원 일 ${busy}건 진행 중</span>`:''}</td><td>${when(x.updated)}</td>
+      <td style="white-space:nowrap" onclick="event.stopPropagation()">${x.result?`<button class="btn sm" onclick="agResult(${x.id})">결과 보기</button>`:''}${x.status==='waiting'?` <button class="btn sm warn" onclick="agCancel(${x.id})">취소</button>`:''}${x.status==='running'?` <button class="btn sm warn" onclick="agCancel(${x.id},true)">중지</button>`:''}${x.status==='error'||x.status==='canceled'?` <button class="btn sm" onclick="agRetry(${x.id})">다시 맡기기</button>`:''}</td></tr>`+k.map(y=>row(y,true)).join('');};
+  return `<div class="ag-sec"><h3>맡긴 일</h3><div class="ag-tabs" role="group" aria-label="상태로 거르기">${[['all','전체'],['waiting','대기'],['running','작업 중'],['done','완료'],['error','실패']].map(([k,v])=>`<button class="${AGFILTER===k?'on':''}" aria-pressed="${AGFILTER===k}" onclick="AGFILTER='${k}';agRenderTasks()">${v} ${k==='all'?all.length:all.filter(x=>x.status===k).length}</button>`).join('')}</div></div>
+  ${tops.length?`<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>번호</th><th>맡은 에이전트</th><th>맡긴 일</th><th>프로젝트</th><th>상태</th><th>시각</th><th></th></tr></thead><tbody>
+    ${tops.map(x=>row(x,false)).join('')}</tbody></table></div>`
+    :`<div class="ag-empty">${all.length?'이 상태의 일이 없어요.':'아직 맡긴 일이 없어요. 위의 <b>일 맡기기</b>를 누르거나, 대화창 입력칸 아래 <b>맡겨 두기</b>를 고르고 보내 보세요.'}</div>`}`;
 }
 function agRender(){
   const L=AG.lead,teams=AG.teams;
@@ -129,15 +166,17 @@ function agRender(){
     <div class="who"><b style="font-size:15px">대표 에이전트</b>${/의 대표$/.test(L.name)?'':` <span class="muted">· ${esc(L.name)}</span>`} ${agBadge(L,true)}
       <div class="muted" style="font-size:12.5px;margin-top:2px">${L.instructions?esc(L.instructions):'오른쪽 아래 대화창에서도 이 대표가 응대해요.'}</div></div>
     <button class="btn sm" onclick="agLeadEdit()">대표 설정</button></div>
-    <div class="ag-tochat"><p>일은 오른쪽 아래 <b>대화창</b>에서 맡겨요. 입력칸 아래에서 <b>맡겨 두기</b>를 고르고 보내면 대표 에이전트(또는 고른 팀원)가 뒤에서 처리하고, 결과는 아래 「맡긴 일」과 대화창의 「맡긴 일」 탭에 남아요. 주고받으며 하려면 <b>바로 답</b>으로 보내요.</p></div>
-    <div class="ft"><span class="sp"></span><button class="btn sm" onclick="agOpenChat('', '', 'chat')">대화창에서 묻기</button><button class="btn sm pri" onclick="agOpenChat()">대화창에서 맡기기</button></div>
-    <div class="ag-chips">${AG_EXAMPLES.map(x=>`<button onclick="agOpenChat(this.textContent)" title="대화창에 맡길 일로 넣어요">${esc(x)}</button>`).join('')}</div></div>
-  <div class="ag-sec"><h3>분야별 팀 <span class="muted" style="font-weight:400;font-size:13px">${teams.length}팀 · 팀원 ${teams.reduce((n,t)=>n+t.agents.length,0)}명</span></h3>
+    <div class="ag-steps"><div>대화창에서 <b>맡겨 두기</b>를 고르고 할 일을 적어 보내요. 바로 답이 필요하면 그냥 물어보면 돼요.</div>
+      <div>대표가 직접 하거나 팀원에게 나눠 맡겨요. 일은 <b>내 PC</b>가 켜져 있을 때 차례로 처리돼요.</div>
+      <div>끝나면 <b>알림</b>이 오고, 결과는 아래 「맡긴 일」에 남아요.</div></div>
+    <div class="ft"><span class="muted" style="font-size:12.5px">예) 이번 주 마감·기한 초과 작업을 위험 순으로 정리해 줘</span><span class="sp"></span><button class="btn pri" onclick="agOpenChat()">일 맡기기</button></div></div>
+  <div class="ag-sec"><div><h3>분야별 팀 <span class="muted" style="font-weight:400;font-size:13px">${teams.length}팀 · 팀원 ${teams.reduce((n,t)=>n+t.agents.length,0)}명</span></h3>
+    ${teams.length?'':'<div class="muted" style="font-size:12.5px;margin-top:4px">팀이 없어도 대표 혼자 일할 수 있어요. 분야별로 나눠 맡기고 싶을 때 추천 팀을 더하세요.</div>'}</div>
     ${teams.length?'<button class="btn sm pri" onclick="agTeamNew()">+ 팀 만들기</button>':''}</div>
   ${teams.length?`<div class="ag-teams">${teams.map(t=>`<div class="card ag-team"><div class="hd"><h3>${esc(t.name)} ${t.field?`<span class="badge purple" style="font-size:11px;vertical-align:2px">${esc(t.field)}</span>`:''}</h3>
       <button class="btn sm" onclick="agTeamEdit(${t.id})">팀 설정</button></div>
     ${t.description?`<div class="desc">${esc(t.description)}</div>`:''}
-    ${t.agents.map(a=>`<div class="ag-mem"><div class="ag-av sm">${esc(a.name.slice(0,1))}</div><div class="t"><b>${esc(a.name)}</b> <span class="badge ${a.can_write?'orange':'gray'}">${a.can_write?'기록까지':'읽기만'}</span> ${agBadge(a)}${a.open_tasks?` <span class="ag-st running">맡은 일 ${a.open_tasks}</span>`:''}
+    ${t.agents.map(a=>`<div class="ag-mem"><div class="ag-av sm">${esc(a.name.slice(0,1))}</div><div class="t"><b>${esc(a.name)}</b> <span class="badge ${a.can_write?'orange':'gray'}" title="${a.can_write?'작업 메모·문서 초안까지 남겨요':'조회만 해요'}">${a.can_write?'메모·초안까지':'보기만'}</span> ${agBadge(a)}${a.open_tasks?` <span class="ag-st running">맡은 일 ${a.open_tasks}</span>`:''}
       <div title="${esc(a.role||'')}">${esc(a.role||'역할 없음')}</div></div><div class="acts"><button class="btn sm pri" onclick="agPick(${a.id})">맡기기</button><button class="btn sm" onclick="agMemEdit(${t.id},${a.id})">설정</button></div></div>`).join('')||'<div class="muted" style="font-size:13px;padding:8px 0">아직 팀원이 없어요.</div>'}
     <div style="margin-top:8px"><button class="btn sm" onclick="agMemEdit(${t.id})">+ 팀원 추가</button></div></div>`).join('')}</div>`
     :`<div class="card"><b>추천 팀으로 시작하기</b> <span class="muted" style="font-size:12.5px">누르면 팀원과 역할이 채워진 팀이 생겨요. 이름·역할은 나중에 마음대로 고쳐요.</span>
@@ -145,12 +184,12 @@ function agRender(){
       <div style="margin-top:10px"><button class="btn sm" onclick="agTeamEdit()">빈 팀 직접 만들기</button></div></div>`}
   <div id="agTasks">${agTasksHtml()}</div>`;
 }
-const agPresetCards=()=>AG.presets.map(p=>`<button class="ag-preset" onclick="agPresetAdd('${esc(p.key)}')"><b>${esc(p.name)}</b> <span class="badge purple" style="font-size:11px">${esc(p.field)}</span><div>${esc(p.description)}</div><div>팀원 ${p.members}명</div></button>`).join('');
+const agPresetCards=()=>AG.presets.map(p=>{const has=AG.teams.some(t=>t.name===p.name);return `<button class="ag-preset" ${has?'disabled style="opacity:.55;cursor:default"':''} onclick="agPresetAdd('${esc(p.key)}')"><b>${esc(p.name)}</b> <span class="badge purple" style="font-size:11px">${esc(p.field)}</span><div>${esc(p.description)}</div><div>${has?'이미 있어요':`팀원 ${p.members}명`}</div></button>`;}).join('');
 // 간단한 입력 창. del: 왼쪽 아래 빨간 단추(지우기·빼기)
 function agForm(title,fields,submit,okText='저장',del){
   const ov=document.createElement('div');ov.className='ag-ov';
   ov.innerHTML=`<form class="ag-box"><h3>${esc(title)}</h3>${fields.map(f=>f.type==='check'?`<label class="ck"><input type="checkbox" name="${f.name}" ${f.value?'checked':''}> ${esc(f.label)}</label>${f.help?`<div class="muted" style="font-size:12px">${esc(f.help)}</div>`:''}`
-    :f.type==='select'?`<label>${esc(f.label)}</label><select name="${f.name}">${f.options.map(o=>`<option value="${esc(o[0])}" ${o[0]===f.value?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`
+    :f.type==='select'?`<label>${esc(f.label)}</label><select name="${f.name}">${f.options.map(o=>`<option value="${esc(o[0])}" ${o[0]===f.value?'selected':''}>${esc(o[1])}</option>`).join('')}</select>${f.help?`<div class="muted" style="font-size:12px;margin-top:4px">${esc(f.help)}</div>`:''}`
     :`<label>${esc(f.label)}</label>${f.type==='area'?`<textarea name="${f.name}" placeholder="${esc(f.ph||'')}" ${f.req?'required':''}>${esc(f.value||'')}</textarea>`:`<input type="text" name="${f.name}" value="${esc(f.value||'')}" placeholder="${esc(f.ph||'')}" ${f.req?'required':''} maxlength="${f.max||80}">`}${f.help?`<div class="muted" style="font-size:12px;margin-top:4px">${esc(f.help)}</div>`:''}`).join('')}
     <div class="ft">${del?`<button type="button" class="btn warn del" data-del>${esc(del.label)}</button>`:''}<button type="button" class="btn" data-x>취소</button><button class="btn pri">${esc(okText)}</button></div></form>`;
   const close=()=>ov.remove();ov.querySelector('[data-x]').onclick=close;ov.onclick=e=>{if(e.target===ov)close();};
@@ -207,15 +246,17 @@ function agAsk(id){agPick(id);}   // 예전 이름
 function agExample(b){agOpenChat(b.textContent);}
 async function agRetry(id){const t=await ag('/tasks/'+id);agOpenChat(t.request||'',t.agent_id,'task',t.project&&AGPROJ.includes(t.project)?t.project:'');}
 async function agResult(id){const t=await ag('/tasks/'+id);const ov=document.createElement('div');ov.className='ag-ov';
-  ov.innerHTML=`<div class="ag-box" style="width:min(760px,94vw)"><h3>#${t.id} ${esc(t.title)}</h3><div class="muted" style="font-size:12.5px;margin-bottom:10px">${esc(t.agent)} · ${esc(t.project||'')} · ${esc(t.status_label)}</div>
+  ov.innerHTML=`<div class="ag-box" style="width:min(760px,94vw)"><h3>#${t.id} ${esc(t.title)}</h3><div class="muted" style="font-size:12.5px;margin-bottom:10px">${esc(t.agent_id===AG?.lead?.id?'대표 에이전트':t.agent)} · ${esc(t.project||'')} · ${esc(t.status_label)}</div>${!t.result&&agWhy(t)?`<div class="ag-why">${esc(agWhy(t))}</div>`:''}
   <details style="margin-bottom:10px"><summary class="muted" style="cursor:pointer;font-size:12.5px">맡긴 내용</summary><div class="ag-res" style="margin-top:6px">${esc(t.request)}</div></details>
   <div class="ag-res msg a" style="white-space:normal">${t.result?(typeof chatMd==='function'?chatMd(t.result):esc(t.result)):'(아직 결과가 없어요)'}</div>
-  <div class="ft">${t.result?'<button class="btn" data-copy>결과 복사</button><button class="btn" data-chat title="이 결과를 대화창에 붙여 이어서 물어봐요">대화로 이어 가기</button>':''}<button class="btn pri" data-x>닫기</button></div></div>`;
+  <div class="ft">${t.status==='waiting'?`<button class="btn warn" data-cancel>취소</button>`:''}${t.status==='error'||t.status==='canceled'?`<button class="btn" data-retry>다시 맡기기</button>`:''}${t.result?'<button class="btn" data-copy>결과 복사</button><button class="btn" data-chat title="이 결과를 대화창에 붙여 이어서 물어봐요">대화로 이어 가기</button>':''}<button class="btn pri" data-x>닫기</button></div></div>`;
+  ov.querySelector('[data-cancel]')?.addEventListener('click',()=>{ov.remove();agCancel(t.id);});
+  ov.querySelector('[data-retry]')?.addEventListener('click',()=>{ov.remove();agRetry(t.id);});
   ov.onclick=e=>{if(e.target===ov||e.target.dataset.x!==undefined)ov.remove();};
   // 회사 서버는 http라 navigator.clipboard가 없다. copyText는 그때 다른 방법으로 복사한다.
   ov.querySelector('[data-copy]')?.addEventListener('click',()=>copyText(t.result,'결과를 복사했어요.'));
   // 결과 전문은 대표가 team_result 도구로 읽는다(붙여 넣으면 길이 제한에 잘린다).
-  ov.querySelector('[data-chat]')?.addEventListener('click',()=>{ov.remove();if(!$('#proj')?.value)return toast('대화할 프로젝트를 먼저 고르세요.',true);openChat();const q=$('#chatQ');if(q){q.value=`#${t.id} 결과를 이어서 봐 줘. `;q.focus();}});
+  ov.querySelector('[data-chat]')?.addEventListener('click',()=>{ov.remove();openChat();if(typeof cxMode==='function')cxMode('chat');const q=$('#chatQ');if(q){q.value=`#${t.id} 결과를 이어서 봐 줘. `;q.focus();}});
   document.body.appendChild(ov);}
 async function agCancel(id,running){
   if(running&&!await uiConfirm(`#${id} 일을 중지할까요?`))return;
