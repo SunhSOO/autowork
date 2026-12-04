@@ -106,3 +106,11 @@ def test_weekdays_in_answers_follow_the_calendar():
     t = dt.date(2026, 12, 3)
     assert local_ai.fix_days('12-12(금) 마감, 12-15(월) 시작, 01-16(토), 2026-12-03(수)', t) == '12-12(토) 마감, 12-15(화) 시작, 01-16(토), 2026-12-03(목)'
     assert local_ai.fix_days('13-40(월)', t) == '13-40(월)'
+
+
+def test_manual_endpoint_serves_the_manual_to_signed_in_users(env):
+    app, a, *_ = env
+    t = a.get('/api/manual').json()['text']
+    assert '## ' in t and '받은 자료함' in t and '발주처 양식' in t
+    from test_app import client
+    assert client(app).get('/api/manual').status_code == 401

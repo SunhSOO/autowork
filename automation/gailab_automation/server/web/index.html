@@ -38,7 +38,13 @@ details.more .menu label{font-size:12px;color:var(--mu)}details.more .menu .warn
 body.tab-weekly #chatFab{bottom:96px}#main{padding-bottom:96px}
 .bell i{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--wa);display:none}.bell.has i{display:block}
 .bell i.n{width:auto;height:auto;min-width:16px;top:0;right:0;padding:0 4px;border-radius:9px;color:#fff;font:700 10.5px/16px system-ui,sans-serif;font-style:normal;text-align:center}
-.newwrap{position:relative;margin:8px 0 4px}.newbtn{width:100%;justify-content:center}
+.newwrap{position:relative;margin:8px 0 4px}
+.appsw{border:0;background:none;font:inherit;font-weight:700;font-size:15px;color:var(--tx);cursor:pointer;padding:5px 8px;border-radius:6px;display:flex;align-items:center;gap:4px;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis}.appsw:hover,.appsw[aria-expanded="true"]{background:var(--ac-bg);color:var(--ac)}
+.apppop{position:fixed;z-index:70;background:var(--card);border:1px solid var(--ln);border-radius:10px;box-shadow:0 14px 40px #1b163526;padding:4px;min-width:240px;max-height:70vh;overflow:auto}
+.apppop .gh{font-size:11.5px;color:var(--mu);padding:8px 10px 2px}.apppop button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:8px 10px;font:inherit;font-size:13.5px;color:inherit;cursor:pointer}.apppop button:hover,.apppop button:focus{background:var(--row)}.apppop button.cur{font-weight:700;color:var(--ac)}
+.navsub{margin:0 0 4px 34px;display:grid;gap:1px}.navsub[hidden]{display:none}.navsub button{padding:5px 9px;font-size:13px;color:var(--mu)}.navsub button.on{color:var(--ac);font-weight:700;background:var(--ac-bg)}.navsub .n{margin-left:auto;font-size:12px}
+.revtabs{display:inline-flex;border:1px solid var(--ln2);border-radius:6px;overflow:hidden;margin:2px 0 14px}.revtabs button{border:0;background:#fff;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}.revtabs button.on{background:var(--ac);color:#fff}
+.mdoc{line-height:1.7;font-size:14px}.mdoc .ch{font-weight:700;font-size:16px;margin:18px 0 6px}.newbtn{width:100%;justify-content:center}
 .newpop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:70;background:var(--card);border:1px solid var(--ln);border-radius:10px;box-shadow:0 14px 40px #1b163526;padding:4px}
 .newpop button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:8px 10px;font:inherit;font-size:13px;color:inherit;cursor:pointer}.newpop button:hover,.newpop button:focus{background:var(--row)}.newpop small{display:block;color:var(--mu);font-size:11.5px}
 select,input[type=date],input[type=text],input[type=password],textarea{background:var(--card);border:1px solid var(--ln2);border-radius:6px;padding:6px 10px;font-size:13px}
@@ -310,6 +316,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-thisweek"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 2v6M16 2v6M4 10h16"/><path d="m8.5 15 2 2 4-4"/></svg><span class="lb">이번 주 보고</span></button>
     <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
     <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
+    <div class="navsub" id="navRevSub"><button onclick="revTab('wait')" data-rt="wait">대기<span class="n" id="cntRevWait"></span></button><button onclick="revTab('done')" data-rt="done">확정됨<span class="n" id="cntRevDone"></span></button></div>
     <button data-tab="code"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></svg><span class="lb">개발 구조</span><span class="cnt" id="cntCode"></span></button>
     <button data-tab="ai"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/><path d="m17 6 2 2 3-4"/></svg><span class="lb">AI 평가</span></button>
     <div class="nav-lbl nav-sec wk-only" hidden id="navMine">내 업무</div>
@@ -321,12 +328,14 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <button data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8 11 16M16.5 8 13 16M8.5 6h7"/></svg><span class="lb">연결 설정</span><span class="dotrow" id="conn"></span></button>
     <div class="nav-sep"></div>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-account"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lb">내 정보 · AI 연결</span></button>
+    <button onclick="openManual()" title="일봄 사용 설명서를 열어요"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h6"/></svg><span class="lb">사용 설명서</span></button>
     <div class="foot"><div id="members"></div><div id="modeHint"></div></div>
     <div class="profile" id="profile"></div>
   </nav>
   <div class="mainwrap">
     <header class="top">
       <button class="iconbtn mtoggle" onclick="$('#nav').classList.toggle('open')" aria-label="메뉴"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="appsw" id="appSw" aria-haspopup="true" aria-expanded="false" onclick="appMenu(event)" title="다른 프로젝트·주간보고·에이전트 오피스로 바꿔요"><span id="appSwLb">일봄</span> ▾</button>
       <div class="tcrumb" id="tcrumb"></div>
       <div class="sp"></div>
       <span class="mode" id="tmode"></span>
@@ -558,6 +567,7 @@ async function load(){
   const sel = $('#proj'), cur = sel.value || S.project;
   sel.innerHTML = (S.projects||[]).map(p=>`<option value="${esc(p.name)}" ${p.name===cur?'selected':''}>${esc(p.name)}${p.status&&p.status!=='active'&&PST[p.status]?' · '+PST[p.status]:''}</option>`).join('');
   $('#cntReview').textContent = S.kpi?.pending || '';
+  if($('#cntRevWait')){ $('#cntRevWait').textContent = S.kpi?.pending || 0; $('#cntRevDone').textContent = (S.decisions||[]).length; document.querySelectorAll('#navRevSub button').forEach(b=>b.classList.toggle('on', TAB==='review' && b.dataset.rt===REVTAB)); }
   $('#cntTasks').textContent = S.kpi?.overdue || '';
   $('#cntDocs').textContent = S.alerts?.stale?.length || '';
   $('#modeHint').innerHTML = `AI ${S.llm==='none'?'규칙 기반':esc(aiName(S.llm))}`;
@@ -644,10 +654,12 @@ review(){
   const gate = adminGate(`<h2>검토·확정 <span class="pill">관리자</span></h2>`, '변경 후보를 확정·반려할 수 있어요', false); if(gate) return gate;
   const P=S.pending;
   const lockBar = '';   // 관리자는 로그인 계정으로 정한다(옛 관리자 비밀번호 잠금은 쓰지 않음)
-  let h=lockBar+`<h2>검토·확정</h2><p class="sub">메일·회의록에서 찾은 변경 후보예요. <b>변경 확정</b>하면 현재 기준이 바뀌고, 고른 작업의 기한이 자동으로 바뀌어요.</p>`;
+  let h=lockBar+`<h2>검토·확정</h2><p class="sub">메일·회의록에서 찾은 변경 후보예요. <b>변경 확정</b>하면 현재 기준이 바뀌고, 고른 작업의 기한이 자동으로 바뀌어요.</p>`
+    +`<div class="revtabs" role="group" aria-label="검토·확정 문서함"><button class="${REVTAB==='wait'?'on':''}" aria-pressed="${REVTAB==='wait'}" onclick="revTab('wait')">대기 ${P.length}</button><button class="${REVTAB==='done'?'on':''}" aria-pressed="${REVTAB==='done'}" onclick="revTab('done')">확정됨 ${S.decisions.length}</button></div>`;
+  if(REVTAB==='done') return h + revDoneHtml();
   if(P.length>1) h+=`<div class="card revbulk"><label class="tk"><input type="checkbox" onchange="document.querySelectorAll('.cpick').forEach(x=>x.checked=this.checked);revCount()"> 모두 고르기</label>
     <span class="muted" id="revN">고른 후보 0건</span><span class="sp"></span><button class="btn warn" onclick="revBulk(false)">고른 후보 반려</button><button class="btn ok" onclick="revBulk(true)">고른 후보 변경 확정</button></div>`;
-  if(!P.length) h+=`<div class="card empty"><b>검토할 후보가 없어요</b><p class="muted">새 메일이나 회의록을 <a href="#" onclick="go('records')">기록</a> 화면 위 칸에 넣으면 여기에 나타나요.</p></div>`;
+  if(!P.length) h+=`<div class="card empty"><b>검토할 후보가 없어요</b><p class="muted">새 메일이나 회의록을 <a href="#" onclick="go('records')">받은 자료함</a> 화면 위 칸에 넣으면 여기에 나타나요.</p></div>`;
   P.forEach((c,i)=>{
     const rel = revRelated(c), rest = S.tasks.filter(t=>!rel.includes(t));
     const tk = t=>`<label class="tk"><input type="checkbox" value="${esc(t.id)}" class="tk${i}" onchange="revImpact(${i})" ${c.tasks.includes(t.id)?'checked':''}>${esc(t.id)} ${esc(t.name)}${t.due?` <span class="muted">· 기한 ${md(t.due)}</span>`:''}</label>`;
@@ -764,6 +776,48 @@ function newMenu(e){
 }
 document.addEventListener('click',e=>{const p=$('#newPop');if(p&&!p.contains(e.target)){p.remove();$('#newBtn')?.setAttribute('aria-expanded','false');}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#newPop')){$('#newPop').remove();$('#newBtn')?.focus();}});
+// 위쪽 「앱 이름 ▾」: 처음 화면·프로젝트·주간보고·에이전트 오피스를 앱처럼 오간다 (그룹웨어의 앱 바꾸기 단추 자리).
+function appSwLabel(){
+  const lb=$('#appSwLb'); if(!lb) return;
+  lb.textContent = TAB==='agents' ? '에이전트 오피스' : TAB==='weekly' ? '주간보고' : (S?.project ? '프로젝트 · '+S.project : '일봄');
+  document.querySelectorAll('#navRevSub button').forEach(b=>b.classList.toggle('on', TAB==='review' && b.dataset.rt===REVTAB));
+}
+function appMenu(e){
+  e?.stopPropagation(); const old=$('#appPop'), btn=$('#appSw'); if(old){ old.remove(); btn.setAttribute('aria-expanded','false'); return; }
+  const projs=(S?.projects||[]).filter(p=>p.status!=='deleted').slice(0,10);
+  const items=[['처음 화면 (프로젝트 목록)',()=>showLanding()], ...projs.map(p=>[p.name,()=>enterProject(p.name),p.name===S?.project]),
+    ['주간보고',()=>openWeekly('nav-projects')],['에이전트 오피스',()=>go('agents')],['표준양식',()=>go('weekly','nav-forms')]];
+  const pop=document.createElement('div'); pop.id='appPop'; pop.className='apppop'; pop.setAttribute('role','menu');
+  pop.innerHTML=items.map((x,i)=>(i===1&&projs.length?'<div class="gh">프로젝트</div>':'')+(i===projs.length+1?'<div class="gh">내 업무·회사 공통</div>':'')
+    +`<button role="menuitem" data-i="${i}" class="${x[2]?'cur':''}">${esc(x[0])}${x[2]?' ✓':''}</button>`).join('');
+  const r=btn.getBoundingClientRect(); pop.style.left=r.left+'px'; pop.style.top=(r.bottom+4)+'px';
+  pop.onclick=ev=>{ const b=ev.target.closest('button[data-i]'); if(!b) return; pop.remove(); btn.setAttribute('aria-expanded','false'); items[+b.dataset.i][1](); };
+  document.body.appendChild(pop); btn.setAttribute('aria-expanded','true'); pop.querySelector('button')?.focus();
+}
+document.addEventListener('click',e=>{ const p=$('#appPop'); if(p&&!p.contains(e.target)){ p.remove(); $('#appSw')?.setAttribute('aria-expanded','false'); } });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#appPop')){ $('#appPop').remove(); $('#appSw')?.focus(); } });
+new MutationObserver(appSwLabel).observe($('#tcrumb'),{childList:true,subtree:true,characterData:true});
+// 검토·확정 문서함: 대기 / 확정됨 (그룹웨어 결재함처럼 왼쪽 메뉴와 화면 위 탭이 같은 값)
+let REVTAB='wait';
+function revTab(t){ REVTAB = t==='done' ? 'done' : 'wait'; go('review'); }
+function revDoneHtml(){
+  const decs=[...(S.decisions||[])].sort((x,y)=>String(y.confirmed_at||'').localeCompare(String(x.confirmed_at||'')));
+  if(!decs.length) return `<div class="card empty"><b>아직 확정된 결정이 없어요</b><p class="muted">대기 중인 후보를 확정하면 여기에 쌓여요.</p></div>`;
+  return `<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>확정일</th><th>결정</th><th>바뀐 값</th><th>확정자</th><th>근거</th></tr></thead><tbody>${decs.map(d=>`<tr>
+    <td style="white-space:nowrap">${md(d.confirmed_at)}</td><td><b>${esc(d.title)}</b>${d.reason?`<div class="muted" style="font-size:12.5px">이유: ${esc(d.reason)}</div>`:''}</td>
+    <td>${d.previous?`<span class="old">${md(d.previous)}</span> → `:''}<b>${md(d.value)}</b></td><td>${esc(d.by||'')}</td>
+    <td>${d.sources.map(x=>`<span class="pill src" onclick="viewNote('sources',${jsArg(x)})">${esc(x)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+// 왼쪽 메뉴 맨 아래 「사용 설명서」
+async function openManual(){
+  // 회사 서버 경로(/api/manual)를 그대로 부른다. 따옴표 바로 뒤 '/api/…'는 통합 화면이 '/automation/api/…'로 바꾸므로 나눠 쓴다(server/automation.py html).
+  let t=''; try{ t=(await (await fetch('/api'+'/manual')).json()).text||''; }catch(e){}
+  if(!t) return toast('사용 설명서를 불러오지 못했어요.', true);
+  const body = typeof chatMd==='function' ? chatMd(t) : `<pre style="white-space:pre-wrap">${esc(t)}</pre>`;
+  const d=document.createElement('dialog'); d.className='uiask'; d.style.width='min(860px,94vw)'; d.style.maxWidth='94vw';
+  d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><h3 style="margin:0">일봄 사용 설명서</h3><button class="btn sm" data-x>닫기</button></div><div class="mdoc" style="max-height:72vh;overflow:auto">${body}</div>`;
+  d.querySelector('[data-x]').onclick=()=>d.close(); d.addEventListener('close',()=>d.remove()); document.body.appendChild(d); d.showModal();
+}
 // 대화 상태: sid=대화 번호(이어서 물을 때 서버가 같은 대화로 잇는다), msgs=지금까지의 말, busy=답을 받는 중.
 let CHAT = {sid:'', msgs:[], busy:false};
 function chatQs(){ return ['최종보고서 납기 언제야? 왜 바뀌었어?','담당C 남은 작업 알려줘','지금 검토 대기 중인 변경이랑 기한 넘긴 작업 있어?','이번 주 주간보고 초안 써 줘','자료 넣기는 어떻게 해?']; }
@@ -1473,7 +1527,7 @@ async function revBulk(ok){
 let WBSEDIT = null;   // 고치는 중인 칸 {id, f: owner|progress|status|dates}
 let WBSF = store.get('gailab_wbsf') || 'all';
 const WBSFOLD = new Set((()=>{ try{ return JSON.parse(store.get('gailab_wbsfold')||'[]'); }catch(e){ return []; } })());
-const WBSFS = [['all','전체'],['mine','내 작업'],['late','기한 지남'],['week','이번 주 마감'],['todo','시작 전'],['in_progress','진행 중'],['done','완료']];
+const WBSFS = [['all','전체'],['mine','내가 담당'],['late','기한 지남'],['week','이번 주 마감'],['todo','시작 전'],['in_progress','진행 중'],['done','완료']];
 function wbsWeekEnd(){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+(7-(d.getDay()||7))); return d; }
 function wbsToday(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function wbsOwners(t){ return String(t.owner||'').split(/[,/]/).map(x=>x.trim()).filter(Boolean); }
@@ -1486,11 +1540,15 @@ function wbsMatch(t, f){
   return true;
 }
 function wbsFilter(f){ WBSF=f; store.set('gailab_wbsf', f); WBSEDIT=null; render(); }
+// 완료 포함 (그룹웨어 업무관리의 「완료된 업무 포함」): 끄면 완료한 작업 줄을 숨긴다. 완료 거르기를 고르면 늘 보인다.
+let WBSDONE = store.get('gailab_wbsdone') !== '0';
+function wbsDone(on){ WBSDONE=!!on; store.set('gailab_wbsdone', on?'1':'0'); render(); }
 function wbsBar(){
   const n = f => (S.tasks||[]).filter(t=>wbsMatch(t,f)).length;
   const kids = (S.wbs?.rows||[]).filter(r=>r.has_kids || r.kind==='phase').length;
   return `<div class="row wbsbar"><div class="wbsf" role="group" aria-label="작업 거르기">${WBSFS.map(([k,l])=>`<button class="pill${WBSF===k?' on':''}" aria-pressed="${WBSF===k}" onclick="wbsFilter('${k}')">${l}${k==='all'?'':` <span class="muted">${n(k)}</span>`}</button>`).join('')}</div>
-    ${WBSF==='all'&&kids?`<div class="row" style="gap:6px"><button class="btn sm" onclick="wbsFoldAll(true)">모두 접기</button><button class="btn sm" onclick="wbsFoldAll(false)">모두 펼치기</button></div>`:''}</div>`;
+    <div class="row" style="gap:6px"><label class="tk" title="끄면 완료한 작업을 표에서 숨겨요"><input type="checkbox" ${WBSDONE?'checked':''} onchange="wbsDone(this.checked)"> 완료 포함</label>
+    ${WBSF==='all'&&kids?`<button class="btn sm" onclick="wbsFoldAll(true)">모두 접기</button><button class="btn sm" onclick="wbsFoldAll(false)">모두 펼치기</button>`:''}</div></div>`;
 }
 function wbsFoldSave(){ store.set('gailab_wbsfold', JSON.stringify([...WBSFOLD])); }
 function wbsKey(r){ return r.kind==='phase' ? 'phase:'+r.number : r.id; }
@@ -1563,11 +1621,12 @@ const taskRow = (t, canAdd, info) => {
 function wbsBody(canAdd){
   const by = Object.fromEntries(S.tasks.map(t=>[t.id,t])), rows = S.wbs?.rows || S.tasks.map(t=>({kind:'task', id:t.id, level:1}));
   if(WBSF!=='all'){
-    const hit = rows.filter(r=>r.kind!=='phase' && by[r.id] && wbsMatch(by[r.id], WBSF));
+    const hit = rows.filter(r=>r.kind!=='phase' && by[r.id] && wbsMatch(by[r.id], WBSF) && (WBSDONE || WBSF==='done' || by[r.id].status!=='done'));
     return hit.length ? hit.map(r=>taskRow(by[r.id], canAdd, {...r, level:1})).join('') : `<tr><td colspan="7" class="muted">「${esc((WBSFS.find(x=>x[0]===WBSF)||[])[1]||'')}」에 맞는 작업이 없어요.</td></tr>`;
   }
   const out = []; let hidePhase = false, hideLevel = null;
   for(const r of rows){
+    if(!WBSDONE && r.kind!=='phase' && by[r.id]?.status==='done') continue;
     if(r.kind==='phase'){
       hideLevel = null; hidePhase = WBSFOLD.has(wbsKey(r));
       out.push(`<tr class="phase"><td colspan="7">${wbsCaret(r, true)}<b>${esc(r.number)} ${esc(r.title)}</b> <span class="muted">· 진행률 ${r.progress}%</span></td></tr>`);

@@ -577,7 +577,21 @@ function todayHtml(t){
     if(t.admin.signups)a.push(it('signup','',`가입 승인 대기 ${t.admin.signups}명`,'직원 관리'));
     t.admin.missing.forEach(m=>a.push(it('missing',m.project,`주간보고 미제출 ${m.missing}명`,`${m.project} (${m.members}명 중)`)));
     if(a.length)g.push(`<div class="tdgrp"><b>관리자 확인</b>${a.join('')}</div>`);}
-  return `<div class="tdcard" id="todayCard"><h3>오늘 할 일<small>${esc(MYNAME||'')} · 내 담당 작업과 이번 주 보고</small></h3>${g.length?`<div class="tdgrid">${g.join('')}</div>`:'<div class="td-none">오늘 처리할 일이 없어요.</div>'}</div>`;
+  // 숫자 칸 4개(그룹웨어 홈의 「오늘의 일정·안 읽은 메일·대기 문서함」처럼): 누르면 그 목록으로 간다
+  const pend=Object.entries(t.projects||{}).filter(([,p])=>p.pending),pendN=pend.reduce((n,[,p])=>n+p.pending,0);
+  const tile=(k,label,n,warn)=>`<button class="td-tile${n&&warn?' warn':''}" data-t="${k}" onclick="todayTile(this)" ${n?'':'disabled'}><span>${label}</span><b>${n}<small>건</small></b></button>`;
+  const tiles=`<div class="td-tiles">${tile('late','기한 지난 내 작업',late.length,1)}${tile('soon','이번 주 마감',soon.length)}${tile('review','확정 대기',pendN,1)}${tile('weekly','안 쓴 주간보고',t.weekly.length)}</div>`;
+  return `<div class="tdcard" id="todayCard"><h3>오늘 할 일<small>${esc(MYNAME||'')} · 내 담당 작업과 이번 주 보고</small></h3>${tiles}${g.length?`<div class="tdgrid">${g.join('')}</div>`:'<div class="td-none">오늘 처리할 일이 없어요.</div>'}</div>`;
+}
+async function todayTile(b){
+  const k=b.dataset.t,t=TODAY||{};
+  const one=k==='review'?Object.entries(t.projects||{}).filter(([,p])=>p.pending):k==='weekly'?[]:[...new Set((t.mine||[]).filter(x=>x.state===(k==='late'?'overdue':'soon')).map(x=>x.project))];
+  if(k==='weekly')return openWeekly('nav-projects');
+  if(one.length===1){const p=k==='review'?one[0][0]:one[0];if(typeof enterProject==='function'&&await enterProject(p)===false)return;
+    if(k==='review'){REVTAB='wait';go('review');}else{if(typeof wbsFilter==='function')WBSF=k==='late'?'late':'week';go('tasks');}return;}
+  // 여러 프로젝트에 걸치면 아래 목록에서 고른다
+  const label={late:'기한 지남',soon:'이번 주 마감',review:'관리자 확인'}[k];const grp=[...document.querySelectorAll('#todayCard .tdgrp')].find(x=>x.querySelector('b')?.textContent===label);
+  if(grp){grp.scrollIntoView({behavior:'smooth',block:'center'});grp.classList.add('flash');setTimeout(()=>grp.classList.remove('flash'),1500);}
 }
 async function todayGo(b){
   const k=b.dataset.k,p=b.dataset.p;
@@ -621,6 +635,9 @@ document.addEventListener('focusin',e=>{if(e.target?.id==='chatQ'&&e.target.clos
   .cx-mode button.on{background:#fff;color:var(--ac);font-weight:700;box-shadow:0 1px 3px #0001}
   .cx-who{border:0;border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;background:#fff4e5;color:#7a4b00;max-width:170px}
   .cx-box.task{border-color:#f0c987;box-shadow:0 0 0 3px #fff4e5}
+  .td-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 12px}.td-tile{border:1px solid var(--ln,#e3e0ea);background:#fff;border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;display:grid;gap:4px}
+  .td-tile span{font-size:12px;color:#6b6679}.td-tile b{font-size:20px}.td-tile b small{font-size:12px;font-weight:500;margin-left:2px;color:#8a8597}.td-tile:hover:not(:disabled){border-color:var(--ac)}.td-tile:disabled{cursor:default;opacity:.6}.td-tile.warn b{color:#b3261e}
+  @media(max-width:640px){.td-tiles{grid-template-columns:repeat(2,1fr)}}.tdgrp.flash{outline:2px solid var(--ac);border-radius:8px}
   .cx-band{font-size:12px;color:#7a4b00;background:#fff4e5;border-radius:10px;padding:6px 10px;margin:0 0 6px;line-height:1.5}.cx-band[hidden]{display:none}.cx-band button{border:0;background:#fff;border-radius:999px;padding:2px 9px;margin-left:4px;font:inherit;font-size:11.5px;color:#7a4b00;cursor:pointer}
   .cx-ctx{display:flex;gap:6px;flex-wrap:wrap}.cx-ctx:empty{display:none}.cx-ctx .chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#5b566a;background:#f3f1f6;border-radius:999px;padding:2px 4px 2px 10px;margin-bottom:4px}
   .cx-ctx .chip button{border:0;background:none;cursor:pointer;color:#8a8597;font-size:12px;padding:0 4px}

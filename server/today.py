@@ -69,6 +69,16 @@ def _vault(runtime, name, today):
 
 
 def mount_today(app, db_path):
+    @app.get('/api/manual')
+    def manual_text(request: Request):
+        """왼쪽 메뉴 맨 아래 「사용 설명서」: 메뉴얼.md 전문(로그인한 사람만). 화면이 대화창과 같은 마크다운 그리기로 보여 준다."""
+        with connection(db_path) as c:
+            authenticate(c, request)
+        runtime = getattr(app.state, 'automation', None)
+        from gailab_automation.assistant import manual
+        path = manual.manual_path(runtime.root if runtime is not None else None)
+        return {'text': path.read_text(encoding='utf-8') if path and path.is_file() else ''}
+
     @app.get('/api/today')
     def today_view(request: Request):
         with connection(db_path) as c:
