@@ -114,3 +114,15 @@ def test_manual_endpoint_serves_the_manual_to_signed_in_users(env):
     assert '## ' in t and '받은 자료함' in t and '발주처 양식' in t
     from test_app import client
     assert client(app).get('/api/manual').status_code == 401
+
+
+def test_ai_evaluation_is_removed_from_ilbom_menus_and_tools(env):
+    """2.30.0: AI 평가는 일봄에서 뺐다 — 메뉴·대화 화면 목록·AI 지시문·도구 목록에 없다(기능 코드는 남김)."""
+    app, a, *_ = env
+    page = a.get('/automation/').text
+    assert 'data-tab="ai"' not in page and "ai:['AI 평가'" not in page
+    from server import instructions
+    assert 'AI 평가' not in instructions.SCOPE and 'ai=' not in instructions.LINKS
+    from server.automation_tools import listing
+    names = {t['name'] for t in listing(app.state.automation, {'role': 'admin', 'id': 1, 'name': 'x'})}
+    assert 'work_ai_eval_status' not in names and 'work_run_ai_eval' not in names and 'work_list_projects' in names

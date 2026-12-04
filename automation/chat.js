@@ -14,14 +14,14 @@ const CHAT_EXAMPLES=[
 ];
 // 화면: [이름, 메뉴(tab), 주간보고 하위 메뉴(wk), 프로젝트 필요]
 const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['받은 자료함 (자료 넣기)','records','',1],records:['받은 자료함','records','',1],
-  docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],ai:['AI 평가','ai','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
+  docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
   agents:['에이전트 오피스','agents','',0],thisweek:['이번 주 보고','weekly','nav-thisweek',1],weekly:['주간보고 작성','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
   account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
 // 답에 쓴 도구(진행 표시 이름) → 이어서 볼 화면
 const CX_TOOL_SCREEN={'프로젝트 현황':'home','WBS 작업':'tasks','일정 달력':'tasks','작업 메모 기록':'tasks','실행 준비':'tasks','작업 바꾸기':'tasks','WBS 엑셀 만들기':'tasks',
   '확정된 결정':'review','결정 이력':'review','검토 대기 후보':'review','변경 후보 확정·반려':'review','회의록·메일 기록':'records','원문 노트':'records','기록 넣기':'records',
   '자료 올리기 링크':'upload','문서 목록':'docs','문서 초안 등록':'docs','보고서 초안 작성':'docs','한글 파일 만들기':'docs','제출본 확정':'docs','양식 구조 보기':'docs','양식에 맞춰 쓰기':'docs','파일 읽기':'docs',
-  'GitHub 후보':'code','GitHub 연결':'code','GitHub 후보 숨기기':'code','AI 평가':'ai','AI 평가 실행':'ai','팀 기여도':'contrib',
+  'GitHub 후보':'code','GitHub 연결':'code','GitHub 후보 숨기기':'code','팀 기여도':'contrib',
   '내 팀':'agents','팀원에게 맡기기':'agents','맡긴 일 결과':'agents','표준양식':'forms','주간보고 한글 파일':'reporting',
   '주간보고 주차':'weekly','주간보고 프로젝트':'weekly','주간보고 가이드라인':'weekly','내 주간보고':'weekly','주간보고 초안 저장':'weekly','주간보고 제출':'weekly',
   '제출된 주간보고':'reporting','종합 초안 만들기':'reporting','종합보고 저장':'reporting','프로젝트 만들기':'projects','프로젝트 상태 바꾸기':'projects'};

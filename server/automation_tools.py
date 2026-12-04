@@ -421,12 +421,17 @@ def set_project_status(ctx,a):
 
 # ---------------- 연결 프로그램이 부르는 입구 ----------------
 # 연결한 사람이 쓸 수 있는 도구 목록. 연결 프로그램은 이 목록을 주간보고 도구 뒤에 붙여 Claude·Codex 에 알려 준다.
+# 2.30.0 사용자 요청으로 AI 평가를 일봄에서 뺐다. 기능 코드는 남겨 두고 목록에서만 숨긴다(되살리려면 여기서 지움).
+HIDDEN={'work_ai_eval_status','work_run_ai_eval'}
+
+
 def listing(runtime,user):
     runtime.activate()
     from gailab_automation.assistant import actions
     out=[]
     for spec in TOOLS.values():
         if spec['admin'] and user['role']!='admin': continue
+        if spec['name'] in HIDDEN: continue   # 일봄에서 뺀 기능: 도구 목록(대화창·Claude·Codex 연결)에 내보내지 않는다
         item=copy.deepcopy(pick(spec,'name','description','inputSchema','annotations'))
         if spec['_meta']: item['_meta']=copy.deepcopy(spec['_meta'])
         if spec['localFiles']: item['localFiles']=spec['localFiles']   # 연결 프로그램만 보고 Claude·Codex에는 알리지 않는 표시
