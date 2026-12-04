@@ -187,6 +187,10 @@ def options(c, user):
                         'models': [{'key': m, 'name': n} for m, n in local_ai.model_choices()],
                         'efforts': [{'key': '', 'name': '기본'}, {'key': 'high', 'name': '높음(생각하고 답하기)'}]})
     lead = agents.lead_engine(c, user)
+    from . import ai_account
+    account = ai_account.view(c, user['id'])   # 사람마다 다른 요금제·남은 사용량·다시 로그인 필요
+    for x in engines:
+        if x['key'] in account: x['account'] = account[x['key']]
     return {'engines': engines,
             # PC에서 쓸 수 있는 AI가 없으면 회사 AI가 기본
             'default': {'engine': local_ai.KEY if local and not ready.get(lead) else lead, 'model': '', 'effort': ''},
@@ -201,6 +205,18 @@ def mount_sessions(app, db_path):
     # 로그인 확인만 짧게 하고 DB를 놓는다(요청 내내 쓰기 잠금을 잡지 않는다).
     def user_dep(request: Request):
         with connection(db_path) as c: return authenticate(c, request)
+
+    @app.post('/api/ai-login')
+    def ai_login(body: dict, u=Depends(user_dep)):
+        """대화창 「다시 로그인」: 내 PC의 연결 프로그램이 다음 확인 때(5초 안) 그 AI의 로그인 창을 연다."""
+        engine = str(body.get('engine') or '')
+        if engine not in ('claude', 'codex'): raise HTTPException(400, 'Claude나 Codex만 다시 로그인할 수 있어요.')
+        from . import ai_account
+        with connection(db_path) as c:
+            if not agents.worker_engines(c, u['id']) and not c.execute('SELECT 1 FROM automation_workers WHERE user_id=? AND seen>?', (u['id'], __import__('time').time() - 120)).fetchone():
+                raise HTTPException(409, '내 PC 연결 프로그램이 꺼져 있어요. 연결 프로그램을 켠 뒤 다시 눌러 주세요.')
+            ai_account.request_login(c, u['id'], engine)
+        return {'message': '내 PC에 로그인 창을 열어요. 브라우저에서 로그인을 마치면 1분 안에 다시 쓸 수 있어요.'}
 
     @app.get('/api/chat-sessions')
     def list_sessions(q: str = '', u=Depends(user_dep)):

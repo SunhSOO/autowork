@@ -161,8 +161,26 @@ async function cxLoadOptions(force){
   try{const r=await fetch('/api/chat-sessions/options');if(r.ok){CXOPT=await r.json();CXOPT_AT=Date.now();}}catch(e){}cxDrawPicker();
 }
 setInterval(()=>{if(CXOPT&&!CXOPT.pc&&$('#cxModel')?.offsetParent)cxLoadOptions(true);},20000);
+// 내 계정 상태(연결 프로그램 2.10.0): 요금제·남은 사용량·다시 로그인. ⚙ 안과 입력칸 위 띠에 보인다.
+function cxAcctHtml(e){
+  const a=e?.account;if(!a)return e&&!e.server?'<div class="muted">요금제·남은 사용량은 연결 프로그램 2.10.0부터 보여요.</div>':'';
+  const when=t=>{if(!t)return '';const d=new Date(t*1000),m=Math.round((d-Date.now())/60000);return m<=0?'':m<90?`${m}분 뒤 초기화`:m<48*60?`${Math.round(m/60)}시간 뒤 초기화`:`${d.getMonth()+1}/${d.getDate()} 초기화`;};
+  const bars=(a.usage||[]).map(w=>`<div class="cx-u"><span>${esc(w.name)}</span><i><b style="width:${Math.min(100,w.used)}%" class="${w.used>=90?'hi':w.used>=70?'mid':''}"></b></i><span>${100-Math.min(100,w.used)}% 남음</span><small>${esc(when(w.resets_at))}</small></div>`).join('');
+  const age=a.usage_at?Math.round((Date.now()/1000-a.usage_at)/60):null;
+  return `<div><b>${esc(e.name)}</b>${a.plan?` · 요금제 <b>${esc(a.plan)}</b>`:''}</div>${bars||'<div class="muted">아직 사용량 기록이 없어요. 한 번 물어보면 보여요.</div>'}${age!=null&&bars?`<div class="muted">${age<1?'방금':age+'분 전'} 기준</div>`:''}${a.login_needed?`<div class="cx-relogin">로그인이 풀렸어요 <button type="button" onclick="cxRelogin('${e.key}')">다시 로그인</button></div>`:''}`;
+}
+async function cxRelogin(engine){
+  try{const r=await fetch('/api/ai-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine})});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail||'요청하지 못했어요');toast(j.message);}catch(e){toast(e.message,true);}
+}
+function cxDrawAcct(){
+  if(!CXOPT)return;const cur=cxSel(),e=CXOPT.engines.find(x=>x.key===cur.engine),box=$('#cxAcct');if(box)box.innerHTML=cxAcctHtml(e);
+  // 로그인이 풀린 AI가 있으면 입력칸 위에 띠로 알린다(⚙ 를 열지 않아도)
+  const need=CXOPT.engines.filter(x=>x.account?.login_needed);let band=$('#cxLoginBand');
+  if(!band&&$('#cxBox')){band=document.createElement('div');band.id='cxLoginBand';band.className='cx-band';$('#cxBox').before(band);}
+  if(band){band.hidden=!need.length;band.innerHTML=need.map(x=>`<b>${esc(x.name)}</b> 로그인이 풀렸어요 <button type="button" onclick="cxRelogin('${x.key}')">다시 로그인</button>`).join(' · ');}
+}
 function cxDrawPicker(){
-  const sel=$('#cxModel');if(!sel||!CXOPT)return;const cur=cxSel(),pc=CXOPT.pc;
+  const sel=$('#cxModel');if(!sel||!CXOPT)return;const cur=cxSel(),pc=CXOPT.pc;setTimeout(cxDrawAcct,0);
   // PC가 꺼져 있으면(연결 프로그램 버전을 모름) 막지 않고 고르게 둔다. 켜져 있는데 예전 연결 프로그램이면 모델은 기본만.
   const local=cur.engine==='local',oldModel=pc&&!local&&!CXOPT.model_choice,oldEffort=pc&&!local&&!CXOPT.effort_choice;
   const pcOff=!pc&&CXOPT.local;   // PC가 꺼져 있고 회사 AI가 있으면 PC의 AI는 고르지 못하게
@@ -317,7 +335,7 @@ chatPanelRender=function(){
       <div class="cx-foot"><div class="cx-box" id="cxBox"><div class="cx-ctx" id="cxCtx"></div><div class="cx-files" id="cxFiles"></div><textarea id="chatQ" rows="1" onkeydown="chatKey(event)" oninput="cxGrow(this)" onpaste="cxPaste(event)"></textarea>
         <div class="cx-bar"><button class="cx-att" onclick="$('#cxFile').click()" title="파일 첨부 — 끌어다 놓거나 붙여 넣어도 돼요" aria-label="파일 첨부"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-7.9"/></svg></button><input type="file" id="cxFile" multiple hidden accept=".hwp,.hwpx,.docx,.pdf,.xlsx,.xls,.pptx,.txt,.md,.csv,.eml,.json" onchange="cxAddFiles(this.files);this.value=''"><span class="cx-mode" role="group" aria-label="보내는 방식"><button type="button" data-m="chat" onclick="cxMode('chat')" title="대표가 이 대화창에서 바로 답해요">바로 답</button><button type="button" data-m="task" onclick="cxMode('task')" title="대표(또는 고른 팀원)에게 맡겨 두면 뒤에서 처리하고 「맡긴 일」에 결과가 남아요">맡겨 두기</button></span><select id="cxWho" class="cx-who" hidden title="누구에게 맡길지"></select>
         <button type="button" class="cx-gear" id="cxGear" onclick="cxGear(event)" title="AI·모델·노력 고르기" aria-label="AI·모델·노력 고르기" aria-expanded="false">⚙</button><span class="cx-ai" id="cxAi" onclick="cxGear(event)" title="AI·모델·노력 고르기"></span>
-        <div class="cx-pop" id="cxPop" hidden><label>AI · 모델<select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select></label><label id="cxEffortL">노력<select id="cxEffort" onchange="cxEffort(this.value)" hidden></select></label></div><span class="hint" id="cxHint"></span>
+        <div class="cx-pop" id="cxPop" hidden><label>AI · 모델<select id="cxModel" onchange="cxPick(this.value)" title="답할 AI와 모델"></select></label><label id="cxEffortL">노력<select id="cxEffort" onchange="cxEffort(this.value)" hidden></select></label><div class="cx-acct" id="cxAcct"></div></div><span class="hint" id="cxHint"></span>
         <button class="cx-send" id="chatSend" onclick="sendChat()" aria-label="보내기">${CX_SEND}</button></div></div>
         <div class="cx-note">AI 답은 틀릴 수 있어요. 바꾸는 일은 실행 전에 꼭 확인하세요.</div></div></section></div>`;
   const q=$('#chatQ');q.value=keep;cxGrow(q);chatPanelTop();cxDrawList();cxDrawPicker();cxSendState();cxDrawFiles();cxDropZone();cxDrawMode();cxCtxDraw();
@@ -707,6 +725,9 @@ document.addEventListener('focusin',e=>{if(e.target?.id==='chatQ'&&e.target.clos
   .td-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 12px}.td-tile{border:1px solid var(--ln,#e3e0ea);background:#fff;border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;display:grid;gap:4px}
   .td-tile span{font-size:12px;color:#6b6679}.td-tile b{font-size:20px}.td-tile b small{font-size:12px;font-weight:500;margin-left:2px;color:#8a8597}.td-tile:hover:not(:disabled){border-color:var(--ac)}.td-tile:disabled{cursor:default;opacity:.6}.td-tile.warn b{color:#b3261e}
   @media(max-width:640px){.td-tiles{grid-template-columns:repeat(2,1fr)}}.tdgrp.flash{outline:2px solid var(--ac);border-radius:8px}
+  .cx-acct{display:grid;gap:4px;font-size:12px;color:#4b4859;border-top:1px solid #ece9f2;padding-top:8px}.cx-acct .muted{color:#8a8597}
+  .cx-u{display:grid;grid-template-columns:46px 1fr auto;gap:6px;align-items:center}.cx-u i{display:block;height:6px;background:#eeecf2;border-radius:3px;overflow:hidden}.cx-u i b{display:block;height:100%;background:var(--ac)}.cx-u i b.mid{background:#d99a1e}.cx-u i b.hi{background:#c0392b}.cx-u small{grid-column:2/4;color:#8a8597}
+  .cx-relogin{color:#b3261e}.cx-relogin button{border:0;background:#fde8e8;color:#b3261e;border-radius:999px;padding:2px 9px;font:inherit;font-size:11.5px;cursor:pointer;margin-left:4px}
   .cx-band{font-size:12px;color:#7a4b00;background:#fff4e5;border-radius:10px;padding:6px 10px;margin:0 0 6px;line-height:1.5}.cx-band[hidden]{display:none}.cx-band button{border:0;background:#fff;border-radius:999px;padding:2px 9px;margin-left:4px;font:inherit;font-size:11.5px;color:#7a4b00;cursor:pointer}
   .cx-ctx{display:flex;gap:6px;flex-wrap:wrap}.cx-ctx:empty{display:none}.cx-ctx .chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#5b566a;background:#f3f1f6;border-radius:999px;padding:2px 4px 2px 10px;margin-bottom:4px}
   .cx-ctx .chip button{border:0;background:none;cursor:pointer;color:#8a8597;font-size:12px;padding:0 4px}

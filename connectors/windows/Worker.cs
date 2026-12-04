@@ -73,7 +73,7 @@ partial class Setup {
     }
     // ---- 에이전트가 쓰는 AI: Claude Code · Codex · Gemini (직원이 에이전트마다 고른다) ----
     // npm 으로 설치한 Codex·Gemini 는 .cmd 껍데기라, 인자를 cmd 가 다시 해석하지 않도록 node 로 실제 스크립트를 직접 실행한다.
-    class Engine { public string Exe; public string[] Prefix=new string[0]; public bool Ready; public string Note=""; }
+    class Engine { public string Exe; public string[] Prefix=new string[0]; public bool Ready; public string Note=""; public string Plan=""; public string Expires=""; }
     static string FindNode() {
         var choices=new List<string>();
         foreach(var dir in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator))
@@ -147,6 +147,8 @@ partial class Setup {
             Dictionary<string,object> status=null; try { status=Read(text.Substring(Math.Max(0,text.IndexOf('{')))); } catch { }
             if(status!=null && status.ContainsKey("loggedIn")) {
                 claude.Ready=Convert.ToBoolean(status["loggedIn"]);
+                claude.Plan=status.ContainsKey("planTier")?S(status,"planTier"):(status.ContainsKey("subscriptionType")?S(status,"subscriptionType"):"");
+                claude.Expires=status.ContainsKey("loginExpiresAt")?S(status,"loginExpiresAt"):"";
                 claude.Note=claude.Ready ? "준비됨: "+where : "Claude Code 로그인이 필요해요. 연결 프로그램의 「AI 로그인」이나 명령 프롬프트의 claude auth login 으로 로그인하세요. ("+where+")";
             } else {
                 // 예전 Claude Code는 auth status가 없다 → 로그인 정보 파일이나 API 키가 있으면 쓴다.
@@ -161,6 +163,7 @@ partial class Setup {
         else {
             string where=codex.Note; int code; Output(codex,new[]{"login","status"},15000,out code);
             codex.Ready=code==0;
+            codex.Plan=CodexPlan(home);
             codex.Note=codex.Ready ? "준비됨: "+where : "Codex 로그인이 필요해요. 연결 프로그램의 「AI 로그인」이나 명령 프롬프트의 codex login 으로 로그인하세요. ("+where+")";
         }
         all["codex"]=codex;
@@ -172,6 +175,38 @@ partial class Setup {
         }
         all["gemini"]=gemini ?? new Engine{Note="Gemini CLI 없음"};
         return all;
+    }
+    // ~/.codex/auth.json 의 id_token(JWT) 가운데 부분에서 chatgpt_plan_type 만 읽는다. 토큰 자체는 읽기만 하고 어디에도 보내지 않는다.
+    static string CodexPlan(string home) {
+        try {
+            string file=Path.Combine(home,@".codex\auth.json"); if(!File.Exists(file)) return "";
+            var auth=Read(File.ReadAllText(file,Utf8)); var tokens=auth.ContainsKey("tokens")?auth["tokens"] as Dictionary<string,object>:null;
+            if(tokens==null || !tokens.ContainsKey("id_token")) return "";
+            var parts=S(tokens,"id_token").Split('.'); if(parts.Length<2) return "";
+            string p=parts[1].Replace('-','+').Replace('_','/'); while(p.Length%4!=0) p+="=";
+            var claims=Read(Utf8.GetString(Convert.FromBase64String(p)));
+            var openai=claims.ContainsKey("https://api.openai.com/auth")?claims["https://api.openai.com/auth"] as Dictionary<string,object>:null;
+            return openai!=null && openai.ContainsKey("chatgpt_plan_type")?S(openai,"chatgpt_plan_type"):"";
+        } catch { return ""; }
+    }
+    // 이번 Codex 실행이 남긴 세션 기록(~/.codex/sessions)에서 마지막 사용량(rate_limits)만 읽는다.
+    static Dictionary<string,object> CodexUsage(DateTime since) {
+        try {
+            string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@".codex\sessions"); if(!Directory.Exists(dir)) return null;
+            var file=new DirectoryInfo(dir).GetFiles("rollout-*.jsonl",SearchOption.AllDirectories).Where(x=>x.LastWriteTimeUtc>=since.AddSeconds(-5)).OrderByDescending(x=>x.LastWriteTimeUtc).FirstOrDefault();
+            if(file==null || file.Length>50000000) return null;
+            Dictionary<string,object> got=null;
+            foreach(var line in File.ReadLines(file.FullName,Utf8)) {
+                if(line.IndexOf("\"rate_limits\"",StringComparison.Ordinal)<0) continue;
+                try { var e=Read(line); var p=e.ContainsKey("payload")?e["payload"] as Dictionary<string,object>:e; if(p!=null && p.ContainsKey("rate_limits") && p["rate_limits"] is Dictionary<string,object>) got=(Dictionary<string,object>)p["rate_limits"]; } catch { }
+            }
+            return got;
+        } catch { return null; }
+    }
+    // 로그인이 풀려서 실패한 것 같으면 서버에 알려 대화창에 「다시 로그인」 단추가 뜨게 한다.
+    static bool LooksLikeLogin(string text) {
+        string t=(text??"").ToLowerInvariant();
+        return t.Contains("401") || t.Contains("unauthorized") || t.Contains("oauth") || t.Contains("/login") || t.Contains("not logged in") || t.Contains("authentication") || t.Contains("invalid api key") || t.Contains("token has expired") || t.Contains("login");
     }
     static string Toml(string s) {
         var b=new StringBuilder("\"");
@@ -224,7 +259,13 @@ partial class Setup {
                             if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
                             var config=Credential(credential);
                             // 서버는 이 PC에서 준비된 AI(engines)에 맞는 일만 넘겨준다.
-                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models,notes=engines.ToDictionary(x=>x.Key,x=>(object)(x.Value.Note??"")) }));
+                            var account=engines.ToDictionary(x=>x.Key,x=>(object)new Dictionary<string,object>{{"plan",x.Value.Plan??""},{"expires",x.Value.Expires??""},{"ready",x.Value.Ready}});
+                            var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models,notes=engines.ToDictionary(x=>x.Key,x=>(object)(x.Value.Note??"")),account=account }));
+                            if(reply.ContainsKey("login") && reply["login"]!=null) {
+                                string which=Convert.ToString(reply["login"]); Engine le; engines.TryGetValue(which,out le);
+                                if(le!=null && le.Exe!=null) { var title=which=="codex"?"Codex 다시 로그인":"Claude Code 다시 로그인"; var largs=which=="codex"?new[]{"login"}:new[]{"auth","login"};
+                                    new Thread(()=>{ LoginWindow(le,title,largs); }){IsBackground=true}.Start(); checkedAt=DateTime.MinValue; }
+                            }
                             if(reply["job"]!=null) RunJob(config,credential,engines,Obj(reply["job"]),stop);
                         } catch { /* Retry on network loss; never write credentials or prompt text to a log. */ }
                         if(stop.WaitOne(5000)) break;
@@ -285,7 +326,7 @@ partial class Setup {
                 // Codex: 내 설정(다른 MCP 서버 등)은 읽지 않고, 셸·브라우저·화면 조작 도구를 끄고, 업무 도구(gailab)만 붙인다.
                 // 업무 도구는 미리 승인한다(승인 정책 never 에서는 승인 없는 도구 호출이 거부된다). 어떤 도구를 쓸 수 있는지는 서버가 에이전트 권한으로 정한다.
                 string last=Path.Combine(root,"last.txt"); made.Add(last);
-                var args=new List<string>{"exec","--json","--skip-git-repo-check","--ephemeral","--ignore-user-config","--sandbox","read-only",
+                var args=new List<string>{"exec","--json","--skip-git-repo-check","--ignore-user-config","--sandbox","read-only",
                     "--disable","shell_tool","--disable","apps","--disable","browser_use","--disable","computer_use",
                     "-c","approval_policy=\"never\"","-c","web_search=\"disabled\"",
                     "-c","mcp_servers.gailab.command="+Toml(self),"-c","mcp_servers.gailab.default_tools_approval_mode=\"approve\"","-c","mcp_servers.gailab.args=["+String.Join(",",mcpArgs.Select(Toml))+"]",
@@ -306,7 +347,11 @@ partial class Setup {
                     if(type=="turn.failed" || type=="error") failure=e.ContainsKey("message")?S(e,"message"):"Codex 작업이 실패했어요.";
                 }
                 if(!proc.WaitForExit(5000)) throw new Exception("Codex 응답을 마무리하지 못했어요.");
-                if(failure!=null || !finished || proc.ExitCode!=0) throw new Exception("Codex 작업을 완료하지 못했어요. Codex 로그인(codex login)과 사용량을 확인하세요.");
+                var usage=CodexUsage(began); if(usage!=null) emit(new {t="usage",engine="codex",v=usage});
+                if(failure!=null || !finished || proc.ExitCode!=0) {
+                    if(LooksLikeLogin((failure??"")+" "+(errors.IsCompleted?errors.Result:""))) emit(new {t="login",engine="codex"});
+                    throw new Exception("Codex 작업을 완료하지 못했어요. Codex 로그인(codex login)과 사용량을 확인하세요.");
+                }
                 result=File.Exists(last)?File.ReadAllText(last,Utf8):"";
             } else if(kind=="gemini") {
                 // Gemini: 이 요청만의 폴더에 설정(.gemini/settings.json)과 지침(GEMINI.md)을 두고 실행한다.
@@ -380,12 +425,16 @@ partial class Setup {
                             try { var proposal=Read(value); if(proposal.ContainsKey("status") && S(proposal,"status")=="ready" && proposal.ContainsKey("action"))emit(new {t="action",v=proposal}); } catch { }
                         }
                     }
+                    if(type=="rate_limit_event" && e.ContainsKey("rate_limit_info")) emit(new {t="usage",engine="claude",v=e["rate_limit_info"]});
                     if(type=="result") final=e;
                 }
                 flush();
                 if(!proc.WaitForExit(5000))throw new Exception("Claude 응답을 마무리하지 못했어요.");
-                if(!connected || final==null || (final.ContainsKey("is_error") && Convert.ToBoolean(final["is_error"])) || proc.ExitCode!=0)
+                if(!connected || final==null || (final.ContainsKey("is_error") && Convert.ToBoolean(final["is_error"])) || proc.ExitCode!=0) {
+                    string why=(final!=null && final.ContainsKey("result")?S(final,"result"):"")+" "+(final!=null && final.ContainsKey("api_error_status")?S(final,"api_error_status"):"")+" "+(errors.IsCompleted?errors.Result:"");
+                    if(LooksLikeLogin(why)) emit(new {t="login",engine="claude"});
                     throw new Exception("Claude 작업을 완료하지 못했어요. Claude Code 로그인 상태를 확인한 뒤 새 대화로 다시 시도하세요.");
+                }
                 result=final.ContainsKey("result")?S(final,"result"):"";
             }
             flush();

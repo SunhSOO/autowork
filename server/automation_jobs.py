@@ -206,6 +206,8 @@ def mount_jobs(app,db_path,runtime):
                     if isinstance(body.get('notes'),dict):   # 2.8.1: AI마다 찾은 곳·안 되는 까닭
                         notes={k:str(v)[:300] for k,v in body['notes'].items() if k in agents.ENGINES}
                         c.execute('UPDATE automation_workers SET notes=? WHERE user_id=? AND connection_id=?',(json.dumps(notes,ensure_ascii=False),user['id'],cid))
+                    from . import ai_account
+                    ai_account.save_account(c,user['id'],body.get('account'))   # 2.10.0: 요금제·로그인 만료·로그인 여부
                     if isinstance(body.get('models'),dict):
                         c.execute('UPDATE automation_workers SET models=? WHERE user_id=? AND connection_id=?',(json.dumps(body['models'],ensure_ascii=False)[:20000],user['id'],cid))
                     # 이 PC에 배정된 대화(이 자리에서 다른 계정으로 로그인한 사람의 것일 수도 있다)
@@ -217,7 +219,8 @@ def mount_jobs(app,db_path,runtime):
                     elif ready:
                         # 대화가 없으면 에이전트에게 맡긴 일을 하나 가져간다.
                         agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid,engines)
-                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model','effort') if k in row.keys()} if row else None},None,user
+                    login=ai_account.take_login(c,user['id'])   # 대화창의 「다시 로그인」 → 이 PC에 로그인 창
+                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model','effort') if k in row.keys()} if row else None,'login':login},None,user
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
                 if job['user_id']!=user['id']:   # 다른 계정의 일: 도구는 그 일을 맡긴 사람의 권한으로 쓴다
                     owner=c.execute('SELECT * FROM users WHERE id=? AND active=1',(job['user_id'],)).fetchone()
@@ -225,6 +228,11 @@ def mount_jobs(app,db_path,runtime):
                     user=dict(owner)
                 if action=='event':
                     event=body.get('event')
+                    if isinstance(event,dict) and event.get('t') in ('usage','login'):   # 계정 상태: 대화 기록에는 넣지 않는다
+                        from . import ai_account
+                        if event['t']=='usage': ai_account.save_usage(c,job['user_id'],str(event.get('engine') or ''),event.get('v'))
+                        else: ai_account.mark_login(c,job['user_id'],str(event.get('engine') or ''))
+                        return {'ok':True},None,user
                     if not isinstance(event,dict) or event.get('t') not in ('session','text','tool','action','done','error','warn'):
                         raise HTTPException(400,'지원하지 않는 진행 알림이에요.')
                     if event['t']=='tool' and chat_scope.label(event.get('name')): event={**event,'label':chat_scope.label(event.get('name'))}
