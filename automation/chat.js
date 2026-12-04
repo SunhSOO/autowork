@@ -629,7 +629,7 @@ async function bellPost(url,body){const r=await fetch(url,{method:'POST',headers
 async function bellAfter(from){if(from==='cxNotices'){await cxNotices();}else{bellClose();bellLoad();}}
 async function bellKeep(i,from='bellPop'){
   const x=$('#'+from)?._rows?.[i];if(!x)return;
-  if(x.detail.status==='filed'&&!confirm(`「${x.title}」을 ${x.detail.project}에서 빼고 모두에게 미분류로 둘까요? 함께 받은 사람에게도 반영돼요.`))return;
+  if(x.detail.status==='filed'&&!await uiConfirm(`「${x.title}」을 ${x.detail.project}에서 빼고 모두에게 미분류로 둘까요? 함께 받은 사람에게도 반영돼요.`))return;
   try{const j=await bellPost('/api/mail-triage/'+x.detail.id+'/keep');toast(j.message);x.detail.status='kept';await bellAfter(from);}catch(e){toast(e.message,true);}
 }
 async function bellAssign(i,from='bellPop'){
@@ -667,7 +667,7 @@ async function mailBoxSave(){
   catch(e){toast(e.message,true);b.disabled=false;b.textContent='저장하고 연결 시험';}
 }
 async function mailBoxOff(){
-  if(!confirm('내 메일 연결을 끊고 저장된 비밀번호를 지울까요? 이미 정리한 메일 기록은 남아요.'))return;
+  if(!await uiConfirm('내 메일 연결을 끊고 저장된 비밀번호를 지울까요? 이미 정리한 메일 기록은 남아요.'))return;
   try{const r=await fetch('/api/mail-box',{method:'DELETE'});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail||'끊지 못했어요');toast(j.message);$('#mbDlg').close();}catch(e){toast(e.message,true);}
 }
 async function bellGo(i,from='bellPop'){
