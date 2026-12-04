@@ -172,3 +172,26 @@ def test_client_forms_for_a_contractor_project(env):
     # 규칙: 수주 프로젝트는 발주처 양식부터
     from server import instructions
     assert 'client_forms' in next(r for r in instructions.RULES if r.startswith('회사 양식'))
+
+
+def test_file_preview_shows_attachments_and_forms_in_place(env):
+    """메일 첨부·프로젝트 파일·발주처 양식 미리보기: 형식마다 창 안에서 보이게, 스크립트는 막고, 프로젝트 밖은 거절."""
+    app, a, e, *_ = env
+    e.post('/automation/api/project/create', json={'name': '미리보기'})
+    base = app.state.automation.root / 'files/미리보기/01_수신원본'
+    base.mkdir(parents=True, exist_ok=True)
+    (base / '양식.hwpx').write_bytes(FORM.read_bytes())
+    (base / '견적.pdf').write_bytes(b'%PDF-1.4\n%\xe2\xe3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')
+    (base / '메모.md').write_text('# 제목\n\n| 항목 | 값 |\n|---|---|\n| 금액 | <b>100</b> |\n\n- 하나\n<script>alert(1)</script>', encoding='utf-8')
+    (base / '메일.eml').write_bytes('From: a@b.c\nTo: d@e.f\nSubject: =?utf-8?b?7Jk7Zeo?=\nContent-Type: text/plain; charset=utf-8\n\n본문입니다'.encode())
+    (base / '이상한.bin').write_bytes(b'\x00\x01')
+    get = lambda rel: e.get('/automation/file-preview', params={'p': '미리보기', 'rel': '01_수신원본/' + rel})
+    r = get('견적.pdf'); assert r.status_code == 200 and r.headers['content-type'] == 'application/pdf' and r.headers['content-disposition'].startswith('inline')
+    r = get('양식.hwpx'); assert r.status_code == 200 and 'sandbox' in r.headers['content-security-policy'] and '착수' in r.text
+    r = get('메모.md'); assert '<table>' in r.text and '&lt;b&gt;100' in r.text and '<script>' not in r.text and 'sandbox' in r.headers['content-security-policy']
+    r = get('메일.eml'); assert '보낸 사람' in r.text and '본문입니다' in r.text
+    assert '지원하지 않아요' in get('이상한.bin').text
+    assert get('없음.pdf').status_code == 404
+    assert e.get('/automation/file-preview', params={'p': '미리보기', 'rel': '../../config/config.yaml'}).status_code == 400
+    page = e.get('/automation/').text
+    assert 'function previewFile' in page and 'attprev' in page

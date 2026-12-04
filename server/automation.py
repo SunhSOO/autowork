@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='2.30.0'
+VERSION='2.31.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install'}
@@ -128,6 +128,11 @@ class Automation:
                     p=self.project(w,q.get('p')); target=self.file(w,p,q.get('rel',''))
                     if not target.is_file(): raise HTTPException(404,'파일을 찾을 수 없어요.')
                     return FileResponse(target,filename=target.name,headers={'Content-Security-Policy':"sandbox; default-src 'none'"})
+                if path=='file-preview':   # 첨부·프로젝트 파일을 창 안에서 보기 (server/file_preview.py)
+                    p=self.project(w,q.get('p')); target=self.file(w,p,q.get('rel',''))
+                    if not target.is_file(): raise HTTPException(404,'파일을 찾을 수 없어요.')
+                    from .file_preview import response as preview_file
+                    return preview_file(w,target)
                 views={'api/state':w.state,'api/codemap':w.codemap_state,'api/codemap/compare':w.codemap_compare,'api/note':w.note}
                 if path in views:
                     p=self.project(w,q.get('p'))

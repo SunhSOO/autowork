@@ -43,6 +43,8 @@ body.tab-weekly #chatFab{bottom:96px}#main{padding-bottom:96px}
 .apppop{position:fixed;z-index:70;background:var(--card);border:1px solid var(--ln);border-radius:10px;box-shadow:0 14px 40px #1b163526;padding:4px;min-width:240px;max-height:70vh;overflow:auto}
 .apppop .gh{font-size:11.5px;color:var(--mu);padding:8px 10px 2px}.apppop button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:8px 10px;font:inherit;font-size:13.5px;color:inherit;cursor:pointer}.apppop button:hover,.apppop button:focus{background:var(--row)}.apppop button.cur{font-weight:700;color:var(--ac)}
 .navsub{margin:0 0 4px 34px;display:grid;gap:1px}.navsub[hidden]{display:none}.navsub button{padding:5px 9px;font-size:13px;color:var(--mu)}.navsub button.on{color:var(--ac);font-weight:700;background:var(--ac-bg)}.navsub .n{margin-left:auto;font-size:12px}
+.pill.att{display:inline-flex;gap:6px;align-items:center}.pill.att .attprev{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted}.pill.att a{text-decoration:none}
+.pvdlg{width:min(1100px,96vw);max-width:96vw;height:90vh;padding:0;border:0;border-radius:12px;overflow:hidden}.pvdlg[open]{display:flex;flex-direction:column}.pvdlg .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--ln)}.pvdlg .hd b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pvdlg iframe{flex:1;border:0;width:100%;background:#fff}
 .viewsw{display:inline-flex;border:1px solid var(--ln2);border-radius:6px;overflow:hidden}.viewsw button{border:0;background:#fff;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.viewsw button.on{background:var(--ac);color:#fff}
 .calhd{display:flex;align-items:center;gap:8px;margin-bottom:10px}.calhd h3{margin:0 8px;font-size:18px}.calhd .sp{flex:1}
 .calgrid{border-top:1px solid var(--ln);}.calrow{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:min-content;border-bottom:1px solid var(--ln);min-height:96px;position:relative}
@@ -438,7 +440,7 @@ function docRow(d){
   return `<div class="doc"><div><a href="#" onclick="viewNote('documents',${jsArg(d.name)});return false"><b>${n}</b></a>
     <span class="st ${d.status}">${DOCST[d.status]||esc(d.status)}</span>${d.stale?' <span class="stale">⚠ 재작성 필요</span>':''}
     <div class="muted" style="font-size:13px">${d.origin==='word'?`Word에서 가져옴: ${esc(d.original||'')}`:d.origin==='ai'?`개인 AI 작성 · ${esc(d.by||'')}`:`기준: ${Object.entries(d.based_on).map(([k,v])=>`${esc(k)} ${md(v)}`).join(', ')||'-'}`}${done?` · 한글 양식 <b>${esc(done)}</b>`:''}${verLink(d.versions)}</div>${subBadge(d.submitted)}</div>
-    <div class="row">${d.hwpx?`<button class="btn sm" onclick="openDoc(${jsArg(d.name)})">한글로 열기</button><button class="btn sm" onclick="openDoc(${jsArg(d.name)},true)">폴더 열기</button><button class="btn sm" onclick="submitDoc({doc:${jsArg(d.name)}})" title="지금 작업본을 03_제출본에 복사하고 제출 기록을 남겨요">제출본 확정</button>`:''}
+    <div class="row">${d.hwpx?`<button class="btn sm" onclick="previewFile(${jsArg('02_작업본/'+d.name+'.hwpx')},${jsArg(d.name+'.hwpx')})">미리보기</button><button class="btn sm" onclick="openDoc(${jsArg(d.name)})">한글로 열기</button><button class="btn sm" onclick="openDoc(${jsArg(d.name)},true)">폴더 열기</button><button class="btn sm" onclick="submitDoc({doc:${jsArg(d.name)}})" title="지금 작업본을 03_제출본에 복사하고 제출 기록을 남겨요">제출본 확정</button>`:''}
     <button class="btn sm ${d.hwpx?'':'pri'}" onclick="openPreview('doc',${jsArg(d.name)},${jsArg(d.preset)},${jsArg(d.name)})">${d.hwpx?'다시 변환':'한글 변환'}</button></div></div>`;
 }
 // 문서 작성 화면의 '폴더 문서 파일' 한 줄 (원본 파일 → 한글 변환·미리보기·제출본).
@@ -449,7 +451,7 @@ function fileRow(f){
         <button class="btn sm ${f.hwpx?'':'pri'}" onclick="openPreview('file',${q},${jsArg(f.preset)},${jsArg(f.name)})" title="글 내용은 그대로 두고 한글 양식의 모양(서식)만 입혀요. 표준양식의 칸을 채우려면 「이 양식으로 쓰기」">${f.hwpx?'다시 변환':'한글 서식으로 바꾸기'}</button>`
     : `<button class="btn sm" onclick="openFile(${q})">원본 열기</button><span class="muted" style="font-size:12px">${f.ext==='DOC'?'.docx로 저장하면 변환돼요':'한글 변환 미지원 형식'}</span>`;
   return `<div class="doc"><div><b>${esc(f.stem)}</b> <span class="st">${esc(f.ext)}</span>
-    <div class="muted" style="font-size:13px">${esc(f.folder||'폴더')} · ${md(f.date)}${f.hwpx&&f.hwpx_preset?` · 한글 양식 <b>${esc(f.hwpx_preset)}</b>`:''}${verLink(f.versions)}</div>${subBadge(f.submitted)}</div><div class="row">${btns}</div></div>`;
+    <div class="muted" style="font-size:13px">${esc(f.folder||'폴더')} · ${md(f.date)}${f.hwpx&&f.hwpx_preset?` · 한글 양식 <b>${esc(f.hwpx_preset)}</b>`:''}${verLink(f.versions)}</div>${subBadge(f.submitted)}</div><div class="row"><button class="btn sm" onclick="previewFile(${q},${jsArg(f.name)})">미리보기</button>${btns}</div></div>`;
 }
 function verLink(n){ return n ? ` · <a href="#" onclick="api('/api/open',{versions:true}).then(r=>toast(r.message));return false" title="02_작업본/_이전버전 폴더 열기">이전 버전 ${n}개</a>` : ''; }
 function subBadge(sb){
@@ -749,7 +751,7 @@ function clientFormsCard(){
   const rowsHtml = list.map(x=>`<div class="row" style="justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)">
       <div style="min-width:0"><b>${esc(x.name)}</b> <span class="badge gray">${esc(x.ext)}</span> <span class="muted" style="font-size:12px">${esc(x.date)}</span>
         <div class="muted" style="font-size:12px">${x.usable?'✔':'⚠'} ${esc(x.note)}</div></div>
-      <div class="row" style="gap:6px">${x.usable?`<button class="btn sm" onclick="clientFormAsk(${jsArg(x.name)})" title="대화창에 이 양식으로 쓰라는 말을 넣어 줘요">이 양식으로 쓰기</button>`:''}${ro?'':`<button class="btn sm" onclick="clientFormRemove(${jsArg(x.name)})">빼기</button>`}</div></div>`).join('');
+      <div class="row" style="gap:6px"><button class="btn sm" onclick="previewFile(${jsArg(x.file)},${jsArg(x.name)})">미리보기</button>${x.usable?`<button class="btn sm" onclick="clientFormAsk(${jsArg(x.name)})" title="대화창에 이 양식으로 쓰라는 말을 넣어 줘요">이 양식으로 쓰기</button>`:''}${ro?'':`<button class="btn sm" onclick="clientFormRemove(${jsArg(x.name)})">빼기</button>`}</div></div>`).join('');
   return `<div class="card" id="clientForms"><div class="row" style="justify-content:space-between;gap:8px"><div><h3 style="margin:0">발주처 양식 ${status}</h3>${help?`<p class="sub" style="margin:4px 0 0">${help}</p>`:''}</div>
     ${ro?'':`<label class="btn${role==='수주'?' pri':''}">양식 올리기<input type="file" multiple hidden accept=".hwpx,.hwp,.hml,.pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt" onchange="clientFormAdd(this)"></label>`}</div>
     ${rowsHtml || (role==='수주'?'<p class="muted" style="margin:8px 0 0">등록된 발주처 양식이 없어요. 없으면 대화로 쓸 때 표준양식을 써요.</p>':'')}</div>`;
@@ -868,6 +870,16 @@ function calHtml(){
     <span class="muted" style="font-size:12px">막대 = 시작~기한 · 점 = 하루 · <span style="color:#d14343">빨강</span> 기한 지남 · 누르면 표에서 그 작업</span></div>
     <div class="calwk">${'일월화수목금토'.split('').map((d,i)=>`<div style="${i===0?'color:#d14343':i===6?'color:#3d6fd1':''}">${d}</div>`).join('')}</div>
     <div class="calgrid">${weeks}</div>${none}</div>`;
+}
+// ---- 파일 미리보기: 메일 첨부·프로젝트 파일·발주처 양식을 창 안에서 (server/file_preview.py) ----
+function previewFile(rel, name, proj){
+  const p = proj || S?.project || ''; if(!rel || !p) return;
+  const qs = new URLSearchParams({p, rel}).toString();
+  const d = document.createElement('dialog'); d.className = 'pvdlg';
+  d.innerHTML = `<div class="hd"><b title="${esc(name||rel)}">${esc(name||rel)}</b><a class="btn sm" href="/automation/download?${esc(qs)}" target="_blank" rel="noopener">내려받기</a><a class="btn sm" href="/automation/file-preview?${esc(qs)}" target="_blank" rel="noopener">새 창</a><button class="btn sm" data-x>닫기</button></div>
+    <iframe title="${esc(name||'미리보기')}" src="/automation/file-preview?${esc(qs)}"></iframe>`;
+  d.querySelector('[data-x]').onclick = () => d.close(); d.addEventListener('close', () => d.remove());
+  document.body.appendChild(d); d.showModal();
 }
 // 대화 상태: sid=대화 번호(이어서 물을 때 서버가 같은 대화로 잇는다), msgs=지금까지의 말, busy=답을 받는 중.
 let CHAT = {sid:'', msgs:[], busy:false};
@@ -1914,7 +1926,9 @@ function recDetail(){
   const parts=String(d.body||'').split(/\n## 첨부 내용: /);
   const main=parts[0].replace(/^# .*\n+/,''), ai=main.indexOf('\n## 첨부\n'), text=(ai>=0?main.slice(0,ai):main).trim();
   const atts=(m.attachments||[]).map(a=>{ const mm=String(a).match(/^\[(.*?)\]\((.*?)\)$/), name=mm?mm[1]:String(a), url=mm?mm[2]:'';
-    return /^(https?:|\/automation\/download\?)/.test(url) ? `<a class="pill" href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : `<span class="pill" title="첨부 파일을 찾을 수 없어요">${esc(name)}</span>`; }).join('');
+    const rel = /^\/automation\/download\?/.test(url) ? new URLSearchParams(url.split('?')[1]).get('rel') : '';
+    return rel ? `<span class="pill att"><button class="attprev" onclick="previewFile(${jsArg(rel)},${jsArg(name)})" title="창 안에서 미리보기">${esc(name)}</button><a href="${esc(url)}" target="_blank" rel="noopener" title="내려받기">⤓</a></span>`
+      : /^https?:/.test(url) ? `<a class="pill" href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}</a>` : `<span class="pill" title="첨부 파일을 찾을 수 없어요">${esc(name)}</span>`; }).join('');
   const reads=parts.slice(1).map(x=>{ const i=x.indexOf('\n'), head=x.slice(0,i).replace(/\s*\(자동 추출\)\s*$/,'');
     return `<details style="margin:8px 0"><summary><b>첨부 내용</b> · ${esc(head)}</summary><div class="rbody">${esc(clean(x.slice(i+1).trim()))}</div></details>`; }).join('');
   const when=String(m.received||'').slice(0,16).replace('T',' ');
