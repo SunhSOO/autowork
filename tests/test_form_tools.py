@@ -113,3 +113,19 @@ def test_screen_chat_and_agents_get_the_form_tools(env):
     task = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
     member = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': task['id']}).json()['tools']}
     assert {'work_form_outline', 'work_read_file'} <= member and 'work_form_write' not in member   # 읽기만 하는 팀원은 만들지 못한다
+
+
+def test_company_documents_use_the_blank_standard_form_not_an_attached_contract(env):
+    """「과업지시서 우리 양식으로 써 줘」: 첨부된 다른 계약의 완성본에 덮어쓰지 않고 표준용역체계 빈 양식(02-1)에 쓴다."""
+    from server import instructions
+    rule = next(r for r in instructions.RULES if r.startswith('회사 양식'))
+    assert 'work_list_forms' in rule and 'standard' in rule and '참고용' in rule
+    assert rule in instructions.connect_guide() and rule in instructions.screen('2026-12-04', '김지아', '양식 시험')
+    assert 'work_weekly_standard_hwpx' not in '\n'.join(instructions.RULES)   # 화면 대화창에는 없는 도구는 연결 대화에만
+    app, a, e, *_ = env
+    b = connect(app, e)
+    ok(b, 'create_project', name='발주 양식')
+    found = ok(b, 'list_forms', query='과업지시서', role='발주')
+    assert [f['code'] for f in found['forms']] == ['02-1']
+    outline = ok(b, 'form_outline', project='발주 양식', standard='02-1')
+    assert outline['form'].startswith('02-1') and outline['paragraphs'] > 0

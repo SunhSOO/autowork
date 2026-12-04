@@ -16,8 +16,10 @@ from .automation_tools import PROJECT, file_name, tool
 from .form_writer import Form, FormError
 
 SOURCE = {
-    'file': {'type': 'string', 'description': '프로젝트 폴더 안의 양식 파일 경로(.hwpx). work_list_documents의 files[].file. 예: 01_수신원본/사업계획서_양식.hwpx'},
-    'standard': {'type': 'string', 'description': '표준용역체계 양식 번호. work_list_forms의 code. 예: 03-1'},
+    'file': {'type': 'string', 'description': '프로젝트 폴더 안의 양식 파일 경로(.hwpx). work_list_documents의 files[].file. 예: 01_수신원본/사업계획서_양식.hwpx. '
+             '사용자가 그 파일을 양식으로 쓰라고 가리켰을 때만 쓴다(다른 계약의 완성본을 바탕으로 덮어쓰지 않는다).'},
+    'standard': {'type': 'string', 'description': '표준용역체계 양식 번호. work_list_forms의 code. 예: 02-1(과업지시서), 02-8(용역계약서). '
+                 '과업지시서·계약서·착수계·검수조서 같은 회사 문서는 이것으로 빈 표준양식에 쓴다.'},
 }
 HOW = ('쓰는 법: 1) 바꿀 범위(from~to 문단 번호)마다 lines에 줄을 넣는다. 2) 줄 앞에는 위 목록의 부호만 쓴다(번호 1. 가. ①은 차례대로 바꿔 써도 된다). '
        '단계는 공백이 아니라 부호로 나타낸다 — 줄 앞 공백·들여쓰기는 양식 문단이 정한다. 3) 한 항목은 한 줄로 쓴다. 손으로 줄을 끊지 않는다(내어쓰기가 줄을 맞춘다). '
@@ -63,7 +65,8 @@ def _fields(w, path):
 
 
 @tool('work_form_outline', '양식(한글 hwpx)에 맞춰 문서를 쓰기 전에 양식 구조를 봅니다: 부호(□ ○ - ※ 1. 가. …)별 문단 모양, 문단 번호가 붙은 본문·표 칸, 값을 채울 칸(fields). '
-      '사용자가 "이 양식에 맞춰 써 줘"라고 하면 이것부터 부르고, 내용을 정한 뒤 work_form_write로 씁니다.',
+      '사용자가 "이 양식에 맞춰 써 줘"라고 하면 이것부터 부르고, 내용을 정한 뒤 work_form_write로 씁니다. '
+      '과업지시서·계약서처럼 회사 문서를 "우리 양식으로" 쓰라고 하면 work_list_forms로 찾은 standard(표준양식 번호)를 씁니다.',
       {'project': PROJECT, **SOURCE}, ['project'])
 def form_outline(ctx, a):
     name = ctx.project(a)
