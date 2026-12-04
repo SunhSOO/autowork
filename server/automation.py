@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='2.35.0'
+VERSION='2.36.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}

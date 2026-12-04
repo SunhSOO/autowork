@@ -75,3 +75,23 @@ def test_task_assignment_sends_work_order_notice(env):
     items = f.get('/api/notices').json()['items']
     hit = [x for x in items if x['kind'] == 'assign']
     assert hit and hit[0]['label'] == '업무 지시' and '센서 시험' in hit[0]['title'] and 'alice' in hit[0]['title']
+
+
+def test_mail_notices_follow_project_participation(env):
+    """직원은 자기가 참여하는(작업 담당이 있는) 프로젝트의 메일을 받고, 정리에 「내가 참여」 표시가 붙는다."""
+    app, a, e, f, *_ = env
+    a.post('/automation/api/project/create', json={'name': '참여 시험'})
+    a.post('/automation/api/project/create', json={'name': '남의 프로젝트'})
+    a.post('/automation/api/task-add', json={'p': '참여 시험', 'name': '센서 연동', 'owner': 'alice', 'due': '2026-12-30'})
+    for c in (a, e, f): c.get('/api/notices')
+    time.sleep(1.1)
+    mail_triage._OWNERS['at'] = 0
+    runtime = app.state.automation; db = runtime.db_path; inbox = runtime.root / 'mail_inbox'
+    for n, proj in (('p1.eml', '참여 시험'), ('p2.eml', '남의 프로젝트')):
+        m = _eml(inbox, n, f'{proj} 자료 공유', '자료를 보내 드려요.')
+        mail_triage.triage_one(runtime, db, m, dt.date.today(), ai=lambda i, p, proj=proj: {'project': proj, 'summary': '자료 공유', 'notify': True})
+    mine = [x for x in e.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+    assert [x['project'] for x in mine] == ['참여 시험'] and mine[0]['detail']['member'] is True
+    assert not [x for x in f.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+    admin = {x['project']: x['detail']['member'] for x in a.get('/api/notices').json()['items'] if x['kind'] == 'mail'}
+    assert admin == {'참여 시험': False, '남의 프로젝트': False}

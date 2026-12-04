@@ -156,6 +156,44 @@ def triage_tick(runtime, db_path, limit=PER_TICK) -> int:
     return n
 
 
+# ---------------- 내가 참여하는 프로젝트 ----------------
+# 참여 = 그 일봄 프로젝트와 이어진 주간보고 프로젝트의 구성원이거나, 일봄 작업의 담당자. 5분 동안 기억한다.
+RUNTIME = {'rt': None}
+_OWNERS = {'at': 0.0, 'map': {}}
+
+
+def _task_owners():
+    rt = RUNTIME['rt']
+    if rt is None: return {}
+    if time.time() - _OWNERS['at'] < 300: return _OWNERS['map']
+    out = {}
+    try:
+        w = rt.activate()
+        cfg = w.core.load_config(rt.root / 'config/config.yaml')
+        from gailab_automation.domain.vault import Project
+        for p in w.core.all_projects(cfg):
+            names = set()
+            for m in Project(Path(cfg['vault_dir']), p['name'], cfg).tasks().values():
+                names |= {x.strip() for x in re.split(r'[,/]', str(m.get('owner') or '')) if x.strip()}
+            out[p['name']] = names
+    except Exception:
+        pass
+    _OWNERS.update(at=time.time(), map=out)
+    return out
+
+
+def my_projects(c, user):
+    mine = set()
+    try:
+        from .weekly_bridge import target
+        for p in c.execute('SELECT p.* FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=?', (user['id'],)):
+            mine.add(target(p))
+    except Exception:
+        pass
+    mine |= {n for n, owners in _task_owners().items() if user.get('name') in owners}
+    return mine
+
+
 # ---------------- 알림 ----------------
 def _view(r):
     try: todos = json.loads(r['todos'] or '[]')
@@ -170,11 +208,14 @@ def notice_items(c, user, since):
     """알림에 넣을 메일 정리. 관리자: 사람이 볼 새 메일 전부. 직원: 나에게 온 업무 지시·나를 받는 사람으로 넣은 메일."""
     _table(c)
     out = []
+    joined = my_projects(c, user)
     for r in c.execute('SELECT * FROM mail_triage WHERE created>? AND notify=1 AND status IN (?,?) ORDER BY created DESC', (since, 'filed', 'unassigned')):
         mine = bool(user.get('name')) and (r['assignee'] == user['name'] or user['name'] in (r['recipients'] or ''))
-        if user.get('role') != 'admin' and not mine:
+        member = bool(r['project']) and r['project'] in joined
+        # 직원: 나에게 온 업무 지시·나를 받는 사람으로 넣은 메일, 그리고 내가 참여하는 프로젝트의 메일. 관리자: 사람이 볼 메일 전부
+        if user.get('role') != 'admin' and not (mine or member):
             continue
-        v = _view(r)
+        v = _view(r); v['member'] = member
         label = '업무 지시' if r['instruction'] and (mine or user.get('role') == 'admin') else ('미분류 메일' if r['status'] == 'unassigned' else '새 메일')
         out.append({'kind': 'mail', 'label': label, 'title': r['subject'] or '(제목 없음)', 'project': v['project'], 'at': r['created'], 'detail': v})
     return out
@@ -201,6 +242,7 @@ def note_assignment(db_path, path, body, user, result):
 
 
 def mount_mail_triage(app, db_path, runtime):
+    RUNTIME['rt'] = runtime
     def admin(request: Request):
         with connection(db_path) as c:
             u = authenticate(c, request)

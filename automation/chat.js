@@ -238,8 +238,25 @@ function cxMd(text){
 // ---- 대화 목록 ----
 async function cxLoadList(){
   try{const r=await fetch('/api/chat-sessions'+(CXQ?'?q='+encodeURIComponent(CXQ):''));if(r.ok)CXLIST=(await r.json()).sessions;}catch(e){}
+  if(!CXQ&&CXLIST[0])CXSYNC=cxStamp(CXLIST[0]);   // 이 창에서 바뀐 것은 다른 창 변화로 보지 않는다
   cxDrawList();
 }
+// ---- 두 대화창 맞추기: 일봄 안 대화창과 「봄」 동그라미의 「일봄 대화」 창은 같은 대화를 이어서 보여 준다 ----
+// 5초마다 가장 최근 대화를 보고, 다른 창에서 새 대화를 시작했거나 같은 대화에 질문이 늘었으면 그 대화를 연다(쓰는 중·답 받는 중이면 기다림).
+let CXSYNC='';
+const cxStamp=x=>x?`${x.id}|${x.turns}`:'';
+async function cxSync(){
+  if(document.hidden||CHAT.busy||CXQ)return;
+  if(!CX_SOLO&&!CHATOPEN)return;
+  if(($('#chatQ')?.value||'').trim())return;
+  let list;try{const r=await fetch('/api/chat-sessions');if(!r.ok)return;list=(await r.json()).sessions||[];}catch(e){return;}
+  const top=list[0],stamp=cxStamp(top);if(!top||stamp===CXSYNC)return;
+  const first=!CXSYNC;CXSYNC=stamp;CXLIST=list;cxDrawList();
+  if(first&&CHAT.cid)return;   // 처음 한 번은 지금 연 대화를 그대로 둔다
+  if(top.id===CHAT.cid&&top.turns<=(CHAT.n||0))return;
+  cxOpen(top.id,true);
+}
+setInterval(cxSync,5000);
 function cxDrawList(){
   const box=$('#cxList');if(!box)return;
   if(!CXLIST.length){box.innerHTML=`<div class="cx-none">${CXQ?'찾는 대화가 없어요.':'아직 대화가 없어요.<br>물어보면 여기에 쌓여요.'}</div>`;return;}
@@ -250,12 +267,13 @@ function cxDrawList(){
       <div class="s">${esc(s.project||'모든 프로젝트')} · ${esc(s.ai)}</div><button class="del" title="대화 지우기" onclick="event.stopPropagation();cxDelete('${esc(s.id)}')">✕</button></div>`;}).join('');
 }
 let CXT=null;function cxSearch(v){CXQ=v.trim();clearTimeout(CXT);CXT=setTimeout(cxLoadList,250);}
-async function cxOpen(id){
-  if(CHAT.busy)return toast('답하는 중에는 다른 대화를 열 수 없어요.',true);
-  if(id===CHAT.cid)return;
+async function cxOpen(id,force){
+  if(CHAT.busy)return force?undefined:toast('답하는 중에는 다른 대화를 열 수 없어요.',true);
+  if(id===CHAT.cid&&!force)return;
   let d;try{const r=await fetch('/api/chat-sessions/'+encodeURIComponent(id));if(!r.ok)throw 0;d=await r.json();}catch(e){return toast('대화를 열지 못했어요.',true);}
   const msgs=[];d.turns.forEach(t=>{msgs.push({role:'u',text:t.q});msgs.push({role:'a',text:t.a||'',tools:t.tools||[],ai:{engine:t.engine,model:t.model,effort:t.effort||''},err:t.status==='done'?'':(t.err||(t.status==='error'?'답을 받지 못했어요':''))});});
-  CHAT={sid:d.session||'',cid:d.id,proj:d.project||'',msgs,busy:false,note:'',ai:{engine:d.engine,model:d.model||'',effort:d.effort||''}};
+  const keep=force&&id===CHAT.cid?CHAT.msgs.filter(m=>m.local):[];   // 대표 에이전트 알림 정리처럼 이 창에만 있는 말은 남긴다
+  CHAT={sid:d.session||'',cid:d.id,proj:d.project||'',msgs:[...msgs,...keep],busy:false,note:'',n:d.turns.length,ai:{engine:d.engine,model:d.model||'',effort:d.effort||''}};
   const lastTurn=d.turns[d.turns.length-1];
   if(lastTurn&&['queued','running'].includes(lastTurn.status)){const m=msgs[msgs.length-1];m.busy=true;m.err='';CHAT.busy=true;cxFollow(lastTurn.id,m);}
   cxKeep();chatPanelRender();if(window.innerWidth<760&&!CX_SOLO)cxSide(false);
@@ -538,12 +556,12 @@ async function bellToggle(e){
 function bellMail(x,i,from='bellPop'){
   const d=x.detail,adm=AUTH?.user?.role==='admin',un=d.status==='unassigned';
   const projs=((typeof LAND!=='undefined'&&LAND.list)||(typeof S!=='undefined'&&S?.projects)||[]).map(p=>p.name);
-  return `<details class="bit${x.label==='업무 지시'?' ord':''}"><summary><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(d.from)} → ${esc(d.project)}${d.instruction&&d.assignee?` · 담당 ${esc(d.assignee)}`:''}</small></summary>
+  return `<details class="bit${x.label==='업무 지시'?' ord':''}"><summary><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(d.from)} → ${esc(d.project)}${d.member?' · 내 프로젝트':''}${d.instruction&&d.assignee?` · 담당 ${esc(d.assignee)}`:''}</small></summary>
     <div class="bd"><div><b>보낸 사람</b> ${esc(d.from)}${d.email&&d.email!==d.from?` <span class="muted">${esc(d.email)}</span>`:''}</div>
-    <div><b>프로젝트</b> ${esc(d.project)}${d.reason?` <span class="muted">— ${esc(d.reason)}</span>`:''}</div>
+    <div><b>프로젝트</b> ${esc(d.project)}${d.status!=='unassigned'?` <span class="pill ${d.member?'conf':''}" style="font-size:11px">${d.member?'내가 참여':'참여 안 함'}</span>`:''}${d.reason?` <span class="muted">— ${esc(d.reason)}</span>`:''}</div>
     <div><b>요약</b> ${esc(d.summary||'(요약 없음)')}</div>
     ${d.todos?.length?`<div><b>할 일</b><ul>${d.todos.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
-    <div class="acts">${d.source?`<button class="btn sm" onclick="bellGo(${i},'${from}')">받은 자료함에서 보기</button>`:''}${un&&adm&&projs.length?`<select class="sm" id="bpj${from}${i}"><option value="">프로젝트 고르기</option>${projs.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn sm pri" onclick="bellAssign(${i},'${from}')">넣기</button><button class="btn sm" onclick="bellKeep(${i},'${from}')" title="프로젝트에 넣지 않고 미분류로 남겨요(정리·원문은 그대로)">미분류로 두기</button>`:''}</div></div></details>`;
+    <div class="acts">${d.status!=='unassigned'&&(d.todos||[]).length?`<button class="btn sm pri" onclick="bellDelegate(${i},'${from}')" title="대표 에이전트에게 맡겨 두면 필요한 팀에만 나눠 맡겨요">맡겨 두기</button>`:''}${d.source?`<button class="btn sm" onclick="bellGo(${i},'${from}')">받은 자료함에서 보기</button>`:''}${un&&adm&&projs.length?`<select class="sm" id="bpj${from}${i}"><option value="">프로젝트 고르기</option>${projs.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn sm pri" onclick="bellAssign(${i},'${from}')">넣기</button><button class="btn sm" onclick="bellKeep(${i},'${from}')" title="프로젝트에 넣지 않고 미분류로 남겨요(정리·원문은 그대로)">미분류로 두기</button>`:''}</div></div></details>`;
 }
 // 「일봄 대화」 창(동그라미·Ctrl+Alt+B로 여는 창) 맨 위: 최근 알림 토글. 메일은 대표 에이전트 정리(보낸 사람·프로젝트·요약·할 일)를 펼쳐 본다.
 let CXNOTES=[];
@@ -564,7 +582,7 @@ function cxDigest(){
   mails.forEach((x,n)=>{const d=x.detail;
     lines.push(`**${n+1}. ${x.label==='업무 지시'?'⚠ 업무 지시 · ':''}${x.title.replace(/\s+/g,' ')}**`);
     lines.push(`- 보낸 사람: ${d.from}${d.email&&d.email!==d.from?` (${d.email})`:''}`);
-    lines.push(`- 프로젝트: ${d.project}${d.reason?` — ${d.reason}`:''}`);
+    lines.push(`- 프로젝트: ${d.project}${d.status!=='unassigned'?(d.member?' (내가 참여하는 프로젝트)':' (내가 참여하지 않는 프로젝트)'):''}${d.reason?` — ${d.reason}`:''}`);
     if(d.instruction&&d.assignee)lines.push(`- 담당: ${d.assignee}`);
     lines.push(`- 요약: ${d.summary||'(요약 없음)'}`);
     if((d.todos||[]).length){lines.push('- 할 일:');d.todos.forEach(t=>lines.push(`  - ${t}`));}
@@ -583,6 +601,13 @@ function cxNoticesDraw(){
   box.hidden=false;box._rows=CXNOTES;
   const need=CXNOTES.filter(x=>x.detail?.status==='unassigned').length;
   box.innerHTML=`<details><summary class="hd" style="cursor:pointer">최근 알림 ${CXNOTES.length}건${need?` · <span style="color:#b3261e">프로젝트 정할 메일 ${need}건</span>`:''}<span class="muted" style="font-weight:400;font-size:12px">대표 에이전트가 아래 대화에 정리했어요 · 펼치기</span></summary>${CXNOTES.map((x,i)=>x.detail?bellMail(x,i,'cxNotices'):`<div class="it"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></div>`).join('')}</details>`;
+}
+// 메일 알림 → 대표 에이전트에게 맡겨 두기: 요약·할 일·추천 팀을 맡길 글로 채워 대화창을 「맡겨 두기」로 연다(보내기는 사람이).
+function bellDelegate(i,from='bellPop'){
+  const x=$('#'+from)?._rows?.[i];if(!x||typeof agOpenChat!=='function')return;const d=x.detail;bellClose();
+  const text=[`메일 「${x.title.split(' — ')[0]}」(${d.from}) 건을 처리해 줘.`,`요약: ${d.summary}`,'할 일:',...(d.todos||[]).map(t=>'- '+t),
+    ...((d.teams||[]).length?[`필요한 팀: ${d.teams.join(', ')} (이 팀에만 맡겨)`]:[]),`근거 메일: [[${d.source}]]`].join(String.fromCharCode(10));
+  agOpenChat(text,'','task',d.project&&d.project!=='미분류'?d.project:'');
 }
 async function bellKeep(i,from='bellPop'){
   const x=$('#'+from)?._rows?.[i];if(!x)return;

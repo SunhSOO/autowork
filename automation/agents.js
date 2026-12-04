@@ -143,7 +143,8 @@ function agTasksHtml(){
   const all=AG.tasks, inView=x=>AGFILTER==='all'||x.status===AGFILTER;
   const when=s=>{const d=new Date(s*1000);return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
   const origin={web:'직접 맡김',chat:'연결 대화에서',lead:'대표가 나눔'};
-  const who=x=>x.agent_id===AG.lead.id?'대표 에이전트':x.agent;
+  const teamOf=id=>(AG.teams.find(t=>t.agents.some(a=>a.id===id))||{}).name;
+  const who=x=>x.agent_id===AG.lead.id?'대표 에이전트':(teamOf(x.agent_id)?`${teamOf(x.agent_id)} · ${x.agent}`:x.agent);   // 어느 팀이 맡았는지
   const ids=new Set(all.map(x=>x.id));
   const kids=id=>all.filter(x=>x.parent_id===id);
   // 부모가 목록에 있으면 부모 아래에 붙인다. 필터는 부모·자식 중 하나라도 맞으면 묶음째 보인다.
