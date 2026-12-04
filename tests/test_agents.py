@@ -184,3 +184,21 @@ def test_home_chat_works_without_picking_a_project(env):
     handed = w.post('/api/automation/worker/call', json={'id': job['id'], 'name': 'team_delegate', 'arguments': {'agent_id': member['id'], 'request': '마감 점검', 'project': '처음 화면 시험'}})
     assert handed.status_code == 200, handed.text
     assert e.get(f"/api/agents/tasks/{handed.json()['task_id']}").json()['project'] == '처음 화면 시험'
+
+
+def test_company_server_seeds_six_default_teams_once(env, monkeypatch):
+    """2.34.0: 회사 서버는 기본 6팀(역할 포함)을 사람마다 한 번 만들고, 대표는 필요한 팀만 쓰라는 규칙을 받는다."""
+    app, a, e, f, *_ = env
+    monkeypatch.setenv('WEEKNOTE_AGENT_DEFAULTS', '1')
+    teams = e.get('/api/agents').json()['teams']
+    assert [t['name'] for t in teams] == ['기획팀', '개발팀', '디자인팀', '마케팅팀', '법무팀', '회계팀']
+    assert all(len(t['agents']) == 2 and all(m['role'] for m in t['agents']) for t in teams)
+    law = next(t for t in teams if t['name'] == '법무팀')
+    e.delete(f"/api/agents/teams/{law['id']}")
+    assert '법무팀' not in [t['name'] for t in e.get('/api/agents').json()['teams']]   # 지운 팀은 다시 만들지 않는다
+    from server import agents
+    with __import__('server.db', fromlist=['connection']).connection(app.state.automation.db_path) as c:
+        u = dict(c.execute("SELECT * FROM users WHERE name='alice'").fetchone())
+        lead, ts = agents.roster(c, u)
+    block = agents.lead_block(u, lead, ts)
+    assert '그 분야 팀에만' in block and '관련 없는 팀은 부르지 마' in block and '개발팀' in block

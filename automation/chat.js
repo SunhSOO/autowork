@@ -525,14 +525,37 @@ function bellMail(x,i,from='bellPop'){
     <div><b>프로젝트</b> ${esc(d.project)}${d.reason?` <span class="muted">— ${esc(d.reason)}</span>`:''}</div>
     <div><b>요약</b> ${esc(d.summary||'(요약 없음)')}</div>
     ${d.todos?.length?`<div><b>할 일</b><ul>${d.todos.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
-    <div class="acts">${d.source?`<button class="btn sm" onclick="bellGo(${i},'${from}')">받은 자료함에서 보기</button>`:''}${un&&adm&&projs.length?`<select class="sm" id="bpj${from}${i}"><option value="">프로젝트 고르기</option>${projs.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn sm pri" onclick="bellAssign(${i},'${from}')">넣기</button>`:''}</div></div></details>`;
+    <div class="acts">${d.source?`<button class="btn sm" onclick="bellGo(${i},'${from}')">받은 자료함에서 보기</button>`:''}${un&&adm&&projs.length?`<select class="sm" id="bpj${from}${i}"><option value="">프로젝트 고르기</option>${projs.map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn sm pri" onclick="bellAssign(${i},'${from}')">넣기</button><button class="btn sm" onclick="bellKeep(${i},'${from}')" title="프로젝트에 넣지 않고 미분류로 남겨요(정리·원문은 그대로)">미분류로 두기</button>`:''}</div></div></details>`;
 }
 // 「일봄 대화」 창(동그라미·Ctrl+Alt+B로 여는 창) 맨 위: 최근 알림 토글. 메일은 대표 에이전트 정리(보낸 사람·프로젝트·요약·할 일)를 펼쳐 본다.
 let CXNOTES=[];
 async function cxNotices(){
   if(!CX_SOLO)return;
   try{const r=await fetch('/api/notices?recent=1');if(!r.ok)return;CXNOTES=(await r.json()).items||[];}catch(e){return;}
-  cxNoticesDraw();
+  cxNoticesDraw();cxDigest();
+}
+// 대표 에이전트의 알림 정리: 새로 온 일을 대화 안에 한 번 정리해 준다(화면에만, 서버 대화 기록에는 저장하지 않음).
+// 업무 지시 → 메일(보낸 사람·프로젝트·요약·할 일) → 그 밖의 알림 순. 미분류 메일은 어디에 넣을지 묻는다.
+function cxDigest(){
+  let last=0;try{last=+localStorage.getItem('gailab-digest-at')||0;}catch(e){}
+  const fresh=CXNOTES.filter(x=>x.at>last);if(!fresh.length)return;
+  try{localStorage.setItem('gailab-digest-at',String(Math.max(...fresh.map(x=>x.at))));}catch(e){}
+  const order=[...fresh].sort((a,b)=>(b.label==='업무 지시')-(a.label==='업무 지시')||(!!b.detail)-(!!a.detail)||b.at-a.at);
+  const mails=order.filter(x=>x.detail),others=order.filter(x=>!x.detail);
+  const lines=[`새로 온 일 ${fresh.length}건을 정리했어요.`,''];
+  mails.forEach((x,n)=>{const d=x.detail;
+    lines.push(`**${n+1}. ${x.label==='업무 지시'?'⚠ 업무 지시 · ':''}${x.title.replace(/\s+/g,' ')}**`);
+    lines.push(`- 보낸 사람: ${d.from}${d.email&&d.email!==d.from?` (${d.email})`:''}`);
+    lines.push(`- 프로젝트: ${d.project}${d.reason?` — ${d.reason}`:''}`);
+    if(d.instruction&&d.assignee)lines.push(`- 담당: ${d.assignee}`);
+    lines.push(`- 요약: ${d.summary||'(요약 없음)'}`);
+    if((d.todos||[]).length){lines.push('- 할 일:');d.todos.forEach(t=>lines.push(`  - ${t}`));}
+    if((d.teams||[]).length)lines.push(`- 맡길 팀: ${d.teams.join(', ')} — 「맡겨 둬」라고 하면 이 팀에만 맡길게요.`);
+    if(d.status==='unassigned')lines.push(`- 어느 프로젝트인지 몰라요. 위 「최근 알림」에서 프로젝트를 골라 **넣기**를 누르거나, 넣을 곳이 없으면 **미분류로 두기**를 눌러 주세요.`);
+    lines.push('');});
+  if(others.length){lines.push('그 밖의 알림');others.forEach(x=>lines.push(`- ${x.label} · ${x.title}${x.project?` (${x.project})`:''}`));}
+  CHAT.msgs.push({role:'a',local:true,tools:[],text:lines.join('\n').trim()});
+  if(typeof drawChat==='function')drawChat();
 }
 function cxNoticesDraw(){
   if(!CX_SOLO)return;
@@ -540,12 +563,18 @@ function cxNoticesDraw(){
   if(!box){box=document.createElement('div');box.id='cxNotices';box.className='bellpop cxnotes';host.prepend(box);}
   if(!CXNOTES.length){box.hidden=true;return;}
   box.hidden=false;box._rows=CXNOTES;
-  box.innerHTML=`<details ${CXNOTES.some(x=>x.detail)?'open':''}><summary class="hd" style="cursor:pointer">최근 알림 ${CXNOTES.length}건<span class="muted" style="font-weight:400;font-size:12px">이틀 안 · 눌러서 펼치기</span></summary>${CXNOTES.map((x,i)=>x.detail?bellMail(x,i,'cxNotices'):`<div class="it"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></div>`).join('')}</details>`;
+  const need=CXNOTES.filter(x=>x.detail?.status==='unassigned').length;
+  box.innerHTML=`<details><summary class="hd" style="cursor:pointer">최근 알림 ${CXNOTES.length}건${need?` · <span style="color:#b3261e">프로젝트 정할 메일 ${need}건</span>`:''}<span class="muted" style="font-weight:400;font-size:12px">대표 에이전트가 아래 대화에 정리했어요 · 펼치기</span></summary>${CXNOTES.map((x,i)=>x.detail?bellMail(x,i,'cxNotices'):`<div class="it"><b>${esc(x.label)}</b> · ${esc(x.title)}<small>${esc(x.project||'')}</small></div>`).join('')}</details>`;
+}
+async function bellKeep(i,from='bellPop'){
+  const x=$('#'+from)?._rows?.[i];if(!x)return;
+  try{const r=await fetch('/api/mail-triage/'+x.detail.id+'/keep',{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail||'바꾸지 못했어요');
+    toast(j.message);x.detail.status='kept';bellClose();if(from==='cxNotices')cxNoticesDraw();}catch(e){toast(e.message,true);}
 }
 async function bellAssign(i,from='bellPop'){
   const x=$('#'+from)?._rows?.[i],p=$('#bpj'+from+i)?.value;if(!x||!p)return toast('넣을 프로젝트를 고르세요.',true);
   try{const r=await fetch('/api/mail-triage/'+x.detail.id+'/assign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:p})});const j=await r.json();
-    if(!r.ok)throw new Error(j.error||j.detail||'넣지 못했어요');toast(j.message);x.detail.status='filed';x.detail.project=p;x.detail.source=j.source;x.project=p;bellClose();}catch(e){toast(e.message,true);}
+    if(!r.ok)throw new Error(j.error||j.detail||'넣지 못했어요');toast(j.message);x.detail.status='filed';x.detail.project=p;x.detail.source=j.source;x.project=p;bellClose();if(from==='cxNotices')cxNoticesDraw();}catch(e){toast(e.message,true);}
 }
 async function bellGo(i,from='bellPop'){
   const x=$('#'+from)?._rows?.[i];bellClose();if(!x)return;

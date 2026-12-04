@@ -23,7 +23,7 @@ def test_mail_is_triaged_filed_and_notified_with_agent_note(env):
     # 1) 키워드로는 못 찾는 메일 → 회사 AI가 고른 프로젝트로, 업무 지시는 담당자에게
     mail = _eml(inbox, 'a.eml', 'DSTwin 개발 현황 보고 요청', 'bob 연구원님, 금요일까지 DSTwin 화면 개발 현황을 정리해 보내 주세요.')
     fake = lambda item, projects: {'project': '디지털트윈 개발', 'reason': 'DSTwin은 디지털트윈 솔루션이에요.', 'summary': '금요일까지 개발 현황 보고를 요청했어요.',
-                                   'todos': ['DSTwin 화면 개발 현황 정리', '금요일까지 회신'], 'instruction': True, 'assignee': 'bob', 'notify': True}
+                                   'todos': ['DSTwin 화면 개발 현황 정리', '금요일까지 회신'], 'instruction': True, 'assignee': 'bob', 'notify': True, 'teams': ['개발팀', '없는팀']}
     row = mail_triage.triage_one(runtime, db, mail, dt.date.today(), ai=fake)
     assert row['project'] == '디지털트윈 개발' and row['how'] == 'ai' and row['status'] == 'filed' and row['notify'] == 1
     w = runtime.activate(); p = w.core.project(w.core.load_config(runtime.root / 'config/config.yaml'), '디지털트윈 개발')
@@ -40,7 +40,7 @@ def test_mail_is_triaged_filed_and_notified_with_agent_note(env):
     # 알림: 관리자는 업무 지시·미분류 메일을 정리와 함께, bob 은 자기에게 온 업무 지시만, alice 는 없음
     got = a.get('/api/notices').json()['items']
     order = next(x for x in got if x['title'] == 'DSTwin 개발 현황 보고 요청')
-    assert order['label'] == '업무 지시' and order['detail']['summary'].startswith('금요일') and order['detail']['assignee'] == 'bob'
+    assert order['label'] == '업무 지시' and order['detail']['summary'].startswith('금요일') and order['detail']['assignee'] == 'bob' and order['detail']['teams'] == ['개발팀']
     assert any(x['label'] == '미분류 메일' for x in got) and not any('인증번호' in x['title'] for x in got)
     assert [x['label'] for x in f.get('/api/notices').json()['items'] if x['kind'] == 'mail'] == ['업무 지시']
     assert not [x for x in e.get('/api/notices').json()['items'] if x['kind'] == 'mail']
@@ -54,6 +54,14 @@ def test_mail_is_triaged_filed_and_notified_with_agent_note(env):
     r = a.post(f'/api/mail-triage/{tid}/assign', json={'project': '정수장'})
     assert r.status_code == 200, r.text
     assert a.get('/api/mail-triage').json()['items'] == []
+    # 넣을 곳이 없으면 미분류로 둔다(관리자): 목록·알림에서 빠지고 기록은 남는다
+    other2 = _eml(inbox, 'd.eml', '안부 인사', '잘 지내시죠?')
+    row4 = mail_triage.triage_one(runtime, db, other2, dt.date.today(), ai=lambda i, p: None)
+    kid = a.get('/api/mail-triage').json()['items'][0]['id']
+    assert e.post(f'/api/mail-triage/{kid}/keep').status_code == 403
+    assert a.post(f'/api/mail-triage/{kid}/keep').status_code == 200 and a.get('/api/mail-triage').json()['items'] == []
+    assert a.get('/api/mail-triage', params={'status': 'kept'}).json()['items'][0]['subject'] == '안부 인사'
+    assert 'cxDigest' in a.get('/automation/').text and 'bellKeep' in a.get('/automation/').text
     # 이미 정리한 메일은 다시 하지 않는다
     assert mail_triage.pending_files(runtime, db, dt.date.today()) == []
 

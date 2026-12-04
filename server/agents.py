@@ -28,6 +28,25 @@ NAME_MAX, TEXT_MAX, REQUEST_MAX = 30, 2000, 8000
 
 # 분야별 팀 예시. 만들 때 고르면 팀원까지 채워 주고, 고른 뒤 마음대로 고친다.
 PRESETS = {
+    # ---- 기본 6팀 (2.34.0 사용자 결정): 회사 서버(WEEKNOTE_AGENT_DEFAULTS=1)에서는 사람마다 한 번 자동으로 만들어진다 ----
+    '기획': {'name': '기획팀', 'field': '사업·과업 기획', 'description': '과업 범위·일정·산출물 계획을 세우고 제안서·과업지시서 같은 기획 문서를 써요.', 'members': [
+        {'name': '사업기획 담당', 'role': '과업 범위·WBS·일정 계획을 세우고 바뀐 결정을 반영해 계획을 갱신', 'instructions': '확정된 결정·과업지시서를 근거로 단계·산출물·일정을 표로 정리한다. 근거는 [[노트]]로.', 'can_write': True},
+        {'name': '문서기획 담당', 'role': '제안서·과업지시서·착수계 같은 기획 문서 초안 작성(표준양식·발주처 양식)', 'instructions': '수주 프로젝트는 발주처 양식, 없으면 표준양식으로 쓴다. 근거 없는 칸은 비워 두고 알린다.', 'can_write': True}]},
+    '개발': {'name': '개발팀', 'field': '개발·기술', 'description': '개발 진행·코드 구조·기술 이슈를 점검하고 기술 문서를 정리해요.', 'members': [
+        {'name': '개발 현황 담당', 'role': 'WBS 개발 작업·GitHub 후보·개발 구조를 보고 진행·지연·위험을 정리', 'instructions': '작업 번호·담당·기한·상태를 표로, 원인은 작업 이력·GitHub에서 확인된 것만.', 'can_write': False},
+        {'name': '기술문서 담당', 'role': 'API 명세·설계서·시험 결과 같은 기술 문서 초안 작성', 'instructions': '확정된 결정과 받은 자료에 있는 사실만 쓰고, 빠진 정보는 「확인 필요」로 남긴다.', 'can_write': True}]},
+    '디자인': {'name': '디자인팀', 'field': '화면·시각 자료', 'description': '화면 구성·발표 자료·홍보물의 구성안과 문구를 만들어요.', 'members': [
+        {'name': 'UI 담당', 'role': '요구사항에서 화면 목록·흐름·화면별 요소 구성안을 정리', 'instructions': '화면마다 목적·주요 요소·사용 흐름을 표로. 근거가 된 요구 원문을 붙인다.', 'can_write': False},
+        {'name': '시각자료 담당', 'role': '발표 자료·홍보물의 장표 구성과 문구 초안 작성', 'instructions': '한 장에 한 메시지, 숫자는 확정된 것만. 장표별 제목·핵심 문장·넣을 그림을 적는다.', 'can_write': True}]},
+    '마케팅': {'name': '마케팅팀', 'field': '홍보·제안', 'description': '사업 홍보 문구·보도자료·제안 발표 흐름을 준비해요.', 'members': [
+        {'name': '홍보 담당', 'role': '보도자료·소개 문구·SNS 글 초안 작성', 'instructions': '과장하지 않고 확정된 성과·일정만 쓴다. 대상 독자와 핵심 메시지를 먼저 정한다.', 'can_write': True},
+        {'name': '제안 전략 담당', 'role': '발주처 요구와 우리 강점을 맞춰 제안 포인트·발표 흐름을 정리', 'instructions': '평가 항목별로 대응 포인트와 근거를 표로 정리한다.', 'can_write': False}]},
+    '법무': {'name': '법무팀', 'field': '계약·규정', 'description': '계약서·과업지시서·개인정보 조항을 검토하고 위험을 짚어요.', 'members': [
+        {'name': '계약 검토 담당', 'role': '계약서·과업지시서·변경계약의 의무·기한·지체상금·대금 조건을 검토해 위험을 정리', 'instructions': '조항 번호를 붙여 위험·근거·고칠 문장을 제안한다. 법률 자문이 아님을 밝히고 최종 판단은 사람에게 맡긴다.', 'can_write': False},
+        {'name': '규정 담당', 'role': '개인정보·보안·저작권 관련 확인 사항을 체크리스트로 정리', 'instructions': '확인된 사실과 확인이 필요한 항목을 나눠 적는다.', 'can_write': False}]},
+    '회계': {'name': '회계팀', 'field': '예산·정산', 'description': '계약 금액·대금 지급·예산 집행과 정산 자료를 정리해요.', 'members': [
+        {'name': '예산 담당', 'role': '계약 금액·선금·잔금·지급 일정과 집행 현황을 정리', 'instructions': '금액은 원 단위 그대로, 부가세 포함 여부를 밝힌다. 근거 문서를 [[노트]]로.', 'can_write': False},
+        {'name': '정산 담당', 'role': '검수·정산에 필요한 서류 목록과 금액 대조표 초안 작성', 'instructions': '서류마다 준비 상태(있음·없음·확인 필요)를 표로 적는다.', 'can_write': True}]},
     '문서': {'name': '문서팀', 'field': '문서 작성', 'description': '보고서·회의록·산출물 초안을 쓰고 검토해요.', 'members': [
         {'name': '보고서 담당', 'role': '확정된 결정과 WBS로 보고서 초안을 쓰고 문서 목록에 등록', 'instructions': '확정된 결정만 사실로 쓰고, 근거 노트를 [[이름]]으로 남긴다. 표는 간결하게.', 'can_write': True},
         {'name': '검토 담당', 'role': '문서 초안이 확정된 결정·일정과 맞는지 확인하고 고칠 점을 정리', 'instructions': '틀린 숫자·날짜·누락을 항목별로 짚고, 고칠 문장을 제안한다.', 'can_write': False}]},
@@ -114,8 +133,29 @@ def ensure_lead(c, user):
     return dict(c.execute('SELECT * FROM agents WHERE user_id=? AND lead=1', (user['id'],)).fetchone())
 
 
+DEFAULT_TEAMS = ('기획', '개발', '디자인', '마케팅', '법무', '회계')
+
+
+def seed_default_teams(c, user):
+    """회사 서버: 사람마다 기본 6팀을 한 번 만든다(이미 같은 이름의 팀이 있으면 건너뜀). 지운 팀은 다시 만들지 않는다."""
+    import os
+    if os.environ.get('WEEKNOTE_AGENT_DEFAULTS') != '1': return
+    c.execute('CREATE TABLE IF NOT EXISTS agent_seeded(user_id INTEGER PRIMARY KEY, at REAL NOT NULL)')
+    if c.execute('SELECT 1 FROM agent_seeded WHERE user_id=?', (user['id'],)).fetchone(): return
+    have = {r['name'] for r in c.execute('SELECT name FROM agent_teams WHERE user_id=?', (user['id'],))}
+    for key in DEFAULT_TEAMS:
+        p = PRESETS[key]
+        if p['name'] in have: continue
+        tid = c.execute('INSERT INTO agent_teams(user_id,name,field,description,created) VALUES(?,?,?,?,?)', (user['id'], p['name'], p['field'], p['description'], time.time())).lastrowid
+        for m in p['members']:
+            c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,created) VALUES(?,?,0,?,?,?,?,?,?)',
+                      (user['id'], tid, m['name'], m['role'], m['instructions'], int(m['can_write']), 'claude', time.time()))
+    c.execute('INSERT INTO agent_seeded(user_id,at) VALUES(?,?)', (user['id'], time.time()))
+
+
 def roster(c, user):
     lead = ensure_lead(c, user)
+    seed_default_teams(c, user)
     teams = [dict(t) for t in c.execute('SELECT * FROM agent_teams WHERE user_id=? ORDER BY id', (user['id'],))]
     members = [dict(a) for a in c.execute('SELECT * FROM agents WHERE user_id=? AND lead=0 ORDER BY id', (user['id'],))]
     busy = {r['agent_id']: r['n'] for r in c.execute("SELECT agent_id,COUNT(*) n FROM agent_tasks WHERE user_id=? AND status IN ('waiting','running') GROUP BY agent_id", (user['id'],))}
@@ -168,6 +208,9 @@ def lead_block(user, lead, teams):
         '내 팀 (대괄호 숫자가 agent_id):', roster_text(lead, teams),
         '팀원에게 맡기는 법: team_delegate 도구(agent_id, request, title). 맡긴 일은 사용자 PC에서 차례로 처리되고 결과는 team_status 로 확인해.',
         '조회 한두 번으로 끝나는 질문은 직접 답하고, 여러 단계가 필요하거나 팀원의 분야인 일은 맡겨. 맡긴 뒤에는 누구에게 무엇을 맡겼는지 한두 줄로 알려.',
+        '업무가 들어오거나 지시를 받으면 먼저 필요한 분야를 정하고 **그 분야 팀에만** 맡겨. 예: 계약 조항 검토 → 법무팀, 금액·정산 → 회계팀, 화면 구성 → 디자인팀, 일정·범위 계획 → 기획팀, 개발 진행 → 개발팀, 홍보 문구 → 마케팅팀.',
+        '한 팀으로 되는 일은 한 팀만 써. 여러 분야가 필요하면 필요한 팀에만 나눠 맡기고, 앞 팀의 결과가 필요한 일은 결과를 받은 뒤 다음 팀 request 에 넣어. 관련 없는 팀은 부르지 마.',
+        '맡길 때는 「필요한 팀: ○○팀(이유)」을 먼저 한 줄로 밝혀.',
         '팀원에게 주는 request 에는 필요한 맥락(무엇을, 어떤 형식으로, 기준)을 빠짐없이 적어. 팀원은 대화를 볼 수 없어.',
     ])
 

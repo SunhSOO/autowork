@@ -55,7 +55,8 @@ def _ask_ai(item, projects):
         ' "todos": 우리 회사가 해야 할 일 목록(최대 5개, 각 한 줄, 없으면 []),\n'
         ' "instruction": 우리 회사 직원에게 일을 시키거나 요청하는 메일이면 true,\n'
         ' "assignee": 그 일을 맡은 우리 직원 이름(메일에 이름이 있을 때만, 없으면 ""),\n'
-        ' "notify": 인증번호·광고·자동 안내처럼 사람이 볼 필요 없는 메일이면 false, 아니면 true}\n\n'
+        ' "notify": 인증번호·광고·자동 안내처럼 사람이 볼 필요 없는 메일이면 false, 아니면 true,\n'
+        f' "teams": 할 일에 꼭 필요한 팀만 골라 목록으로(없으면 []). 고를 수 있는 팀: {", ".join(TEAM_NAMES)}}}\n\n'
         f'프로젝트 목록:\n{names}\n\n'
         f'보낸 사람: {item.get("from")}\n받는 사람: {item.get("to")}\n참조: {item.get("cc")}\n'
         f'제목: {item.get("subject")}\n본문:\n{str(item.get("text") or "")[:4000]}')
@@ -71,8 +72,13 @@ def _ask_ai(item, projects):
         return None
 
 
+TEAM_NAMES = ('기획팀', '개발팀', '디자인팀', '마케팅팀', '법무팀', '회계팀')
+
+
 def _table(c):
     c.execute(TABLE)
+    if 'teams' not in {r[1] for r in c.execute('PRAGMA table_info(mail_triage)')}:
+        c.execute("ALTER TABLE mail_triage ADD COLUMN teams TEXT DEFAULT ''")   # 2.34.0: 이 일에 필요한 팀(대표가 맡길 때 참고)
 
 
 def triage_one(runtime, db_path, f: Path, today: dt.date, ai=_ask_ai) -> dict:
@@ -94,7 +100,7 @@ def triage_one(runtime, db_path, f: Path, today: dt.date, ai=_ask_ai) -> dict:
     notify = bool(got.get('notify', True)) and not NOISE.search(f"{item.get('subject')} {sender_email}")
     agent = {'from': sender or sender_email, 'project': project or '미분류', 'reason': str(got.get('reason') or ('제목·본문 키워드' if how == 'keyword' else ''))[:200],
              'summary': summary, 'todos': todos, 'instruction': bool(got.get('instruction')), 'assignee': str(got.get('assignee') or '').strip()[:40],
-             'by': '회사 AI' if got else '규칙'}
+             'by': '회사 AI' if got else '규칙', 'teams': [t for t in (got.get('teams') or []) if t in TEAM_NAMES][:3]}
     source = ''
     if project:
         with w.LOCK:
@@ -115,6 +121,7 @@ def triage_one(runtime, db_path, f: Path, today: dt.date, ai=_ask_ai) -> dict:
     row = {'file': f.name, 'received': str(received)[:19], 'sender': sender, 'sender_email': sender_email, 'subject': str(item.get('subject') or '')[:300],
            'recipients': f"{item.get('to') or ''} {item.get('cc') or ''}"[:1000], 'project': project, 'how': how, 'reason': agent['reason'], 'summary': summary,
            'todos': json.dumps(todos, ensure_ascii=False), 'instruction': int(agent['instruction']), 'assignee': agent['assignee'], 'source': source,
+           'teams': ','.join(agent['teams']),
            'status': 'filed' if project else ('unassigned' if notify else 'ignored'),   # 인증번호·광고 같은 메일은 미분류 목록에도 올리지 않는다
            'notify': int(notify and fresh), 'created': time.time()}
     with connection(db_path) as c:
@@ -155,7 +162,8 @@ def _view(r):
     except ValueError: todos = []
     return {'id': r['id'], 'from': r['sender'] or r['sender_email'] or '', 'email': r['sender_email'] or '', 'project': r['project'] or '미분류',
             'reason': r['reason'] or '', 'summary': r['summary'] or '', 'todos': todos, 'instruction': bool(r['instruction']), 'assignee': r['assignee'] or '',
-            'source': r['source'] or '', 'status': r['status'], 'received': r['received'] or ''}
+            'source': r['source'] or '', 'status': r['status'], 'received': r['received'] or '',
+            'teams': [t for t in (r['teams'] or '').split(',') if t] if 'teams' in r.keys() else []}
 
 
 def notice_items(c, user, since):
@@ -205,6 +213,16 @@ def mount_mail_triage(app, db_path, runtime):
             _table(c)
             rows = c.execute('SELECT * FROM mail_triage WHERE status=? ORDER BY received DESC LIMIT 100', (status,)).fetchall()
         return {'items': [{**_view(r), 'subject': r['subject']} for r in rows]}
+
+    @app.post('/api/mail-triage/{tid}/keep')
+    def keep(tid: int, u=Depends(admin)):
+        """프로젝트에 넣지 않고 미분류로 둔다(관리자). 정리·원문은 그대로 남고, 「프로젝트 정할 메일」·알림에서만 빠진다."""
+        with connection(db_path) as c:
+            _table(c)
+            r = c.execute('SELECT subject,status FROM mail_triage WHERE id=?', (tid,)).fetchone()
+            if not r: raise HTTPException(404, '메일을 찾을 수 없어요.')
+            c.execute("UPDATE mail_triage SET status='kept', notify=0, how='manual' WHERE id=?", (tid,))
+        return {'message': f"「{r['subject']}」을 미분류로 뒀어요."}
 
     @app.post('/api/mail-triage/{tid}/assign')
     def assign(tid: int, body: dict, u=Depends(admin)):
