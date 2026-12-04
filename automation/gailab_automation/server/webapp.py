@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse, urlencode
 
 from ..assistant import actions
 from . import admin
-from ..features import ai_eval, contrib, dashboard, wbs_xlsx
+from ..features import ai_eval, contrib, dashboard, overview, wbs_xlsx
 from ..domain import core
 from ..integrations import github_wbs, kordoc, vault_sync
 from ..integrations import weekly   # 주간보고 서버: 로그인·회원가입·주간보고 화면 중계
@@ -234,6 +234,7 @@ def _records(p, src_notes) -> list[dict]:
 # 프로젝트가 없거나 폴더가 비어 있으면 empty 로 알려 시작 화면을 보여 준다.
 def state(q: dict) -> dict:
     today = _today(q.get("today"))
+    overview.refresh_all(CFG, today)   # 5분에 한 번: 다른 길(메일·주간보고 연동)로 바뀐 프로젝트 현황 노트도 맞춘다
     projects = core.list_projects(CFG)
     if not projects:
         return {"projects": [], "empty": True, "today": today.isoformat(), "llm": core.llm_of(CFG).provider,
@@ -397,13 +398,16 @@ def act(path: str, b: dict) -> dict:
     r = _act(path, b)
     if path in VAULT_WRITES:
         sync_kick()   # 바뀐 노트를 드라이브에 올림 (켜져 있을 때, 백그라운드)
+        # 옵시디언 지식 최신화: 바뀐 프로젝트의 00_현황.md 와 볼트 맨 위 00_전체현황.md (features/overview.py)
+        target = (r.get("project") if isinstance(r, dict) else None) or b.get("p") or b.get("name")
+        overview.refresh(CFG, target if target in {x["name"] for x in core.all_projects(CFG)} else None, _today(b.get("today")))
     return r
 
 
 # 경로별 처리 분기. 설정 저장은 SETTINGS_ACTIONS, 나머지는 아래 if 문. 실패는 SystemExit(사용자용 메시지)로 올려 400 으로 응답된다.
 # 관리자만 할 수 있는 요청 (검토 후보 확정·반려). 관리자 비밀번호가 정해져 있으면 로그인 토큰이 있어야 하고, 없으면 예전처럼 누구나 할 수 있다.
 # 화면에서 숨기는 데서 그치지 않고 서버가 확인하므로 요청을 직접 보내도 우회할 수 없다 (명령어 CLI 는 이 PC 에서 직접 실행하는 것이라 해당 없음).
-ADMIN_ONLY = {"/api/confirm", "/api/reject", "/api/github/match", "/api/project/delete"}   # match: GitHub 아이디 ↔ 팀원 연결은 팀 기여도 집계를 바꾸므로 같은 잠금 · 프로젝트 삭제는 팀 전체에 전달되므로 같은 잠금
+ADMIN_ONLY = {"/api/confirm", "/api/reject", "/api/github/match", "/api/project/delete", "/api/storage/fix"}   # match: GitHub 아이디 ↔ 팀원 연결은 팀 기여도 집계를 바꾸므로 같은 잠금 · 프로젝트 삭제는 팀 전체에 전달되므로 같은 잠금
 
 
 def _act(path: str, b: dict) -> dict:
@@ -429,6 +433,9 @@ def _act(path: str, b: dict) -> dict:
         raise SystemExit(f"'{b['p']}' 프로젝트는 삭제됐어요. 처음 화면에서 다른 프로젝트를 고르세요.")
     if path == "/api/upload":
         return act_upload(b)
+    if path == "/api/storage/fix":   # 저장 규칙 밖 파일을 01_수신원본 으로 (관리자)
+        r = core.storage_fix(CFG, today)
+        return {"message": f"규칙 밖 파일 {len(r['moved'])}개를 01_수신원본으로 옮겼어요." if r["moved"] else "규칙 밖 파일이 없어요.", **r}
     p = _proj(b.get("p"))
     if path == "/api/client-form/add":   # 발주처 양식 등록: 파일 여러 개를 한 번에. 자료(결정 후보)로는 읽지 않는다
         files = b.get("files") or [{"filename": b.get("filename"), "data": b.get("data")}]
@@ -710,6 +717,7 @@ def settings_view(q: dict) -> dict:
     repos = (CFG.get("github") or {}).get("repos") or {}
     proj = q.get("p") or ""
     return {
+        "storage": core.storage_audit(CFG),   # 저장 위치·규칙 카드
         "admin": {"set": admin.is_set(base), "ids": "\n".join(f"{n} = {l}" for n, l in contrib.github_ids(base, proj).items()), "names": _owner_names(proj)},
         "github": {"token": sec.get("GITHUB_TOKEN"), "hint": hint.get("GITHUB_TOKEN"), "repos": repos,
                    "project": proj, "repo": repos.get(proj, "")},
@@ -844,6 +852,9 @@ def mail_auto_run() -> dict:
     except BaseException as e:  # noqa: BLE001
         MAIL_AUTO.update(status="error", last=now.strftime("%H:%M"), message=f"가져온 메일을 저장하지 못했어요: {_mail_error(e)}")
         return MAIL_AUTO
+    if files:   # 새 메일이 들어온 프로젝트의 현황 노트를 바로 맞춘다
+        with LOCK:
+            overview._LAST["at"] = 0; overview.refresh_all(CFG, now.date())
     MAIL_AUTO.update(status="done", last=now.strftime("%H:%M"), fails=0, paused=False, new_mails=len(files), cands=cands,
                      run=MAIL_AUTO["run"] + 1 if files else MAIL_AUTO["run"],
                      message=_mail_summary(len(files), done, cands, skipped) if files else "새 메일이 없어요.")

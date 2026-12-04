@@ -1,7 +1,7 @@
 name: gailab-weekly-report
 services:
   web:
-    image: gailab-weekly-report:2.31.0-20261204
+    image: gailab-weekly-report:2.32.0-20261204
     build: .
     restart: unless-stopped
     init: true
@@ -13,8 +13,13 @@ services:
       WEEKNOTE_PUBLIC_URL: http://ilbom.duckdns.org:18765
       # 회사 AI: 이 서버의 올라마(사내 로컬 모델). 비우면 대화창에 회사 AI가 나오지 않는다.
       WEEKNOTE_OLLAMA_URL: http://192.168.0.115:11434
+      # 직원 PC에서 여는 사내 공유 폴더 주소(연결 설정 화면에 안내)
+      WEEKNOTE_SHARE: '\\192.168.0.115\일봄자료'
     volumes:
       - report-data:/app/data
+      # 프로젝트 자료·옵시디언 볼트는 서버의 보이는 폴더에 둔다(구글 드라이브를 쓰지 않음, 사내 공유로 읽기 전용 열람)
+      - ../ilbom-data/files:/app/data/automation/files
+      - ../ilbom-data/vault:/app/data/automation/vault
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777
@@ -32,7 +37,26 @@ services:
         max-file: "3"
     networks:
       - report-network
+  share:
+    build: ./deploy/share
+    image: gailab-ilbom-share:1
+    restart: unless-stopped
+    ports:
+      - "192.168.0.115:445:445"
+    volumes:
+      - ../ilbom-data:/share
+      - share-passdb:/var/lib/samba/private
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
 volumes:
+  share-passdb:
+    name: gailab-ilbom-share-passdb
   report-data:
     name: gailab-weekly-report-data
 networks:

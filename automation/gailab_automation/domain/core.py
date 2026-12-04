@@ -212,7 +212,7 @@ def delete_project(cfg: dict, name: str, by: str, today: dt.date, confirm: str) 
     v_dest = Path(cfg["vault_dir"]) / TRASH_DIR / stamp / d.name
     f_src = Path(cfg["files_dir"]) / d.name
     f_dest = Path(cfg["files_dir"]) / TRASH_DIR / stamp / d.name
-    n_notes = sum(1 for f in d.rglob("*.md") if f.name != "log.md" and f.stem != PROJECT_INFO[1])
+    n_notes = sum(1 for f in d.rglob("*.md") if f.name not in ("log.md", "00_현황.md") and f.stem != PROJECT_INFO[1])   # 00_현황.md 는 일봄이 만드는 요약
     moved_files = False
     try:
         if f_src.is_dir():   # 파일 폴더 먼저 (실패하면 아무것도 바뀌지 않음)
@@ -1058,6 +1058,75 @@ def export_hwp(cfg, p: Project, doc: str, preset: str | None = None) -> dict:
 # 이전 작업본을 보관하는 하위 폴더 이름.
 VERSION_DIR = "_이전버전"
 SUBMIT_DIR = "03_제출본"
+
+# ================= 저장 규칙 =================
+# 프로젝트 자료는 회사 서버 로컬 폴더(files/<프로젝트>/)에만 둔다. 폴더마다 정해진 것만:
+#   00_발주처양식  발주처가 준 양식 (수주 프로젝트)
+#   01_수신원본    받은 원본: 메일 첨부·자료 넣기·대화 첨부. 이름은 「YYYY-MM-DD_원래이름」
+#   02_작업본      일봄이 만든 작업본(초안 변환·양식 쓰기). 같은 이름을 다시 만들면 이전 것은 _이전버전/ 으로
+#   03_제출본      확정 제출본 「이름_제출_YYYYMMDD」
+# 폴더 밖(프로젝트 바로 아래·다른 폴더)에 놓인 파일은 규칙 위반 → 「규칙대로 정리」가 01_수신원본 으로 옮긴다(지우지 않음).
+STORAGE_DIRS = ("00_발주처양식", "01_수신원본", "02_작업본", "03_제출본")
+_DATED = re.compile(r"^\d{4}-\d{2}-\d{2}_")
+
+
+def storage_rules() -> str:
+    return ("# 일봄 자료 저장 규칙\n\n"
+            "프로젝트 자료는 회사 서버의 로컬 폴더에만 저장해요(구글 드라이브를 쓰지 않아요). 공유 폴더는 읽기 전용이고, 넣기·고치기는 일봄 화면과 대화로 해요.\n\n"
+            "| 폴더 | 넣는 것 | 이름 규칙 |\n|---|---|---|\n"
+            "| `00_발주처양식` | 발주처가 준 양식(수주 프로젝트) | 원래 이름 |\n"
+            "| `01_수신원본` | 받은 원본: 메일 첨부·자료 넣기·대화 첨부 | `YYYY-MM-DD_원래이름` |\n"
+            "| `02_작업본` | 일봄이 만든 작업본(한글 변환·양식에 맞춰 쓰기) | 같은 이름이면 이전 것은 `_이전버전/` |\n"
+            "| `03_제출본` | 확정한 제출본 | `이름_제출_YYYYMMDD` |\n\n"
+            "- 노트(옵시디언 볼트)는 `vault/<프로젝트>/`: `sources`(원문)·`inbox`(검토 대기 후보)·`decisions`(확정된 결정)·`tasks`(WBS 작업)·`documents`(문서)·`log.md`(변경 기록).\n"
+            "- `00_현황.md`·`00_전체현황.md`는 일봄이 자동으로 다시 써요. 지금 기준과 최신 변경은 여기서 보면 돼요.\n"
+            "- 지운 프로젝트·파일은 `.삭제됨/`에 보관돼요.\n")
+
+
+def storage_audit(cfg) -> dict:
+    """프로젝트 폴더가 저장 규칙을 지키는지 점검. {projects, files, outside: [rel…], undated: [rel…]}"""
+    root = Path(cfg["files_dir"])
+    out = {"root": str(root.resolve()), "projects": 0, "files": 0, "outside": [], "undated": []}
+    if not root.is_dir():
+        return out
+    for pd in sorted(root.iterdir()):
+        if pd.name.startswith((".", "_")):
+            continue
+        if not pd.is_dir():
+            out["outside"].append(pd.name); continue
+        out["projects"] += 1
+        for f in pd.rglob("*"):
+            rel = f.relative_to(pd)
+            if not f.is_file() or any(x.startswith(".") or x.startswith("~$") for x in rel.parts) or rel.parts[0] in ("codemap",):
+                continue
+            out["files"] += 1
+            if len(rel.parts) == 1 or rel.parts[0] not in STORAGE_DIRS:
+                out["outside"].append(f"{pd.name}/{rel.as_posix()}")
+            elif rel.parts[0] == "01_수신원본" and len(rel.parts) == 2 and not _DATED.match(f.name):
+                out["undated"].append(f"{pd.name}/{rel.as_posix()}")
+    return out
+
+
+def storage_fix(cfg, today: dt.date) -> dict:
+    """규칙 밖 파일(정해진 네 폴더 밖)을 그 프로젝트의 01_수신원본/YYYY-MM-DD_이름 으로 옮긴다(파일 날짜 기준, 같은 이름이면 번호). 지우지 않는다.
+    날짜 없는 01_수신원본 파일은 원문 노트의 첨부 링크가 깨지지 않게 옮기지 않고 알리기만 한다."""
+    root = Path(cfg["files_dir"])
+    moved = []
+    for rel in storage_audit(cfg)["outside"]:
+        src = root / rel
+        if not src.is_file() or "/" not in rel:
+            continue
+        proj = rel.split("/", 1)[0]
+        day = dt.date.fromtimestamp(src.stat().st_mtime).isoformat()
+        name = src.name if _DATED.match(src.name) else f"{day}_{src.name}"
+        dst, i = root / proj / "01_수신원본" / name, 2
+        while dst.exists():
+            dst, i = dst.with_name(f"{Path(name).stem}_{i}{Path(name).suffix}"), i + 1
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dst))
+        moved.append(f"{rel} → {dst.relative_to(root).as_posix()}")
+    return {"moved": moved}
+
 
 # ================= 발주처 양식 =================
 # 우리가 수주처일 때 발주처가 준 양식(과업지시서·보고서·착수계 양식 등)을 프로젝트마다 따로 모아 둔다.

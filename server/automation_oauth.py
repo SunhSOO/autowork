@@ -39,6 +39,8 @@ def mount_oauth(app,db_path,runtime):
         with connection(db_path) as c:
             user=authenticate(c,request)
             if user['role']!='admin': raise HTTPException(403,'관리자만 연결할 수 있어요.')
+            # 2.32.0: 회사 서버는 프로젝트 자료를 서버 로컬 폴더에만 둔다 — 구글 드라이브 로그인 도우미를 내주지 않는다.
+            raise HTTPException(400,'회사 서버는 프로젝트 자료를 서버 로컬 폴더에만 저장해요. 구글 드라이브는 쓰지 않아요.')
             config()
             token=secrets.token_urlsafe(32)
             c.execute('DELETE FROM automation_oauth WHERE expires<?',(time.time(),))

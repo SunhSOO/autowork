@@ -23,11 +23,13 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='2.31.0'
+VERSION='2.32.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
-ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install'}
+ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}
 FORBIDDEN_SETTINGS={'settings/weekly','auth/server'}
+# 회사 서버는 프로젝트 자료를 서버 로컬 폴더에만 둔다(구글 드라이브를 쓰지 않음, 2.32.0 사용자 결정).
+LOCAL_ONLY={'settings/drive','settings/drive-login','settings/vault-sync','vault-sync','drive-pull'}
 
 
 class Automation:
@@ -112,6 +114,8 @@ class Automation:
             action=path.removeprefix('api/')
             if method!='GET' and (action.startswith('settings/') or action in ADMIN_ACTIONS or action=='auth/server') and not admin:
                 raise HTTPException(403,'관리자만 사용할 수 있어요.')
+            if method!='GET' and action in LOCAL_ONLY:
+                raise HTTPException(400,'회사 서버는 프로젝트 자료를 서버 로컬 폴더에만 저장해요. 구글 드라이브는 쓰지 않아요.')
             if method!='GET' and action in FORBIDDEN_SETTINGS:
                 raise HTTPException(400,'계정과 관리자 권한은 주간보고의 직원 관리에서 설정하세요.')
             body=dict(body); body['by']=user['name']; q=dict(q)
@@ -122,6 +126,7 @@ class Automation:
                     if not admin: raise HTTPException(403,'관리자만 사용할 수 있어요.')
                     result=w.settings_view(q)
                     result['integrated']=True; result['can_manage']=admin
+                    result['local_only']=True; result['share']=os.environ.get('WEEKNOTE_SHARE','')   # 사내 공유 폴더 주소(compose)
                     result['admin']['set']=True
                     return result
                 if path=='download':
