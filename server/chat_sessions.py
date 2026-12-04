@@ -186,14 +186,15 @@ def options(c, user):
                         'help': local_ai.HELP if local else '회사 AI 서버에 닿지 않아요.',
                         'models': [{'key': m, 'name': n} for m, n in local_ai.model_choices()],
                         'efforts': [{'key': '', 'name': '기본'}, {'key': 'high', 'name': '높음(생각하고 답하기)'}]})
-    lead = agents.lead_engine(c, user)
+    lead_row = agents.ensure_lead(c, user); lead = lead_row.get('engine') or 'claude'
     from . import ai_account
     account = ai_account.view(c, user['id'])   # 사람마다 다른 요금제·남은 사용량·다시 로그인 필요
     for x in engines:
         if x['key'] in account: x['account'] = account[x['key']]
     return {'engines': engines,
             # PC에서 쓸 수 있는 AI가 없으면 회사 AI가 기본
-            'default': {'engine': local_ai.KEY if local and not ready.get(lead) else lead, 'model': '', 'effort': ''},
+            # 대표 에이전트 설정(에이전트 오피스)에서 고른 모델·노력이 대화창의 기본
+            'default': {'engine': local_ai.KEY, 'model': '', 'effort': ''} if local and not ready.get(lead) else {'engine': lead, 'model': lead_row.get('model') or '', 'effort': lead_row.get('effort') or ''},
             'local': local,
             'pc': any(ready.values()),            # 지금 PC 연결이 켜져 있고 쓸 수 있는 AI가 있는가
             'version': version or '',             # 켜져 있는 연결 프로그램 버전(꺼져 있으면 '')

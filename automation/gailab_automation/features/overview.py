@@ -49,7 +49,8 @@ def project_overview(p: Project, today: dt.date) -> str:
     st = core.status(p, today)
     dec = sorted(p.decisions().items(), key=lambda x: str(x[1].get("confirmed_at") or ""), reverse=True)
     cands = _latest_candidates(p)
-    sources = sorted(p.notes("sources"), key=lambda x: str(x[1].get("received") or x[1].get("created") or ""), reverse=True)[:10]
+    # 메일함에서 가져온 메일(agent 정리가 붙은 원문)은 사내 공유 볼트에 제목도 내보내지 않는다 — 관리자 메일은 공유하지 않는다
+    sources = sorted([x for x in p.notes("sources") if not x[1].get("agent")], key=lambda x: str(x[1].get("received") or x[1].get("created") or ""), reverse=True)[:10]
     docs = [(n, m) for n, m, _ in p.notes("documents") if m.get("status") != "superseded"]
     tasks = p.tasks()
     done = sum(1 for m in tasks.values() if m.get("status") == "done")

@@ -648,7 +648,7 @@ upload(){
   <div class="card"><div class="row" style="margin-bottom:12px">
     <label class="muted">종류 <select id="kind"><option value="auto">자동 판단</option><option value="mail">메일 (.eml)</option><option value="meeting">회의록</option><option value="call">통화 기록</option><option value="kakao">카카오톡</option><option value="sow">과업지시서</option></select></label>
     <label class="muted">날짜 <input type="date" id="udate" value="${S.today}"></label></div>
-    <div class="drop" id="drop"><b>여기로 파일을 끌어다 놓거나 클릭하세요</b><span class="muted">여러 개도 한 번에 올릴 수 있어요</span><input type="file" id="file" multiple hidden></div>
+    <div class="drop" id="drop"><b>여기로 파일을 끌어다 놓거나 클릭하세요</b><span class="muted">여러 개도 한 번에 올릴 수 있어요 · 30MB가 넘는 파일(영상·압축 등)은 원본만 보관해요(한 개 3GB까지)</span><input type="file" id="file" multiple hidden></div>
   </div>
   <div class="card"><b>직접 입력</b> <span class="muted">(통화·카톡 내용을 붙여 넣기)</span>
     <textarea id="memo" placeholder="예) 10/17 통화: 발주처에서 최종보고서 납기를 11/06으로 확정하자고 함"></textarea>
@@ -814,7 +814,7 @@ function clientFormAsk(name){
 const NEWITEMS=[['자료 넣기','메일·회의록·통화·카톡 파일을 받은 자료함에 넣어요',()=>go('upload')],
   ['문서 초안 만들기','확정된 기준으로 보고서·회의록 초안을 써요',()=>{go('docs');setTimeout(()=>typeof openDraft==='function'&&openDraft(),50);}],
   ['이번 주 보고 쓰기','이 프로젝트의 이번 주 내 주간보고',()=>go('weekly','nav-thisweek')],
-  ['일 맡기기','대표 에이전트에게 맡겨 두면 끝나고 알려 줘요',()=>typeof agOpenChat==='function'?agOpenChat():go('agents')]];
+  ['일 시키기','대표 에이전트에게 말로 시키면 팀에 넘기고 끝나면 대화로 보고해요',()=>typeof agOpenChat==='function'?agOpenChat():go('agents')]];
 function newMenu(e){
   e?.stopPropagation();const old=$('#newPop');if(old){old.remove();$('#newBtn').setAttribute('aria-expanded','false');return;}
   const needProj=!$('#proj')?.value;
@@ -1586,6 +1586,15 @@ async function upload(files){
   const mine = files.map(f=>({name:f.name})); UPRES = [...mine, ...UPRES].slice(0,12); render();
   for(const [i,f] of files.entries()){
     const before = S?.kpi?.pending||0;
+    // 30MB가 넘는 파일(영상·압축·큰 도면 등)은 내용을 읽지 않고 원본만 01_수신원본에 보관한다(3GB까지, 공용 서버의 chat.js cxUpload).
+    if(f.size>30*1048576 && typeof cxUpload==='function'){
+      try{ if(f.size>3*1073741824) throw new Error('3GB가 넘어요.');
+        let last=0; const r=await cxUpload(S.project,f,'drop',n=>{const t=Date.now(); if(t-last>700){last=t; toast(`${f.name} 올리는 중… ${Math.floor(n/f.size*100)}%`);}});
+        const msg=`원본을 ${r.file}에 보관했어요 (30MB가 넘어 내용은 읽지 않아요)`;
+        out.push(`<div>✔ <b>${esc(f.name)}</b> — ${esc(msg)}</div>`); Object.assign(mine[i], {ok:true, msg, cands:0}); }
+      catch(e){ out.push(`<div class="stale">✖ ${esc(f.name)} — ${esc(e.message)}</div>`); Object.assign(mine[i], {ok:false, msg:e.message}); }
+      render(); continue;
+    }
     try{ const r=await api('/api/upload',{filename:f.name, kind, date, data:b64(await f.arrayBuffer())});
       out.push(`<div>✔ <b>${esc(f.name)}</b> — ${esc(r.message)}</div>`); await load(); Object.assign(mine[i], {ok:true, msg:r.message, cands:Math.max(0,(S?.kpi?.pending||0)-before)}); }
     catch(e){ out.push(`<div class="stale">✖ ${esc(f.name)} — ${esc(e.message)}</div>`); Object.assign(mine[i], {ok:false, msg:e.message}); }

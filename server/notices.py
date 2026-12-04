@@ -71,10 +71,11 @@ def db_items(c, user, since=None):
     c.execute(ADMIN_TABLE)
     for n in c.execute('SELECT kind,label,title,created FROM admin_notices WHERE user_id=? AND created>? ORDER BY created DESC', (user['id'], since)):
         items.append({'kind': n['kind'], 'label': n['label'], 'title': n['title'], 'project': '', 'at': n['created']})
-    for t in c.execute("SELECT id,title,project,status,updated FROM agent_tasks WHERE user_id=? AND status IN ('done','error') AND updated>? ORDER BY updated DESC",
-                       (user['id'], since)):
+    for t in c.execute("SELECT t.id,t.title,t.project,t.status,t.updated,t.result,a.name AS agent FROM agent_tasks t LEFT JOIN agents a ON a.id=t.agent_id "
+                       "WHERE t.user_id=? AND t.status IN ('done','error') AND t.updated>? ORDER BY t.updated DESC", (user['id'], since)):
         items.append({'kind': 'task', 'label': '맡긴 일 끝남' if t['status'] == 'done' else '맡긴 일 실패', 'title': t['title'] or '맡긴 일',
-                      'project': t['project'] or '', 'at': t['updated'], 'task_id': t['id']})   # 누르면 그 일의 결과 창을 연다
+                      'project': t['project'] or '', 'at': t['updated'], 'task_id': t['id'],   # 누르면 그 일의 결과 창을 연다
+                      'agent': t['agent'] or '', 'result': (t['result'] or '')[:1200]})   # 대표 에이전트가 대화 안에 결과를 보고한다
     for r in c.execute("SELECT p.name,r.week,r.updated FROM reports r JOIN projects p ON p.id=r.project_id WHERE r.user_id=? AND r.state='changes'", (user['id'],)):
         try:
             import datetime as dt
@@ -94,6 +95,9 @@ def db_items(c, user, since=None):
     # 하이웍스 메일: 대표 에이전트(회사 AI)가 정리한 보낸 사람·프로젝트·요약·할 일·업무 지시 (server/mail_triage.py)
     from .mail_triage import notice_items
     items += notice_items(c, user, since)
+    # 사람 사이 업무 지시: 받은 지시·내가 보낸 지시의 답 (server/person_orders.py)
+    from .person_orders import notice_items as order_items
+    items += order_items(c, user, since)
     return since, items
 
 
@@ -126,7 +130,7 @@ def mount_notices(app, db_path):
         # 바탕 화면 동그라미·풍선은 「라벨 · 제목 (프로젝트)」 한 줄만 보여 주므로, 메일은 보낸 사람·할 일 수를 제목에 붙인다
         for x in out['items']:
             d = x.get('detail')
-            if d:
+            if d and x['kind'] == 'mail':
                 x['title'] = f"{x['title']} — {d.get('from') or ''}" + (f" · 할 일 {len(d.get('todos') or [])}" if d.get('todos') else '')
         return out
 

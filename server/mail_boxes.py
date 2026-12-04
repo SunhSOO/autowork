@@ -107,6 +107,20 @@ def mount_mail_boxes(app, db_path, runtime, connect=None):
         with connection(db_path) as c:
             return view(c, u['id'])
 
+    @app.get('/api/mail-box/people')
+    def people(request: Request):
+        """관리자: 직원마다 내 메일 연결을 했는지(주소·상태만, 비밀번호는 없다)."""
+        u = me(request)
+        if u.get('role') != 'admin':
+            raise HTTPException(403, '관리자만 볼 수 있어요.')
+        with connection(db_path) as c:
+            out = []
+            for x in c.execute('SELECT id,name,role FROM users WHERE active=1 ORDER BY name'):
+                v = view(c, x['id'])
+                out.append({'id': x['id'], 'name': x['name'], 'admin': x['role'] == 'admin', 'connected': v['connected'], 'address': v.get('address', ''),
+                            'paused': v.get('paused', False), 'error': v.get('status') == 'error', 'last': v.get('last', 0)})
+        return {'people': out}
+
     @app.post('/api/mail-box')
     def save(body: dict, request: Request):
         """내 메일 연결: 접속해 보고(받은편지함 메일 수만 센다) 성공하면 저장. 비밀번호를 비우면 저장된 것을 그대로 쓴다."""

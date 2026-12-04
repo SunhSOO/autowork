@@ -140,7 +140,12 @@ def form_write(ctx, a):
         raise HTTPException(422, str(e)) from None
 
 
-@tool('work_read_file', '프로젝트 폴더의 문서 파일(한글 hwp·hwpx, Word, PDF, 엑셀, md·txt)을 kordoc으로 읽어 글(Markdown)로 돌려줍니다. '
+# 대화창은 영상·압축·도면처럼 글로 읽을 수 없는 파일도 3GB까지 보관만 한다(server/big_upload.py).
+STORED_ONLY = {'.mp4', '.mov', '.avi', '.mkv', '.wmv', '.webm', '.mp3', '.wav', '.m4a', '.zip', '.7z', '.rar', '.tar', '.gz', '.alz', '.egg',
+               '.dwg', '.dxf', '.psd', '.ai', '.iso', '.bin', '.img', '.tif', '.tiff', '.bmp', '.heic', '.raw'}
+
+
+@tool('work_read_file','프로젝트 폴더의 문서 파일(한글 hwp·hwpx, Word, PDF, 엑셀, md·txt)을 kordoc으로 읽어 글(Markdown)로 돌려줍니다. '
       '그림(png·jpg·gif·webp, 대화창에 붙인 사진·화면 캡처)은 회사 AI가 그림을 보고 글자·표·화면 내용을 글로 적어 돌려줍니다(kind=image). '
       '초안 파일을 양식에 옮겨 쓸 때 내용을 읽는 데 씁니다. 길면 offset으로 이어서 읽습니다.',
       {'project': PROJECT, 'file': {'type': 'string', 'description': 'work_list_documents의 files[].file'},
@@ -162,6 +167,10 @@ def read_file(ctx, a):
             raise HTTPException(422, f'{e} 사용자에게 그림 속 내용을 글로 알려 달라고 하세요.') from None
         return {'project': name, 'file': a['file'], 'kind': 'image', 'read_by': f'회사 AI({model})', 'text': text[:30000],
                 'note': '그림을 직접 본 것이 아니라 회사 AI가 그림을 읽어 적은 글이에요. 답할 때 필요하면 그렇게 밝히세요.'}
+    size_mb = path.stat().st_size / 1048576
+    if size_mb > 50 or path.suffix.lower() in STORED_ONLY:
+        return {'project': name, 'file': a['file'], 'kind': 'stored', 'size_mb': round(size_mb, 1), 'text': '',
+                'note': '글로 읽을 수 없는 파일(50MB 넘음, 또는 영상·압축·도면 등)이라 원본만 보관했어요. 사용자에게 그렇게 알리고, 필요한 내용은 말로 알려 달라고 하세요.'}
     text = ctx.locked(lambda w: w.kordoc.file_to_md(w.CFG, path))
     start, size = a.get('offset') or 0, 30000
     part = text[start:start + size]

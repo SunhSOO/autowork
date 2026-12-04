@@ -12,3 +12,6 @@ automation/config/credentials.json
 
 # Windows 연결 프로그램 빌드 산출물 (scripts/build_windows.py, 서버는 mono 빌드)
 connectors/windows/GailabSetup.exe
+
+# graphify 코드 그래프 (이 PC에서만 쓰는 작업용 산출물)
+graphify-out/

@@ -180,12 +180,40 @@ def tasks(c, user, limit=60, task_id=None):
     return [task_view(r, names) for r in c.execute('SELECT * FROM agent_tasks WHERE user_id=? ORDER BY id DESC LIMIT ?', (user['id'], limit))]
 
 
+def ai_choices(c, user):
+    """에이전트마다 고를 AI·모델·노력. 모델은 내 PC의 연결 프로그램이 알려 준 내 계정(로그인한 본인 아이디)의 목록(server/chat_sessions.py)."""
+    from . import chat_sessions as cs
+    ready = worker_engines(c, user['id'])
+    return [{'key': k, 'name': v, 'ready': bool(ready.get(k)), 'help': ENGINE_HELP[k],
+             'models': [{'key': m, 'name': n} for m, n in cs.model_list(c, user['id'], k)],
+             'efforts': [{'key': e, 'name': cs.EFFORT_NAMES[e]} for e in [''] + cs.EFFORTS.get(k, [])] if cs.EFFORTS.get(k) else []}
+            for k, v in ENGINES.items()]
+
+
+def ai_values(c, user, body, current=None):
+    """설정 창이 보낸 AI·모델·노력을 확인한다. 보내지 않은 값은 지금 값을 그대로(AI를 바꾸면 모델·노력은 기본으로)."""
+    from . import chat_sessions as cs
+    cur = current or {}
+    engine = engine_value(body.get('engine', cur.get('engine') or 'claude'))
+    same = engine == (cur.get('engine') or 'claude')
+    model = str(body['model'] if 'model' in body else (cur.get('model') or '') if same else '')
+    effort = str(body['effort'] if 'effort' in body else (cur.get('effort') or '') if same else '')
+    model = cs.model_value(engine, model, c, user['id'])
+    effort = cs.effort_value(engine, effort) if cs.EFFORTS.get(engine) else ''
+    return {'engine': engine, 'model': model, 'effort': effort}
+
+
+def ai_label(a):
+    from . import chat_sessions as cs
+    return f"{ENGINES.get(a.get('engine') or 'claude')} · {cs.model_label(a.get('engine') or 'claude', a.get('model') or '', a.get('effort') or '')}"
+
+
 def overview(c, user):
     expire(c, user['id'])   # PC가 꺼져 poll이 없어도 오래된 「작업 중」은 정리한다
     lead, teams = roster(c, user)
     engines = worker_engines(c, user['id'])
     return {'lead': lead, 'teams': teams, 'tasks': tasks(c, user), 'pc_ready': any(engines.values()), 'pc_engines': engines,
-            'engines': [{'key': k, 'name': v, 'help': ENGINE_HELP[k]} for k, v in ENGINES.items()], 'presets': [{'key': k, **{x: v[x] for x in ('name', 'field', 'description')}, 'members': len(v['members'])} for k, v in PRESETS.items()],
+            'engines': [{'key': k, 'name': v, 'help': ENGINE_HELP[k]} for k, v in ENGINES.items()], 'ai': ai_choices(c, user), 'presets': [{'key': k, **{x: v[x] for x in ('name', 'field', 'description')}, 'members': len(v['members'])} for k, v in PRESETS.items()],
             'status': STATUS}
 
 
@@ -195,7 +223,7 @@ def roster_text(lead, teams):
     for t in teams:
         lines.append(f"- {t['name']} ({t['field'] or '분야 없음'})" + (f": {t['description']}" if t['description'] else ''))
         for a in t['agents']:
-            lines.append(f"  - [{a['id']}] {a['name']} — {a['role'] or '역할 없음'} ({'기록까지' if a['can_write'] else '읽기만'}, {ENGINES.get(a.get('engine') or 'claude')})")
+            lines.append(f"  - [{a['id']}] {a['name']} — {a['role'] or '역할 없음'} ({'기록까지' if a['can_write'] else '읽기만'}, {ai_label(a)})")
     return '\n'.join(lines) or '(아직 팀이 없음 — 웹의 「에이전트 오피스」에서 팀을 만들 수 있다고 안내해)'
 
 
@@ -207,10 +235,12 @@ def lead_block(user, lead, teams):
         *([f"대표 지침: {lead['instructions']}"] if lead['instructions'] else []),
         '내 팀 (대괄호 숫자가 agent_id):', roster_text(lead, teams),
         '팀원에게 맡기는 법: team_delegate 도구(agent_id, request, title). 맡긴 일은 사용자 PC에서 차례로 처리되고 결과는 team_status 로 확인해.',
-        '조회 한두 번으로 끝나는 질문은 직접 답하고, 여러 단계가 필요하거나 팀원의 분야인 일은 맡겨. 맡긴 뒤에는 누구에게 무엇을 맡겼는지 한두 줄로 알려.',
+        '너는 이 직원에게 보고하는 에이전트야. 직원은 모드를 고르지 않고 너와 대화만 해. 조회 한두 번으로 끝나는 질문은 직접 답하고, 오래 걸리거나(문서 쓰기·여러 자료 검토) 팀원의 분야인 일, 「맡겨 줘·뒤에서 해 줘·끝나면 알려 줘」라는 말은 team_delegate 로 넘겨.',
+        '넘긴 뒤에는 누구에게 무엇을 넘겼는지 한두 줄로 알리고 「끝나면 이 대화에서 보고할게요」라고 말해. 결과는 끝나면 대화창에 보고로 뜨고, 사용자가 물으면 team_status·team_result 로 확인해 정리해 줘.',
         '업무가 들어오거나 지시를 받으면 먼저 필요한 분야를 정하고 **그 분야 팀에만** 맡겨. 예: 계약 조항 검토 → 법무팀, 금액·정산 → 회계팀, 화면 구성 → 디자인팀, 일정·범위 계획 → 기획팀, 개발 진행 → 개발팀, 홍보 문구 → 마케팅팀.',
         '한 팀으로 되는 일은 한 팀만 써. 여러 분야가 필요하면 필요한 팀에만 나눠 맡기고, 앞 팀의 결과가 필요한 일은 결과를 받은 뒤 다음 팀 request 에 넣어. 관련 없는 팀은 부르지 마.',
         '맡길 때는 「필요한 팀: ○○팀(이유)」을 먼저 한 줄로 밝혀.',
+        '사람(다른 직원)에게 맡기라는 말이면 팀원이 아니라 work_order_person: 같은 프로젝트 참여자에게 업무 지시를 보내. 먼저 미리보기를 보여 주고 보내라는 답을 받은 뒤 confirmed=true. 보낸 지시·받은 지시는 work_list_orders, 받은 지시에 답하라는 말이면 work_order_reply.',
         '팀원에게 주는 request 에는 필요한 맥락(무엇을, 어떤 형식으로, 기준)을 빠짐없이 적어. 팀원은 대화를 볼 수 없어.',
     ])
 
@@ -273,8 +303,9 @@ def add_task(db_path, runtime, user, body, origin='web', parent=None):
     with connection(db_path) as c:
         if c.execute("SELECT COUNT(*) FROM agent_tasks WHERE user_id=? AND status='waiting'", (user['id'],)).fetchone()[0] >= 30:
             raise HTTPException(429, '대기 중인 일이 30건이에요. 끝난 뒤에 더 맡기세요.')
-        tid = c.execute('INSERT INTO agent_tasks(user_id,agent_id,project,title,request,status,created,updated,origin,parent_id,prompt,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                        (user['id'], agent['id'], project, title, request, 'waiting', time.time(), time.time(), origin, parent, text, agent.get('engine') or 'claude')).lastrowid
+        tid = c.execute('INSERT INTO agent_tasks(user_id,agent_id,project,title,request,status,created,updated,origin,parent_id,prompt,engine,model,effort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        (user['id'], agent['id'], project, title, request, 'waiting', time.time(), time.time(), origin, parent, text, agent.get('engine') or 'claude',
+                         agent.get('model') or '', agent.get('effort') or '')).lastrowid
         return tasks(c, user, task_id=tid)
 
 
@@ -289,8 +320,9 @@ def next_job(c, user_id, connection_id, engines=None):
     t = c.execute(f"SELECT * FROM agent_tasks WHERE user_id=? AND status='waiting' AND engine IN ({','.join('?' * len(usable))}) ORDER BY id LIMIT 1", (user_id, *usable)).fetchone()
     if not t: return None
     jid = uuid.uuid4().hex
-    c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,agent_task_id,engine) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-              (jid, user_id, t['project'], t['request'], str(uuid.uuid4()), 0, 'running', connection_id, time.time(), t['prompt'], t['id'], t['engine'] or 'claude'))
+    c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,agent_task_id,engine,model,effort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+              (jid, user_id, t['project'], t['request'], str(uuid.uuid4()), 0, 'running', connection_id, time.time(), t['prompt'], t['id'], t['engine'] or 'claude',
+               t['model'] or '', t['effort'] or ''))
     c.execute("UPDATE agent_tasks SET status='running',job_id=?,updated=? WHERE id=?", (jid, time.time(), t['id']))
     return c.execute('SELECT * FROM automation_jobs WHERE id=?', (jid,)).fetchone()
 
@@ -371,7 +403,6 @@ def mount_agents(app, db_path, runtime):
         if not partial or 'role' in body: out['role'] = _text(body.get('role'), '역할', TEXT_MAX)
         if not partial or 'instructions' in body: out['instructions'] = _text(body.get('instructions'), '지침', TEXT_MAX)
         if not partial or 'can_write' in body: out['can_write'] = 1 if body.get('can_write') is True else 0
-        if not partial or 'engine' in body: out['engine'] = engine_value(body.get('engine'))
         return out
 
     def own(c, table, rid, uid, what):
@@ -387,8 +418,9 @@ def mount_agents(app, db_path, runtime):
     def agents_lead(body: dict, u=Depends(user_dep)):
         with connection(db_path) as c:
             lead = ensure_lead(c, u)
-            c.execute('UPDATE agents SET name=?,instructions=?,engine=? WHERE id=?', (_text(body.get('name'), '이름', NAME_MAX, True), _text(body.get('instructions'), '지침', TEXT_MAX),
-                                                                                   engine_value(body.get('engine', lead.get('engine'))), lead['id']))
+            ai = ai_values(c, u, body, lead)
+            c.execute('UPDATE agents SET name=?,instructions=?,engine=?,model=?,effort=? WHERE id=?', (_text(body.get('name'), '이름', NAME_MAX, True), _text(body.get('instructions'), '지침', TEXT_MAX),
+                                                                                                    ai['engine'], ai['model'], ai['effort'], lead['id']))
             return overview(c, u)
 
     @app.post('/api/agents/teams')
@@ -402,10 +434,10 @@ def mount_agents(app, db_path, runtime):
             if c.execute('SELECT COUNT(*) FROM agent_teams WHERE user_id=?', (u['id'],)).fetchone()[0] >= 20: raise HTTPException(429, '팀은 20개까지 만들 수 있어요.')
             ensure_lead(c, u)
             tid = c.execute('INSERT INTO agent_teams(user_id,name,field,description,created) VALUES(?,?,?,?,?)', (u['id'], name, field, desc, time.time())).lastrowid
-            engine = engine_value(body.get('engine'))
+            ai = ai_values(c, u, body)
             for m in (preset or {}).get('members', []):
-                c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,created) VALUES(?,?,0,?,?,?,?,?,?)',
-                          (u['id'], tid, m['name'], m['role'], m['instructions'], int(m['can_write']), engine, time.time()))
+                c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,model,effort,created) VALUES(?,?,0,?,?,?,?,?,?,?,?)',
+                          (u['id'], tid, m['name'], m['role'], m['instructions'], int(m['can_write']), ai['engine'], ai['model'], ai['effort'], time.time()))
             audit(c, u, 'agent_team_created', name)
             return overview(c, u)
 
@@ -434,9 +466,9 @@ def mount_agents(app, db_path, runtime):
         with connection(db_path) as c:
             own(c, 'agent_teams', body.get('team_id'), u['id'], '팀')
             if c.execute('SELECT COUNT(*) FROM agents WHERE team_id=?', (body.get('team_id'),)).fetchone()[0] >= 12: raise HTTPException(429, '한 팀에 에이전트는 12명까지예요.')
-            v = member_values(body)
-            c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,created) VALUES(?,?,0,?,?,?,?,?,?)',
-                      (u['id'], body['team_id'], v['name'], v['role'], v['instructions'], v['can_write'], v['engine'], time.time()))
+            v = member_values(body); ai = ai_values(c, u, body)
+            c.execute('INSERT INTO agents(user_id,team_id,lead,name,role,instructions,can_write,engine,model,effort,created) VALUES(?,?,0,?,?,?,?,?,?,?,?)',
+                      (u['id'], body['team_id'], v['name'], v['role'], v['instructions'], v['can_write'], ai['engine'], ai['model'], ai['effort'], time.time()))
             return overview(c, u)
 
     @app.put('/api/agents/members/{aid}')
@@ -445,6 +477,7 @@ def mount_agents(app, db_path, runtime):
             a = own(c, 'agents', aid, u['id'], '에이전트')
             if a['lead']: raise HTTPException(400, '대표 에이전트는 대표 설정에서 고치세요.')
             v = member_values(body, partial=True)
+            if {'engine', 'model', 'effort'} & set(body): v.update(ai_values(c, u, body, a))
             if 'team_id' in body: own(c, 'agent_teams', body['team_id'], u['id'], '팀'); v['team_id'] = body['team_id']
             if v: c.execute(f"UPDATE agents SET {','.join(k + '=?' for k in v)} WHERE id=?", [*v.values(), aid])
             return overview(c, u)

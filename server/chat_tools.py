@@ -119,7 +119,7 @@ def attach_files(ctx, a):
        'date': {'type': 'string', 'format': 'date'}}, ['project', 'files'], write=True, ui='ui://gailab/attach', app_only=True)
 def attach_upload(ctx, a):
     if any(isinstance(f.get('data'), str) and len(f['data']) > 28_000_000 for f in a['files']):
-        raise HTTPException(413, '20MB가 넘는 파일은 웹의 자료 넣기에서 올려 주세요.')
+        raise HTTPException(413, '20MB가 넘는 파일은 일봄 대화창이나 자료 넣기에 끌어다 놓아 원본으로 보관하세요(한 개 3GB까지).')
     return add_files(ctx, a)
 
 

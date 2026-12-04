@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='2.37.0'
+VERSION='2.38.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}
@@ -97,7 +97,16 @@ class Automation:
         return note
 
     def dispatch(self,method,path,q,body,user):
+        # 관리자 메일함 메일은 직원에게 공유하지 않는다: 받은 자료함·노트·자료 폴더·첨부에서 뺀다 (server/mail_privacy.py)
+        hidden=None
+        if method=='GET' and user.get('role')!='admin' and getattr(self,'db_path',None):
+            from . import mail_privacy
+            hidden=mail_privacy.guard(self,path,q,user)
         result=self._dispatch(method,path,q,body,user)
+        if method=='GET' and user.get('role')!='admin' and getattr(self,'db_path',None):
+            from . import mail_privacy
+            hidden=hidden or mail_privacy.after(self,path,result,user)
+            if hidden: result=mail_privacy.scrub(path,result,hidden)
         if method=='POST' and getattr(self,'db_path',None):   # 작업 담당자를 정하면 그 사람에게 「업무 지시」 알림 (화면·대화 모두 여기로 온다)
             try:
                 from .mail_triage import note_assignment
@@ -114,7 +123,7 @@ class Automation:
             return w.vault_sync_now(body)
         with w.LOCK:
             w.CFG.clear(); w.CFG.update(w.core.load_config(self.root/'config/config.yaml'))
-            if path=='': return HTMLResponse(self.html(),headers={'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"})
+            if path=='': return HTMLResponse(self.html(),headers={'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"})
             if path=='web/gailab-logo.svg': return FileResponse(SOURCE/'gailab_automation/server/web/gailab-logo.svg')
             if path=='download-eval-helper': return FileResponse(SOURCE/'scripts/eval_log.py',filename='eval_log.py')
             if path=='api/auth/status': return {'enabled':True,'reachable':True,'user':public_user(user),'integrated':True}
@@ -229,6 +238,8 @@ def mount_automation(app,db_path):
     mount_mail_triage(app,db_path,runtime)
     from .mail_boxes import mount_mail_boxes, box_tick
     mount_mail_boxes(app,db_path,runtime)
+    from .person_orders import mount_person_orders
+    mount_person_orders(app,db_path,runtime)
     from .automation_jobs import mount_jobs
     mount_jobs(app,db_path,runtime)
     from .agents import mount_agents

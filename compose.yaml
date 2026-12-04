@@ -1,7 +1,7 @@
 name: gailab-weekly-report
 services:
   web:
-    image: gailab-weekly-report:2.37.0-20261204
+    image: gailab-weekly-report:2.38.0-20261204
     build: .
     restart: unless-stopped
     init: true
@@ -41,7 +41,7 @@ services:
       - report-network
   share:
     build: ./deploy/share
-    image: gailab-ilbom-share:1
+    image: gailab-ilbom-share:2
     restart: unless-stopped
     ports:
       - "192.168.0.115:445:445"

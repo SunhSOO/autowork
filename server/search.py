@@ -56,7 +56,7 @@ def _forms():
         return []
 
 
-def search(runtime, q):
+def search(runtime, q, hide=frozenset()):
     q = ' '.join(str(q or '').split()).lower()
     if not q: return []
     key = str(getattr(runtime, 'root', ''))
@@ -70,6 +70,7 @@ def search(runtime, q):
     for kind, text, item in rows:
         low = text.lower()
         if not all(w in low for w in words): continue
+        if kind == 'record' and (item.get('project'), item.get('id')) in hide: continue   # 직원에게 관리자 메일함 메일은 보이지 않는다
         if count.get(kind, 0) >= PER_KIND: continue
         count[kind] = count.get(kind, 0) + 1; out.append(item)
     order = {'project': 0, 'task': 1, 'record': 2, 'form': 3}
@@ -80,5 +81,6 @@ def mount_search(app, db_path):
     @app.get('/api/search')
     def find(q: str, request: Request):
         with connection(db_path) as c:
-            authenticate(c, request)
-        return {'items': search(getattr(app.state, 'automation', None), q[:100])}
+            u = authenticate(c, request)
+        from .mail_privacy import search_hidden
+        return {'items': search(getattr(app.state, 'automation', None), q[:100], search_hidden(db_path, u))}

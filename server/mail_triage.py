@@ -356,17 +356,23 @@ def _boxes(c, tid):
     return {r['box'] for r in c.execute('SELECT box FROM mail_copy WHERE triage_id=?', (tid,))}
 
 
-def _mine(r, user, boxes):
-    """이 메일을 받은 사람인가: 내 메일함에 왔거나, 받는 사람·참조에 내 이름이 있거나, 업무 지시 담당이거나."""
+def _ordered(r, user):
+    """회사 메일함 메일 중 대표 에이전트가 이 사람에게 내린 업무 지시로 읽은 것(받는 사람이 회사 메일함뿐이어도 담당자는 알아야 한다)."""
     name = user.get('name') or ''
-    return user.get('id') in boxes or bool(name) and (r['assignee'] == name or name in (r['recipients'] or ''))
+    return bool(name) and bool(r['instruction']) and r['assignee'] == name
+
+
+def _mine(r, user, boxes):
+    """이 메일을 받은 사람인가: 내 메일함에 왔거나, 나에게 내린 업무 지시."""
+    return user.get('id') in boxes or _ordered(r, user)
 
 
 def _sees(r, user, boxes, joined):
-    member = r['status'] == 'filed' and bool(r['project']) and r['project'] in joined
-    if _mine(r, user, boxes) or member:
+    """직원은 「내 메일 연결」로 내 메일함에 온 메일과 나에게 온 업무 지시만 본다. 회사 공용 메일함(관리자 메일)은 받는 사람·참조에
+    이름이 있거나 내 프로젝트 메일이어도 보이지 않는다 — 같은 메일이면 내 메일함에도 왔을 테니 그쪽으로 묶여 보인다.
+    관리자: 회사 공용 메일함 메일과 프로젝트에 들어간 메일. 다른 직원 개인 메일함에만 온 미분류 메일은 그 사람 것이라 보지 않는다."""
+    if _mine(r, user, boxes):
         return True
-    # 관리자: 회사 공용 메일함 메일과 프로젝트에 들어간 메일. 다른 직원 개인 메일함에만 온 미분류 메일은 그 사람 것이라 보지 않는다
     return user.get('role') == 'admin' and (0 in boxes or not boxes or r['status'] == 'filed')
 
 
@@ -417,7 +423,7 @@ def _view(r):
 
 # ---------------- 알림 ----------------
 def notice_items(c, user, since):
-    """알림에 넣을 메일 정리. 관리자: 회사 메일함의 사람이 볼 새 메일 전부. 직원: 내 메일함에 온 메일·나에게 온 업무 지시·내가 참여하는 프로젝트의 메일.
+    """알림에 넣을 메일 정리. 관리자: 회사 메일함의 사람이 볼 새 메일 전부. 직원: 내 메일함에 온 메일·나에게 온 업무 지시만.
     「나와는 상관없음」으로 지운 메일은 빼고, 내 메일함에 나중에 온 같은 메일은 그때 새로 알린다."""
     _table(c)
     out = []
@@ -502,7 +508,7 @@ def mount_mail_triage(app, db_path, runtime):
         if not r: raise HTTPException(404, '메일을 찾을 수 없어요.')
         boxes, joined = _boxes(c, tid), my_projects(c, u)
         if not _sees(r, u, boxes, joined):
-            raise HTTPException(403, '이 메일을 받았거나 그 프로젝트에 참여하는 사람·관리자만 바꿀 수 있어요.')
+            raise HTTPException(403, '내 메일함에 온 메일이나 나에게 온 업무 지시만 바꿀 수 있어요(관리자는 회사 메일함 메일도).')
         return r, boxes, joined
 
     @app.get('/api/mail-triage')

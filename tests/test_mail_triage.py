@@ -77,8 +77,9 @@ def test_task_assignment_sends_work_order_notice(env):
     assert hit and hit[0]['label'] == '업무 지시' and '센서 시험' in hit[0]['title'] and 'alice' in hit[0]['title']
 
 
-def test_mail_notices_follow_project_participation(env):
-    """직원은 자기가 참여하는(작업 담당이 있는) 프로젝트의 메일을 받고, 정리에 「내가 참여」 표시가 붙는다."""
+def test_company_mailbox_is_admin_only(env):
+    """직원은 회사 공용 메일함(관리자 메일)을 보지 않는다 — 내가 참여하는 프로젝트 메일이어도. 나에게 내린 업무 지시만 예외.
+    관리자는 전부 본다. 내 메일 연결을 안 한 직원은 관리자 현황에 「안 함」."""
     app, a, e, f, *_ = env
     a.post('/automation/api/project/create', json={'name': '참여 시험'})
     a.post('/automation/api/project/create', json={'name': '남의 프로젝트'})
@@ -90,11 +91,20 @@ def test_mail_notices_follow_project_participation(env):
     for n, proj in (('p1.eml', '참여 시험'), ('p2.eml', '남의 프로젝트')):
         m = _eml(inbox, n, f'{proj} 자료 공유', '자료를 보내 드려요.')
         mail_triage.triage_one(runtime, db, m, dt.date.today(), ai=lambda i, p, proj=proj: {'project': proj, 'summary': '자료 공유', 'notify': True})
-    mine = [x for x in e.get('/api/notices').json()['items'] if x['kind'] == 'mail']
-    assert [x['project'] for x in mine] == ['참여 시험'] and mine[0]['detail']['member'] is True
+    assert not [x for x in e.get('/api/notices').json()['items'] if x['kind'] == 'mail']
     assert not [x for x in f.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+    assert e.get('/api/mail-triage?status=filed').json()['items'] == []
     admin = {x['project']: x['detail']['member'] for x in a.get('/api/notices').json()['items'] if x['kind'] == 'mail'}
     assert admin == {'참여 시험': False, '남의 프로젝트': False}
+    tid = next(x['detail']['id'] for x in a.get('/api/notices').json()['items'] if x['kind'] == 'mail')
+    assert e.post(f'/api/mail-triage/{tid}/assign', json={'project': '참여 시험'}).status_code == 403
+    m = _eml(inbox, 'p3.eml', '센서 연동 일정 당겨 주세요', 'alice 님 센서 연동을 다음 주까지 해 주세요.')
+    mail_triage.triage_one(runtime, db, m, dt.date.today(), ai=lambda i, p: {'project': '참여 시험', 'summary': '센서 연동 앞당김', 'instruction': True, 'assignee': 'alice', 'notify': True})
+    got = [x for x in e.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+    assert [x['label'] for x in got] == ['업무 지시']
+    assert e.get('/api/mail-box/people').status_code == 403
+    ppl = {p['name']: p['connected'] for p in a.get('/api/mail-box/people').json()['people']}
+    assert ppl.get('alice') is False
 
 
 def _copy(folder, name, mid='<same-1@buyer.kr>', subject='견적서 회신 요청', body='견적서를 금요일까지 회신해 주세요. 일정도 확인 부탁드려요.'):
@@ -206,3 +216,38 @@ def test_personal_mailbox_connect_and_fetch(env):
     st = e.get('/api/mail-box').json()
     assert st['paused'] and '멈췄어요' in st['message']
     assert e.delete('/api/mail-box').status_code == 200 and e.get('/api/mail-box').json() == {'connected': False}
+
+
+def test_admin_mailbox_mail_is_not_shared_with_employees(env):
+    """관리자(회사 공용) 메일함 메일은 직원의 받은 자료함·노트·자료 폴더·첨부·검색에 보이지 않는다. 내 메일함에도 온 메일은 보인다."""
+    app, a, e, f, *_ = env
+    a.post('/automation/api/project/create', json={'name': '비공개 시험'})
+    a.post('/automation/api/task-add', json={'p': '비공개 시험', 'name': '센서', 'owner': 'alice', 'due': '2026-12-30'})
+    mail_triage._OWNERS['at'] = 0
+    rt = app.state.automation; db = rt.db_path; inbox = rt.root / 'mail_inbox'
+    fake = lambda i, p: {'project': '비공개 시험', 'summary': '견적', 'notify': True}
+    m = EmailMessage(); m['From'] = '김발주 <client@buyer.kr>'; m['To'] = 'gailab_biz_1@gailab.co.kr'; m['Subject'] = '단가 협상 비공개'
+    m['Message-ID'] = '<secret-1@buyer.kr>'; m['Date'] = dt.datetime.now().strftime('%a, %d %b %Y %H:%M:%S +0900'); m.set_content('단가는 1,234만 원으로 합니다.')
+    m.add_attachment(b'price list', maintype='application', subtype='octet-stream', filename='price.txt')
+    inbox.mkdir(parents=True, exist_ok=True); (inbox / 's.eml').write_bytes(bytes(m))
+    secret = mail_triage.triage_one(rt, db, inbox / 's.eml', dt.date.today(), ai=fake)
+    shared = mail_triage.triage_one(rt, db, _copy(inbox / 'people' / str(_uid(db, 'alice')), 'o.eml', subject='견적서 회신 요청 공개'), dt.date.today(),
+                                    ai=fake, box=_uid(db, 'alice'))
+    st = lambda c: {r['name'] for r in c.get('/automation/api/state', params={'p': '비공개 시험'}).json()['records']}
+    assert secret['source'] in st(a) and shared['source'] in st(a)
+    assert secret['source'] not in st(e) and shared['source'] in st(e)
+    assert e.get('/automation/api/note', params={'p': '비공개 시험', 'kind': 'sources', 'name': secret['source']}).status_code == 403
+    assert a.get('/automation/api/note', params={'p': '비공개 시험', 'kind': 'sources', 'name': secret['source']}).status_code == 200
+    files = lambda c: [x['rel'] for d in c.get('/automation/api/folder', params={'p': '비공개 시험'}).json()['folders'] for x in d['files']]
+    att = [r for r in files(a) if r.endswith('price.txt')]
+    assert att and not [r for r in files(e) if r.endswith('price.txt')]
+    assert e.get('/automation/download', params={'p': '비공개 시험', 'rel': att[0]}).status_code == 403
+    assert a.get('/automation/download', params={'p': '비공개 시험', 'rel': att[0]}).status_code == 200
+    assert not [x for x in e.get('/api/search', params={'q': '단가 협상'}).json()['items'] if x['kind'] == 'record']
+    assert [x for x in a.get('/api/search', params={'q': '단가 협상'}).json()['items'] if x['kind'] == 'record']
+
+
+def _uid(db, username):
+    import sqlite3
+    with sqlite3.connect(db) as c:
+        return c.execute('SELECT id FROM users WHERE username=?', (username,)).fetchone()[0]

@@ -20,7 +20,7 @@ from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
-from . import automation_tools, chat_tools, chat_links, form_tools
+from . import automation_tools, chat_tools, chat_links, form_tools, person_orders
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
@@ -38,7 +38,7 @@ def create_app(db_path=None):
             if origin and urlsplit(origin).netloc.lower()!=request.url.netloc.lower(): return JSONResponse({'detail':'다른 사이트에서의 요청은 허용하지 않아요.'},status_code=403)
             if not request.headers.get('authorization','').startswith('Bearer ') and request.headers.get('x-requested-with')!='Weeknote': return JSONResponse({'detail':'올바른 보고 사이트에서 요청해 주세요.'},status_code=403)
             size=request.headers.get('content-length','0')
-            limit=150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload','/api/chat-attach') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
+            limit=3*1024**3 if request.url.path=='/api/upload-file' else 150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload','/api/chat-attach') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
             if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 커요.'},status_code=413)
         if request.url.path in ['/api/login','/api/signup','/api/setup','/api/recovery/username','/api/recovery/password'] and request.method=='POST':
             key=(request.client.host,request.url.path); q=attempts[key]; t=time.time()
@@ -629,4 +629,6 @@ def create_app(db_path=None):
     mount_search(app,db_path)
     from .project_forms import mount_project_forms
     mount_project_forms(app,db_path)
+    from .big_upload import mount_big_upload
+    mount_big_upload(app,db_path)
     return app

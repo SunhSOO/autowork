@@ -202,3 +202,29 @@ def test_company_server_seeds_six_default_teams_once(env, monkeypatch):
         lead, ts = agents.roster(c, u)
     block = agents.lead_block(u, lead, ts)
     assert '그 분야 팀에만' in block and '관련 없는 팀은 부르지 마' in block and '개발팀' in block
+
+
+def test_each_agent_has_its_own_model_and_effort_from_my_pc_account(env):
+    """에이전트마다 AI·모델·추론 깊이를 고른다. 모델 목록은 내 PC 연결 프로그램이 알려 준 내 계정의 것, 맡긴 일은 그 모델·노력으로 PC에서 돈다."""
+    app, a, e, *_ = env
+    e.post('/automation/api/project/create', json={'name': '모델 시험'})
+    w = pc(app, e)
+    w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True, 'codex': True, 'gemini': False},
+                                                'models': {'codex': [{'slug': 'gpt-6.2-astra', 'name': 'GPT-6.2-Astra'}, {'slug': 'my-team-model', 'name': '우리 계정 전용'}]}})
+    ov = e.get('/api/agents').json()
+    codex = next(x for x in ov['ai'] if x['key'] == 'codex')
+    assert 'my-team-model' in [m['key'] for m in codex['models']] and [x['key'] for x in codex['efforts']][:2] == ['', 'low']
+    team = e.post('/api/agents/teams', json={'preset': '법무', 'engine': 'claude', 'model': 'opus', 'effort': 'high'}).json()['teams'][0]
+    assert {(m['engine'], m['model'], m['effort']) for m in team['agents']} == {('claude', 'opus', 'high')}
+    member = team['agents'][0]
+    changed = e.put(f"/api/agents/members/{member['id']}", json={'engine': 'codex', 'model': 'my-team-model', 'effort': 'xhigh'}).json()
+    got = next(m for m in changed['teams'][0]['agents'] if m['id'] == member['id'])
+    assert (got['engine'], got['model'], got['effort']) == ('codex', 'my-team-model', 'xhigh')
+    assert e.put(f"/api/agents/members/{member['id']}", json={'engine': 'claude', 'model': 'no-such-model'}).status_code == 422
+    assert e.put(f"/api/agents/members/{member['id']}", json={'effort': 'extreme'}).status_code == 422
+    lead = e.put('/api/agents/lead', json={'name': '대표', 'instructions': '', 'engine': 'claude', 'model': 'sonnet', 'effort': 'low'}).json()['lead']
+    assert (lead['model'], lead['effort']) == ('sonnet', 'low')
+    assert e.get('/api/chat-sessions/options').json()['default'] == {'engine': 'claude', 'model': 'sonnet', 'effort': 'low'}
+    t = e.post('/api/agents/tasks', json={'agent_id': member['id'], 'project': '모델 시험', 'request': '계약 조항 검토'}).json()
+    job = w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True, 'codex': True, 'gemini': False}}).json()['job']
+    assert job and (job['engine'], job['model'], job['effort']) == ('codex', 'my-team-model', 'xhigh')

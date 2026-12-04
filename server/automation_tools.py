@@ -308,7 +308,7 @@ def record_file(ctx,a):
     def read(w):
         path=ctx.runtime.file(w,ctx.runtime.project(w,name),a['file'].replace(chr(92),'/'))
         if not path.is_file(): raise HTTPException(404,'파일이 없습니다. 첨부 줄의 경로를 확인하세요.')
-        if path.stat().st_size>20*1024*1024: raise HTTPException(413,'20MB가 넘는 파일은 자료로 넣을 수 없습니다.')
+        if path.stat().st_size>20*1024*1024: raise HTTPException(413,'20MB가 넘는 파일은 자료로 읽어 넣을 수 없어요. 일봄 대화창이나 자료 넣기에 끌어다 놓으면 원본으로 보관돼요(한 개 3GB까지).')
         return path.name,base64.b64encode(path.read_bytes()).decode()
     shown,data=ctx.locked(read)
     return add_files(ctx,{'project':name,'files':[{'name':shown,'data':data}],'kind':a.get('kind'),'date':a.get('date')})
