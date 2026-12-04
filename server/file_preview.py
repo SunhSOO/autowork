@@ -13,6 +13,7 @@ import email.policy
 import html
 import re
 import tempfile
+from html.parser import HTMLParser
 from pathlib import Path
 
 from fastapi.responses import FileResponse, HTMLResponse
@@ -42,8 +43,49 @@ def _inline(text):
     return re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
 
 
+class _Cells(HTMLParser):
+    """kordoc이 병합 셀 표를 <table> HTML로 줄 때: 칸 글자와 colspan·rowspan만 뽑는다(다른 태그·속성은 버린다)."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.rows, self.cell = [], None
+    def handle_starttag(self, tag, attrs):
+        if tag == 'tr': self.rows.append([])
+        elif tag in ('td', 'th'):
+            if not self.rows: self.rows.append([])
+            a = dict(attrs); span = lambda k: max(1, min(50, int(a[k]))) if str(a.get(k) or '').isdigit() else 1
+            self.cell = {'th': tag == 'th', 'text': '', 'colspan': span('colspan'), 'rowspan': span('rowspan')}; self.rows[-1].append(self.cell)
+        elif tag == 'br' and self.cell is not None: self.cell['text'] += '\n'
+    def handle_endtag(self, tag):
+        if tag in ('td', 'th'): self.cell = None
+    def handle_data(self, data):
+        if self.cell is not None: self.cell['text'] += data
+
+
+def html_table(src):
+    """HTML 표 글 → 안전한 표(모든 글자는 escape, 칸 병합만 살림)."""
+    p = _Cells(); p.feed(src); p.close()
+    def td(c):
+        tag = 'th' if c['th'] else 'td'
+        span = (f' colspan="{c["colspan"]}"' if c['colspan'] > 1 else '') + (f' rowspan="{c["rowspan"]}"' if c['rowspan'] > 1 else '')
+        return f'<{tag}{span}>' + '<br>'.join(html.escape(x.strip()) for x in c['text'].strip().split('\n')) + f'</{tag}>'
+    return '<table>' + ''.join('<tr>' + ''.join(td(c) for c in r) + '</tr>' for r in p.rows if r) + '</table>'
+
+
 def md_html(md):
-    """kordoc이 돌려준 마크다운 → 단순 HTML (제목·표·목록·문단·굵게). 모든 글은 먼저 escape 한다."""
+    """kordoc이 돌려준 마크다운 → 단순 HTML (제목·표·목록·문단·굵게). 모든 글은 먼저 escape 한다.
+    병합 셀 표는 kordoc이 <table> HTML로 주므로 그 부분만 따로 안전한 표로 바꾼다."""
+    md = md or ''
+    if '<table' in md.lower():
+        parts, out = re.split(r'(?is)(<table\b.*?</table>)', md), []
+        for i, part in enumerate(parts):
+            out.append(html_table(part) if i % 2 else _md_html(part))
+        return ''.join(x for x in out if x != _EMPTY) or _EMPTY
+    return _md_html(md)
+
+
+_EMPTY = '<p class="note">읽을 수 있는 글이 없어요.</p>'
+
+
+def _md_html(md):
     out, table, lst = [], [], None
     def end_table():
         if table:
@@ -71,7 +113,7 @@ def md_html(md):
         end_list()
         if line: out.append(f'<p>{_inline(line)}</p>')
     end_table(); end_list()
-    return ''.join(out) or '<p class="note">읽을 수 있는 글이 없어요.</p>'
+    return ''.join(out) or _EMPTY
 
 
 def _eml(path):
@@ -85,6 +127,50 @@ def _eml(path):
     meta = ''.join(f'<div>{k} {html.escape(str(msg.get(h) or "-"))}</div>' for k, h in (('보낸 사람', 'From'), ('받는 사람', 'To'), ('날짜', 'Date')))
     att = f'<div>첨부 {html.escape(", ".join(names))}</div>' if names else ''
     return _page(f'<h2>{html.escape(str(msg.get("Subject") or "(제목 없음)"))}</h2><div class="meta">{meta}{att}</div><pre>{html.escape(text.strip())}</pre>', path.name)
+
+
+def _xlsx(path, limit_rows=1000, limit_cols=60):
+    """엑셀은 시트마다 실제 표로: 계산된 값, 병합 칸, 숨긴 시트 표시. 모든 글자는 escape."""
+    import openpyxl
+    from openpyxl.utils import get_column_letter
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=False)
+    tabs, sheets = [], []
+    for n, ws in enumerate(wb.worksheets):
+        rows = min(ws.max_row or 0, limit_rows); cols = min(ws.max_column or 0, limit_cols)
+        # 오른쪽·아래의 빈 줄은 뺀다
+        while rows and all(ws.cell(rows, c).value in (None, '') for c in range(1, cols + 1)): rows -= 1
+        while cols and all(ws.cell(r, cols).value in (None, '') for r in range(1, rows + 1)): cols -= 1
+        skip, span = set(), {}
+        for m in ws.merged_cells.ranges:
+            if m.min_row > rows or m.min_col > cols: continue
+            span[(m.min_row, m.min_col)] = (min(m.max_row, rows) - m.min_row + 1, min(m.max_col, cols) - m.min_col + 1)
+            skip |= {(r, c) for r in range(m.min_row, min(m.max_row, rows) + 1) for c in range(m.min_col, min(m.max_col, cols) + 1)} - {(m.min_row, m.min_col)}
+        def val(v):
+            if v is None: return ''
+            if hasattr(v, 'strftime'): return v.strftime('%Y-%m-%d') if not getattr(v, 'hour', 0) and not getattr(v, 'minute', 0) else v.strftime('%Y-%m-%d %H:%M')
+            if isinstance(v, float): return f'{v:,.2f}'.rstrip('0').rstrip('.') if abs(v) >= 1000 else (f'{v:.4f}'.rstrip('0').rstrip('.'))
+            if isinstance(v, int) and not isinstance(v, bool) and abs(v) >= 10000: return f'{v:,}'
+            return str(v)
+        body = ['<tr><th class="rn"></th>' + ''.join(f'<th class="cn">{get_column_letter(c)}</th>' for c in range(1, cols + 1)) + '</tr>']
+        for r in range(1, rows + 1):
+            cells = []
+            for c in range(1, cols + 1):
+                if (r, c) in skip: continue
+                rs, cs = span.get((r, c), (1, 1))
+                v = ws.cell(r, c).value
+                num = isinstance(v, (int, float)) and not isinstance(v, bool)
+                attr = (f' rowspan="{rs}"' if rs > 1 else '') + (f' colspan="{cs}"' if cs > 1 else '') + (' class="num"' if num else '')
+                cells.append(f'<td{attr}>' + '<br>'.join(html.escape(x) for x in val(v).split('\n')) + '</td>')
+            body.append(f'<tr><th class="rn">{r}</th>{"".join(cells)}</tr>')
+        hidden = ws.sheet_state != 'visible'
+        more = ' <span class="note2">(앞 {limit_rows}줄만)</span>' if (ws.max_row or 0) > limit_rows else ''
+        tabs.append(f'<a href="#s{n}">{html.escape(ws.title)}{" (숨김)" if hidden else ""}</a>')
+        sheets.append(f'<h3 id="s{n}">{html.escape(ws.title)}{" <span class=note2>(숨긴 시트)</span>" if hidden else ""}{more}</h3>'
+                      + (f'<div class="xw"><table class="x">{"".join(body)}</table></div>' if rows and cols else '<p class="note">빈 시트예요.</p>'))
+    style = ('<style>.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.tabs a{background:#f4f2f8;border-radius:999px;padding:3px 10px;color:#4b3a8c;text-decoration:none;font-size:12.5px}'
+             '.xw{overflow:auto;max-width:100%}table.x{font-size:12.5px;white-space:nowrap}table.x td{white-space:pre-wrap;min-width:40px;max-width:420px}table.x td.num{text-align:right}'
+             'table.x th.rn,table.x th.cn{background:#f4f2f8;color:#8a8597;font-weight:400;font-size:11px;text-align:center}.note2{color:#8a8597;font-size:12px;font-weight:400}</style>')
+    return _page(style + (f'<div class="tabs">{"".join(tabs)}</div>' if len(tabs) > 1 else '') + ''.join(sheets), path.name)
 
 
 def response(w, path: Path):
@@ -101,6 +187,9 @@ def response(w, path: Path):
     if ext == '.eml':
         return _eml(path)
     try:
+        if ext in ('.xlsx', '.xlsm'):
+            try: return _xlsx(path)
+            except Exception: pass   # 엑셀로 열리지 않으면 아래 kordoc 글 보기로
         if ext == '.hwpx':
             with tempfile.TemporaryDirectory() as d:
                 out = w.kordoc.render_html(w.CFG, path, Path(d) / 'preview.html')

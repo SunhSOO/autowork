@@ -1362,10 +1362,11 @@ def _mail_date(header: bytes) -> dt.date | None:
 
 # 새 메일을 .eml 로 저장 (이미 받은 메일은 UIDL 로 기억해 건너뜀, 최대 5000개 기억).
 # 흐름: UIDL 목록 → 최신부터 헤더(TOP)만 보고 기간 안이면 본문(RETR) 저장 → 상태 파일 갱신
-def fetch_mail(cfg, days: int | None = None) -> list[Path]:
+def fetch_mail(cfg, days: int | None = None, password: str | None = None) -> list[Path]:
     """최근 N일 메일 중 아직 안 가져온 것만 .eml로 저장.
     POP3는 받은편지함만 보이고 날짜 검색이 없어서, 새 메일부터 거꾸로 헤더(TOP)만 보고 기간 안의 메일만 받음(RETR).
-    이미 가져온 메일은 UIDL로 기억해 다시 받지 않고, 서버의 메일은 지우지 않음."""
+    이미 가져온 메일은 UIDL로 기억해 다시 받지 않고, 서버의 메일은 지우지 않음.
+    password: 직원 개인 메일함처럼 환경변수가 아닌 비밀번호로 접속할 때 (server/mail_boxes.py)."""
     m = cfg.get("mail") or {}
     days = int(days or m.get("days") or 7)
     save = Path(cfg["_base"]) / m.get("save_dir", "mail_inbox")
@@ -1377,7 +1378,7 @@ def fetch_mail(cfg, days: int | None = None) -> list[Path]:
     seen = list(state.get(key, {}).get("uidls", []))
     known = set(seen)
     since = dt.date.today() - dt.timedelta(days=days)
-    box = mail_connect(cfg)
+    box = mail_connect(cfg, password)
     out = []
     try:
         _, lines, _ = box.uidl()  # [b"1 abc", b"2 def", ...] — 번호가 클수록 최근 메일

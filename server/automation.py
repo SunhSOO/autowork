@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='2.36.0'
+VERSION='2.37.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}
@@ -147,7 +147,7 @@ class Automation:
                     if not target.is_file(): raise HTTPException(404,'파일을 찾을 수 없어요.')
                     from .file_preview import response as preview_file
                     return preview_file(w,target)
-                views={'api/state':w.state,'api/codemap':w.codemap_state,'api/codemap/compare':w.codemap_compare,'api/note':w.note}
+                views={'api/state':w.state,'api/codemap':w.codemap_state,'api/codemap/compare':w.codemap_compare,'api/note':w.note,'api/folder':w.folder_view}
                 if path in views:
                     p=self.project(w,q.get('p'))
                     result=views[path](q)
@@ -227,6 +227,8 @@ def mount_automation(app,db_path):
     app.state.automation=runtime
     from .mail_triage import mount_mail_triage, triage_tick
     mount_mail_triage(app,db_path,runtime)
+    from .mail_boxes import mount_mail_boxes, box_tick
+    mount_mail_boxes(app,db_path,runtime)
     from .automation_jobs import mount_jobs
     mount_jobs(app,db_path,runtime)
     from .agents import mount_agents
@@ -249,7 +251,10 @@ def mount_automation(app,db_path):
                     sync=bool(w.CFG.get('drive',{}).get('vault_sync')) and time.time()-last_sync>=60
                 if mail:
                     w.mail_auto_run(); last_mail=time.time()
-                # 가져온 메일을 대표 에이전트(회사 AI)가 정리: 프로젝트 넣기·요약·할 일·업무 지시 알림 (몇 통씩)
+                # 직원 개인 메일함(「내 메일 연결」)에서 새 메일 받기: 메일함마다 10분에 한 번
+                try: box_tick(runtime,db_path)
+                except Exception: pass
+                # 가져온 메일을 대표 에이전트(회사 AI)가 정리: 같은 메일 묶기·프로젝트 넣기·요약·할 일·업무 지시 알림 (몇 통씩)
                 triage_tick(runtime,db_path)
                 if sync:
                     w.sync_run(); last_sync=time.time()

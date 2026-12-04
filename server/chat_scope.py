@@ -104,7 +104,7 @@ def owns(name):
 # 대화창 진행 표시("○○ 확인 중")에 쓰는 이름. 연결 프로그램은 모든 도구를 '프로젝트 기록 확인'으로 알려 와서 서버가 바꿔 붙인다.
 LABELS = {
     'work_get_status': '프로젝트 현황', 'work_list_tasks': 'WBS 작업', 'work_list_decisions': '확정된 결정', 'work_list_pending': '검토 대기 후보',
-    'work_get_note': '원문 노트', 'work_list_records': '회의록·메일 기록', 'work_list_documents': '문서 목록', 'work_get_manual': '사용 방법',
+    'work_get_note': '원문 노트', 'work_list_records': '회의록·메일 기록', 'work_list_documents': '문서 목록', 'work_list_folder': '자료 폴더', 'work_get_manual': '사용 방법',
     'work_list_projects': '프로젝트', 'propose_action': '실행 준비', 'work_task_action': '작업 바꾸기', 'work_add_task_note': '작업 메모 기록',
     'work_save_document': '문서 초안 등록', 'work_draft_report': '보고서 초안 작성',
     'work_form_outline': '양식 구조 보기', 'work_form_write': '양식에 맞춰 쓰기', 'work_read_file': '파일 읽기',

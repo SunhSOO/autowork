@@ -71,6 +71,45 @@ def available():
     return bool(models())
 
 
+IMAGE_EXT = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp'}
+SEE_PROMPT = ('이 그림을 업무 자료로 읽어 한국어로 적어 줘. 설명 없이 내용만.\n'
+              '1) 한 줄 요약(무슨 그림인지: 화면 캡처·문서 사진·표·도면·사진 등)\n'
+              '2) 보이는 글자는 빠짐없이 그대로 옮겨 적기(숫자·날짜·금액은 그대로, 읽기 어려운 글자는 [?])\n'
+              '3) 표가 있으면 마크다운 표로\n'
+              '4) 화면 캡처면 어떤 화면인지·눈에 띄는 오류나 표시, 사진이면 보이는 것')
+
+
+def see_image(path, question='', timeout=240):
+    """그림 파일을 회사 AI(그림을 읽는 모델)가 읽어 글로 돌려준다. 회사 AI가 없거나 그림을 못 읽으면 SystemExit."""
+    import base64
+    from pathlib import Path
+    if not available():
+        raise SystemExit('회사 AI에 닿지 않아 그림을 읽을 수 없어요.')
+    model = default_model()
+    try:
+        caps = json.loads(urllib.request.urlopen(urllib.request.Request(url() + '/api/show', json.dumps({'model': model}).encode(), {'Content-Type': 'application/json'}), timeout=10).read()).get('capabilities') or []
+    except (OSError, ValueError):
+        caps = []
+    if caps and 'vision' not in caps:
+        raise SystemExit(f'회사 AI({model})는 그림을 읽지 못해요.')
+    data = Path(path).read_bytes()
+    if len(data) > 15 * 1024 * 1024:
+        raise SystemExit('그림이 15MB가 넘어 읽지 않았어요.')
+    prompt = SEE_PROMPT + (f'\n\n사용자의 질문(참고): {question}' if question else '')
+    body = {'model': model, 'stream': False, 'think': False, 'keep_alive': '30m', 'options': {'temperature': 0.1},
+            'messages': [{'role': 'user', 'content': prompt, 'images': [base64.b64encode(data).decode()]}]}
+    try:
+        req = urllib.request.Request(url() + '/api/chat', json.dumps(body, ensure_ascii=False).encode(), {'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            got = json.loads(r.read().decode('utf-8'))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f'회사 AI가 그림을 읽지 못했어요: {e}')
+    text = ((got.get('message') or {}).get('content') or '').strip()
+    if not text:
+        raise SystemExit('회사 AI가 그림에서 읽은 내용이 없어요.')
+    return text, model
+
+
 def model_choices():
     d = default_model()
     return [('', f'기본 ({d})' if d else '기본')] + [(m, m) for m in models()]

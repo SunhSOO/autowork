@@ -182,6 +182,18 @@ def list_documents(ctx,a):
                       'hwpx':hwpx(f['stem'],f['hwpx']),'submitted':f['submitted']} for f in s['files']]}
 
 
+@tool('work_list_folder','프로젝트 자료 폴더(00_발주처양식·01_수신원본·02_작업본·03_제출본, 규칙 밖)에 어떤 파일이 있는지 폴더별로 봅니다. 각 파일에 받기 주소가 있습니다. 「○○ 프로젝트 폴더에 뭐 있어?」에 씁니다.',
+      {'project':PROJECT,'folder':{'type':'string','enum':['00_발주처양식','01_수신원본','02_작업본','03_제출본'],'description':'한 폴더만 볼 때'},
+       'limit':{'type':'integer','minimum':1,'maximum':200,'description':'폴더마다 최근 파일 몇 개 (기본 40)'}},['project'])
+def list_folder(ctx,a):
+    name=ctx.project(a); r=ctx.get('api/folder',p=name); n=a.get('limit') or 40
+    row=lambda f:{'file':f['rel'],'type':f['ext'],'date':f['date'],'size':f['size'],'download':ctx.download(name,f['rel'])}
+    out={'project':name,'total':r['total'],'screen':'일봄 화면 왼쪽 메뉴 「자료 폴더」에서 미리보기·내려받기를 할 수 있어요.',
+         'folders':[{'folder':d['name'],'desc':d['desc'],'count':d['count'],'files':[row(f) for f in d['files'][:n]]} for d in r['folders'] if not a.get('folder') or d['name']==a['folder']]}
+    if r['other'] and not a.get('folder'): out['outside_rules']=[row(f) for f in r['other'][:n]]
+    return out
+
+
 @tool('work_get_manual','일봄 웹 화면의 사용 방법 메뉴얼을 찾습니다. 대화로 할 수 없는 일(연결 설정·파일 올리기 등)을 화면에서 하는 방법을 안내할 때 씁니다.',
       {'question':{'type':'string','description':'사용자의 질문 그대로'}})
 def get_manual(ctx,a):

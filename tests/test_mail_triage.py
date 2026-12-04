@@ -95,3 +95,114 @@ def test_mail_notices_follow_project_participation(env):
     assert not [x for x in f.get('/api/notices').json()['items'] if x['kind'] == 'mail']
     admin = {x['project']: x['detail']['member'] for x in a.get('/api/notices').json()['items'] if x['kind'] == 'mail'}
     assert admin == {'참여 시험': False, '남의 프로젝트': False}
+
+
+def _copy(folder, name, mid='<same-1@buyer.kr>', subject='견적서 회신 요청', body='견적서를 금요일까지 회신해 주세요. 일정도 확인 부탁드려요.'):
+    m = EmailMessage(); m['From'] = '김발주 <client@buyer.kr>'; m['To'] = 'alice <alice@gailab.co.kr>'; m['Cc'] = 'bob <bob@gailab.co.kr>'
+    m['Subject'] = subject; m['Message-ID'] = mid; m['Date'] = 'Fri, 04 Dec 2026 10:00:00 +0900'; m.set_content(body)
+    folder.mkdir(parents=True, exist_ok=True); (folder / name).write_bytes(bytes(m)); return folder / name
+
+
+def test_same_mail_in_many_boxes_is_one_case_and_anyone_corrects_it(env):
+    """참조로 여러 사람이 받은 같은 메일은 한 건: 분류는 하나(누가 고치면 모두에게, 이력·알림), 「나와는 상관없음」은 나만, 「내가 맡을게요」는 모두에게 보인다."""
+    app, a, e, f, p, ids = env
+    for n in ('프로젝트 A', '다른 일'):
+        a.post('/automation/api/project/create', json={'name': n})
+    for c in (a, e, f): c.get('/api/notices')
+    time.sleep(1.1); mail_triage._OWNERS['at'] = 0
+    runtime = app.state.automation; db = runtime.db_path; inbox = runtime.root / 'mail_inbox'; today = dt.date(2026, 12, 4)
+    ma = _copy(inbox / 'people' / str(ids['alice']), 'x.eml'); mb = _copy(inbox / 'people' / str(ids['bob']), 'y.eml')
+    assert sorted(b for _, b, _ in mail_triage.pending_files(runtime, db, today)) == sorted([ids['alice'], ids['bob']])
+    fake = lambda item, projects: {'project': '프로젝트 A', 'summary': '견적서 회신을 요청했어요.', 'todos': ['견적서 회신', '일정 확인'], 'notify': True}
+    r1 = mail_triage.triage_one(runtime, db, ma, today, ai=fake, box=ids['alice'])
+    def boom(*_): raise AssertionError('같은 메일은 다시 정리하지 않는다')
+    r2 = mail_triage.triage_one(runtime, db, mb, today, ai=boom, box=ids['bob'])
+    assert r1['status'] == 'filed' and r2['duplicate'] and r2['id'] == r1['id']
+    assert mail_triage.pending_files(runtime, db, today) == []
+    tid = r1['id']
+    def mails(c): return [x for x in c.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+    na, nb = mails(e), mails(f)
+    assert len(na) == 1 and na[0]['detail']['with'] == ['bob'] and nb[0]['detail']['with'] == ['alice'] and na[0]['detail']['can_decide']
+    assert na[0]['detail']['choices'] == ['프로젝트 A']   # 직원은 자기가 참여하는 프로젝트로만
+    # 내가 맡을게요: alice 가 첫 할 일을 맡으면 bob 은 못 맡는다. 할 일이 남아 있으면 그대로, 모두 남이 맡으면 bob 에게 「참고」로 낮아진다
+    assert e.post(f'/api/mail-triage/{tid}/claim', json={'todo': 0}).status_code == 200
+    assert f.post(f'/api/mail-triage/{tid}/claim', json={'todo': 0}).status_code == 409
+    nb = mails(f)
+    assert nb[0]['label'] != '참고' and nb[0]['detail']['claims'] == [{'todo': 0, 'name': 'alice', 'mine': False}]
+    assert e.post(f'/api/mail-triage/{tid}/claim', json={'todo': 1}).status_code == 200 and mails(f)[0]['label'] == '참고'
+    assert e.post(f'/api/mail-triage/{tid}/claim', json={'todo': 1, 'off': True}).status_code == 200
+    assert f.post(f'/api/mail-triage/{tid}/claim', json={'todo': 0, 'off': True}).status_code == 400
+    # 직원은 참여하지 않는 프로젝트로 못 옮긴다. 관리자가 옮기면 원문 노트가 따라가고 받은 사람에게 알린다
+    assert f.post(f'/api/mail-triage/{tid}/assign', json={'project': '다른 일'}).status_code == 403
+    r = a.post(f'/api/mail-triage/{tid}/assign', json={'project': '다른 일'}); assert r.status_code == 200, r.text
+    vault = runtime.root / 'vault'
+    assert not (vault / '프로젝트 A' / 'sources' / f"{r1['source']}.md").exists() and list((vault / '프로젝트 A' / '.옮긴메일').glob('*.md'))
+    assert (vault / '다른 일' / 'sources' / f"{r.json()['source']}.md").exists()
+    assert any(x['label'] == '메일 분류 바뀜' for x in e.get('/api/notices').json()['items'])
+    # 사람이 정한 것을 다른 사람이 다시 바꾸면 관리자에게 「분류가 엇갈려요」
+    assert f.post(f'/api/mail-triage/{tid}/assign', json={'project': '프로젝트 A'}).status_code == 200
+    assert any(x['label'] == '메일 분류 엇갈림' for x in a.get('/api/notices').json()['items'])
+    hist = [h['action'] for h in mails(e)[0]['detail']['history']]
+    assert hist[:2] == ['move', 'move'] and 'claim' in hist and 'copy' in hist
+    # 나와는 상관없음: bob 알림에서만 빠지고 분류·alice 알림은 그대로
+    assert f.post(f'/api/mail-triage/{tid}/dismiss').status_code == 200
+    assert not mails(f) and mails(e)[0]['project'] == '프로젝트 A'
+    # 모두에게 미분류: 프로젝트에서 빠지고 모두의 알림에서 빠진다
+    assert e.post(f'/api/mail-triage/{tid}/keep').status_code == 200
+    assert not mails(e) and not list((vault / '프로젝트 A' / 'sources').glob('mail-*견적서*.md'))
+
+
+def test_personal_mail_only_auto_files_into_my_projects(env):
+    """개인 메일함 메일은 내가 참여하는 프로젝트에만 저절로 넣고, 아니면 제안과 함께 미분류. 남의 개인 미분류 메일은 관리자도 보지 않는다."""
+    app, a, e, f, p, ids = env
+    a.post('/automation/api/project/create', json={'name': '남의 일'})
+    for c in (a, e, f): c.get('/api/notices')
+    time.sleep(1.1); mail_triage._OWNERS['at'] = 0
+    runtime = app.state.automation; db = runtime.db_path
+    m = _copy(runtime.root / 'mail_inbox' / 'people' / str(ids['bob']), 'z.eml', mid='<other-2@buyer.kr>', subject='남의 일 자료')
+    row = mail_triage.triage_one(runtime, db, m, dt.date(2026, 12, 4), ai=lambda i, ps: {'project': '남의 일', 'summary': '자료', 'notify': True}, box=ids['bob'])
+    assert row['status'] == 'unassigned' and row['suggest'] == '남의 일'
+    nb = [x for x in f.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+    assert nb and nb[0]['label'] == '미분류 메일' and nb[0]['detail']['suggest'] == '남의 일'
+    assert not [x for x in a.get('/api/notices').json()['items'] if x['kind'] == 'mail']
+
+
+def test_personal_mailbox_connect_and_fetch(env):
+    """내 메일 연결: 접속해 보고 저장, 비밀번호는 암호화해 두고 화면에 내보내지 않는다. 10분마다 내 폴더로 받는다."""
+    app, a, e, f, p, ids = env
+    from server import mail_boxes
+    runtime = app.state.automation; w = runtime.activate()
+    class Box:
+        def stat(self): return (12, 0)
+        def quit(self): pass
+    seen = {}
+    real = w.core.mail_connect
+    w.core.mail_connect = lambda cfg, pw=None: (seen.update(user=cfg['mail']['user'], pw=pw), Box())[1]
+    try:
+        assert e.post('/api/mail-box', json={'address': 'alice', 'password': 'x'}).status_code == 400
+        r = e.post('/api/mail-box', json={'address': 'alice@gailab.co.kr', 'password': 'pw-alice-test', 'days': 5})
+        assert r.status_code == 200, r.text
+        assert seen == {'user': 'alice@gailab.co.kr', 'pw': 'pw-alice-test'}
+        # 비밀번호를 비우면 저장된 것으로 다시 시험한다
+        assert e.post('/api/mail-box', json={'address': 'alice@gailab.co.kr', 'days': 3}).status_code == 200 and seen['pw'] == 'pw-alice-test'
+    finally:
+        w.core.mail_connect = real
+    got = e.get('/api/mail-box').json()
+    assert got['connected'] and got['address'] == 'alice@gailab.co.kr' and got['days'] == 3 and 'pw-alice-test' not in str(got)
+    assert f.get('/api/mail-box').json() == {'connected': False}
+    import sqlite3
+    raw = sqlite3.connect(runtime.db_path).execute('SELECT secret FROM mail_box').fetchone()[0]
+    assert 'pw-alice-test' not in raw
+    calls = []
+    def fetch(cfg, days=None, password=None):
+        calls.append((cfg['mail']['save_dir'], password)); return []
+    assert mail_boxes.box_tick(runtime, runtime.db_path, fetch=fetch) == 0
+    assert len(calls) == 1 and calls[0][0].endswith(f"mail_inbox/people/{ids['alice']}") and calls[0][1] == 'pw-alice-test'
+    assert mail_boxes.box_tick(runtime, runtime.db_path, fetch=fetch) == 0 and len(calls) == 1   # 10분 안에는 다시 안 감
+    # 연속 3번 실패하면 멈춘다
+    def bad(cfg, days=None, password=None): raise SystemExit('메일 로그인 실패')
+    for i in range(4):
+        mail_boxes.box_tick(runtime, runtime.db_path, now=time.time() + 700 * (i + 1), fetch=bad)
+    st = e.get('/api/mail-box').json()
+    assert st['paused'] and '멈췄어요' in st['message']
+    assert e.delete('/api/mail-box').status_code == 200 and e.get('/api/mail-box').json() == {'connected': False}

@@ -15,7 +15,7 @@ from fastapi import HTTPException, Request
 from .db import connection
 from .security import authenticate
 
-FORMATS = {'.eml', '.txt', '.md', '.csv', '.docx', '.pdf', '.xlsx', '.xls', '.hwp', '.hwpx', '.pptx', '.json'}
+FORMATS = {'.eml', '.txt', '.md', '.csv', '.docx', '.pdf', '.xlsx', '.xls', '.hwp', '.hwpx', '.pptx', '.json', '.png', '.jpg', '.jpeg', '.gif', '.webp'}   # 그림은 회사 AI가 읽는다(work_read_file)
 MB = 1024 * 1024
 FILE_MAX, TOTAL_MAX, COUNT_MAX = 20 * MB, 40 * MB, 10
 BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -33,7 +33,7 @@ def save(runtime, project, files, today=None):
         if not isinstance(f, dict) or not isinstance(f.get('data'), str): raise HTTPException(422, '파일 내용을 받지 못했어요.')
         name = safe_name(f.get('name'))
         if Path(name).suffix.lower() not in FORMATS:
-            raise HTTPException(422, f'「{name}」은 올릴 수 없는 형식이에요. (가능: 한글·Word·PDF·엑셀·PPT·텍스트·CSV·메일)')
+            raise HTTPException(422, f'「{name}」은 올릴 수 없는 형식이에요. (가능: 한글·Word·PDF·엑셀·PPT·텍스트·CSV·메일·사진)')
         try: data = base64.b64decode(f['data'], validate=True)
         except (binascii.Error, ValueError): raise HTTPException(422, f'「{name}」 내용을 읽지 못했어요.')
         if len(data) > FILE_MAX: raise HTTPException(413, f'「{name}」이 20MB를 넘어요.')

@@ -141,17 +141,28 @@ def form_write(ctx, a):
 
 
 @tool('work_read_file', '프로젝트 폴더의 문서 파일(한글 hwp·hwpx, Word, PDF, 엑셀, md·txt)을 kordoc으로 읽어 글(Markdown)로 돌려줍니다. '
+      '그림(png·jpg·gif·webp, 대화창에 붙인 사진·화면 캡처)은 회사 AI가 그림을 보고 글자·표·화면 내용을 글로 적어 돌려줍니다(kind=image). '
       '초안 파일을 양식에 옮겨 쓸 때 내용을 읽는 데 씁니다. 길면 offset으로 이어서 읽습니다.',
       {'project': PROJECT, 'file': {'type': 'string', 'description': 'work_list_documents의 files[].file'},
-       'offset': {'type': 'integer', 'minimum': 0, 'description': '이어 읽을 글자 위치 (기본 0)'}}, ['project', 'file'])
+       'offset': {'type': 'integer', 'minimum': 0, 'description': '이어 읽을 글자 위치 (기본 0)'},
+       'question': {'type': 'string', 'maxLength': 500, 'description': '그림일 때: 사용자가 그림에 대해 물은 것(읽을 때 참고)'}}, ['project', 'file'])
 def read_file(ctx, a):
     name = ctx.project(a)
-    def run(w):
+    def where(w):
         p = ctx.runtime.project(w, name)
         path = ctx.runtime.file(w, p, a['file'].replace('\\', '/'))
         if not path.is_file(): raise HTTPException(404, '파일이 없습니다. work_list_documents의 files에서 경로를 확인하세요.')
-        return w.kordoc.file_to_md(w.CFG, path)
-    text = ctx.locked(run)
+        return path
+    path = ctx.locked(where)
+    from . import local_ai
+    if path.suffix.lower() in local_ai.IMAGE_EXT:   # 그림은 잠금 밖에서 회사 AI가 본다(오래 걸린다)
+        try:
+            text, model = local_ai.see_image(path, a.get('question') or '')
+        except SystemExit as e:
+            raise HTTPException(422, f'{e} 사용자에게 그림 속 내용을 글로 알려 달라고 하세요.') from None
+        return {'project': name, 'file': a['file'], 'kind': 'image', 'read_by': f'회사 AI({model})', 'text': text[:30000],
+                'note': '그림을 직접 본 것이 아니라 회사 AI가 그림을 읽어 적은 글이에요. 답할 때 필요하면 그렇게 밝히세요.'}
+    text = ctx.locked(lambda w: w.kordoc.file_to_md(w.CFG, path))
     start, size = a.get('offset') or 0, 30000
     part = text[start:start + size]
     return {'project': name, 'file': a['file'], 'chars': len(text), 'offset': start, 'text': part,

@@ -48,6 +48,7 @@ details.more .menu label{font-size:12px;color:var(--mu)}details.more .menu .warn
 .bellpop .it:hover,.bellpop .it:focus{background:var(--row)}.bellpop .it small{display:block;color:var(--mu)}.bellpop .empty{padding:14px 10px;color:var(--mu)}
 .projpick{width:100%;text-align:left;border:1px solid var(--ln);background:var(--card);border-radius:8px;padding:7px 10px;font:inherit;font-weight:600;cursor:pointer;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
 .projpick:hover{background:var(--row)}#nav button.projpick{flex-shrink:0;display:-webkit-box;height:auto;min-height:36px;line-height:1.5;padding:7px 10px 8px;white-space:normal;color:var(--tx);background:var(--card);border:1px solid var(--ln);font-size:13px;margin:4px 0 6px;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:left}#proj.hidden-sel{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.fold summary{cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fold[open] summary{margin-bottom:8px}.fldt{table-layout:fixed}.fldt th:nth-child(2){width:70px}.fldt th:nth-child(3){width:80px}.fldt th:nth-child(4){width:130px}.fldt th:nth-child(5){width:56px}.fldt td,.fldt th{padding:6px 10px;text-align:left;vertical-align:top}.flnk{border:0;background:none;padding:0;font:inherit;color:var(--pri,#4b3a8c);cursor:pointer;text-align:left;word-break:break-all}.flnk:hover{text-decoration:underline}
 .pjdlg{border:1px solid var(--ln);border-radius:12px;padding:16px;width:min(420px,92vw)}.pjdlg input{width:100%;margin-bottom:8px}.pjdlg .lst{max-height:50vh;overflow:auto}.pjdlg .lst button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;color:inherit}.pjdlg .lst button:hover,.pjdlg .lst button.on{background:var(--row)}
 body.tab-weekly #chatFab{bottom:96px}#main{padding-bottom:96px}
 .bell i{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--wa);display:none}.bell.has i{display:block}
@@ -342,6 +343,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
     <button data-tab="records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="lb">받은 자료함</span></button>
     <button class="wk-only" hidden data-tab="weekly" data-wk="nav-thisweek"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 2v6M16 2v6M4 10h16"/><path d="m8.5 15 2 2 4-4"/></svg><span class="lb">이번 주 보고</span></button>
     <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
+    <button data-tab="folder"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lb">자료 폴더</span></button>
     <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
     <div class="navsub" id="navRevSub" hidden><button onclick="revTab('wait')" data-rt="wait">대기<span class="n" id="cntRevWait"></span></button><button onclick="revTab('done')" data-rt="done">확정됨<span class="n" id="cntRevDone"></span></button></div>
     <button data-tab="code"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></svg><span class="lb">개발 구조</span><span class="cnt" id="cntCode"></span></button>
@@ -742,6 +744,25 @@ tasks(){
   ${wbsBody(canAdd)}</table>`}
   <datalist id="ownerList">${[...new Set(S.tasks.flatMap(t=>String(t.owner||'').split(',').map(x=>x.trim()).filter(Boolean)))].map(o=>`<option value="${esc(o)}">`).join('')}</datalist></div>`;
 },
+// 자료 폴더: 이 프로젝트의 서버 폴더(00_발주처양식·01_수신원본·02_작업본·03_제출본)에 어떤 파일이 있는지. 누르면 미리보기, ⤓ 내려받기.
+folder(){
+  const p=$('#proj').value;
+  if((FOLDER.p!==p||Date.now()-FOLDER.at>30000)&&!FOLDER.busy) folderLoad(p);
+  const d=FOLDER.p===p?FOLDER.data:null, SHARE=d?.share||'';
+  const head=`<h2>자료 폴더</h2><p class="sub">이 프로젝트의 서버 폴더에 있는 파일이에요. 이름을 누르면 미리보기, ⤓를 누르면 내려받아요.${SHARE?` 사내 PC에서는 공유 폴더 <code>${esc(SHARE)}\\${esc(p)}</code>에서도 볼 수 있어요(읽기 전용).`:''}</p>`;
+  if(!d) return head+'<div class="card muted">불러오는 중이에요…</div>';
+  if(d.error) return head+`<div class="card" style="color:#b3261e">${esc(d.error)}</div>`;
+  const q=FOLDER.q.trim().toLowerCase(), hit=f=>!q||f.rel.toLowerCase().includes(q);
+  const kb=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(n<10240?1:0)+' KB':(n/1048576).toFixed(1)+' MB';
+  const row=f=>`<tr><td><button class="flnk" onclick="previewFile(${jsArg(f.rel)},${jsArg(f.name)})" title="미리보기">${esc(f.name)}</button>${f.sub?`<div class="muted" style="font-size:11.5px">${esc(f.sub)}/</div>`:''}</td><td class="muted">${esc(f.ext)}</td><td class="muted" style="white-space:nowrap">${esc(kb(f.size))}</td><td class="muted" style="white-space:nowrap">${esc(f.date)}</td><td><a class="btn sm" href="/automation/download?${esc(new URLSearchParams({p,rel:f.rel}).toString())}" title="내려받기" aria-label="${esc(f.name)} 내려받기">⤓</a></td></tr>`;
+  const box=(name,desc,files,count,warn)=>{const fs=files.filter(hit);const open=q?fs.length>0:(FOLDER.open[name]??count>0);
+    return `<details class="card fold" ${open?'open':''} ontoggle="FOLDER.open[${jsArg(name)}]=this.open"><summary><b>${esc(name)}</b> <span class="pill" style="font-size:11px">${q?fs.length+'/':''}${count}개</span> <span class="muted">${esc(desc)}</span></summary>
+      ${warn?`<p class="muted" style="color:#b3261e;margin:6px 0">저장 규칙의 네 폴더 밖에 있는 파일이에요. 관리자가 연결 설정 → 저장 위치에서 「규칙대로 정리」로 옮길 수 있어요.</p>`:''}
+      ${fs.length?`<div class="tw"><table class="fldt"><thead><tr><th>이름</th><th>형식</th><th>크기</th><th>바뀐 때</th><th></th></tr></thead><tbody>${fs.map(row).join('')}</tbody></table></div>`:`<p class="muted" style="margin:8px 0 0">${q?'찾는 이름의 파일이 없어요.':'아직 파일이 없어요.'}</p>`}
+      ${count>files.length?`<p class="muted" style="font-size:12px">최근 ${files.length}개만 보여요.</p>`:''}</details>`;};
+  return head+`<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="fldQ" placeholder="파일 이름으로 찾기" value="${esc(FOLDER.q)}" oninput="FOLDER.q=this.value;folderDraw()" style="flex:1;min-width:180px"><span class="muted">모두 ${d.total}개 · ${kb(d.size)}</span><button class="btn sm" onclick="FOLDER.at=0;render()">새로 고침</button></div>
+    <div id="fldBody">${d.folders.map(f=>box(f.name,f.desc,f.files,f.count)).join('')}${d.other.length?box('규칙 밖','네 폴더 밖의 파일',d.other,d.other.length,1):''}</div>`;
+},
 // 문서 작성: 초안 만들기, 한글 미리보기·저장, 제출본 확정, 폴더의 문서 파일.
 docs(){
   if(S.empty||S.error) return need();
@@ -890,6 +911,16 @@ function calHtml(){
     <div class="calwk">${'일월화수목금토'.split('').map((d,i)=>`<div style="${i===0?'color:#d14343':i===6?'color:#3d6fd1':''}">${d}</div>`).join('')}</div>
     <div class="calgrid">${weeks}</div>${none}</div>`;
 }
+// 자료 폴더 화면의 목록 (30초 기억, 「새로 고침」·다른 프로젝트면 다시 읽음)
+const FOLDER={p:null,data:null,at:0,busy:false,q:'',open:{}};
+async function folderLoad(p){
+  FOLDER.busy=true;
+  try{const r=await fetch('/api/folder?'+new URLSearchParams({p}));const j=await r.json();FOLDER.data=r.ok?j:{error:j.error||j.detail||'목록을 읽지 못했어요.'};}
+  catch(e){FOLDER.data={error:'목록을 읽지 못했어요.'};}
+  FOLDER.p=p;FOLDER.at=Date.now();FOLDER.busy=false;if(TAB==='folder')render();
+}
+// 찾기 칸에 글을 칠 때는 목록만 다시 그린다(입력칸이 다시 그려져 글자가 끊기지 않게)
+function folderDraw(){const html=V.folder();const t=document.createElement('div');t.innerHTML=html;const nb=t.querySelector('#fldBody'),ob=$('#fldBody');if(nb&&ob)ob.replaceWith(nb);}
 // ---- 파일 미리보기: 메일 첨부·프로젝트 파일·발주처 양식을 창 안에서 (server/file_preview.py) ----
 function previewFile(rel, name, proj){
   const p = proj || S?.project || ''; if(!rel || !p) return;
@@ -1503,7 +1534,7 @@ function go(t, wk){
 }
 document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab, b.dataset.wk));
 // 화면 이름 (위쪽 제목 줄)
-const TABNAME = {home:'현황',upload:'받은 자료함',records:'받은 자료함',tasks:'일정과 업무',code:'개발 구조',ai:'AI 평가',docs:'문서 작성',review:'검토·확정',contrib:'팀 기여도',settings:'연결 설정'};
+const TABNAME = {home:'현황',upload:'받은 자료함',records:'받은 자료함',tasks:'일정과 업무',code:'개발 구조',ai:'AI 평가',docs:'문서 작성',folder:'자료 폴더',review:'검토·확정',contrib:'팀 기여도',settings:'연결 설정'};
 function setTop(mode){
   $('#tcrumb').innerHTML = TAB==='weekly'
     ? `<span>주간보고</span><span>›</span><strong>${esc(WKNAME[WKVIEW]||'')}</strong>`

@@ -1519,6 +1519,35 @@ SETTINGS_ACTIONS = {"/api/settings/weekly": set_weekly, "/api/settings/mail": se
                     "/api/settings/kordoc": set_kordoc, "/api/settings/kordoc-form": set_kordoc_form, "/api/codemap/install": codemap_install, "/api/kordoc/install": kordoc_install}
 
 
+# 자료 폴더: 프로젝트 파일 폴더(files/<프로젝트>/)에 어떤 파일이 있는지 저장 규칙의 네 폴더별로 보여 준다.
+# 숨김(.)·내부(_, 예: 00_발주처양식/_뺀양식)·임시(~$)·개발 구조(codemap)는 뺀다. 네 폴더 밖의 파일은 「규칙 밖」으로 따로 모은다.
+FOLDER_DESC = {"00_발주처양식": "발주처가 준 양식(수주 프로젝트)", "01_수신원본": "메일 첨부·자료 넣기·대화로 받은 원본",
+               "02_작업본": "초안·한글 변환본 등 작업 중인 파일", "03_제출본": "제출한 최종 파일"}
+FOLDER_MAX = 500
+
+
+def folder_view(q: dict) -> dict:
+    p = _proj(q.get("p"))
+    root = _files_root(p)
+    groups = {d: [] for d in core.STORAGE_DIRS}
+    other = []
+    if root.is_dir():
+        for f in root.rglob("*"):
+            if not f.is_file():
+                continue
+            rel = f.relative_to(root)
+            if any(x.startswith((".", "_")) for x in rel.parts) or f.name.startswith("~$") or rel.parts[0] == "codemap":
+                continue
+            st = f.stat()
+            item = {"rel": rel.as_posix(), "name": f.name, "sub": "/".join(rel.parts[1:-1]), "size": st.st_size, "at": st.st_mtime,
+                    "date": dt.datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"), "ext": f.suffix.lstrip(".").upper()}
+            (groups[rel.parts[0]] if len(rel.parts) > 1 and rel.parts[0] in groups else other).append(item)
+    key = lambda x: -x["at"]
+    folders = [{"name": d, "desc": FOLDER_DESC.get(d, ""), "count": len(groups[d]), "files": sorted(groups[d], key=key)[:FOLDER_MAX]} for d in core.STORAGE_DIRS]
+    return {"project": p.name, "folders": folders, "other": sorted(other, key=key)[:FOLDER_MAX], "share": os.environ.get("WEEKNOTE_SHARE", ""),
+            "total": sum(len(v) for v in groups.values()) + len(other), "size": sum(x["size"] for v in groups.values() for x in v) + sum(x["size"] for x in other)}
+
+
 # 노트 한 장 보기(화면의 근거 링크 클릭). kind=auto 면 대화 답의 [[이름]]이 어떤 종류인지 몰라서 모든 종류에서 찾는다.
 def note(q: dict) -> dict:
     p = _proj(q.get("p"))
@@ -1692,6 +1721,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._run(lambda: settings_view(q))
         if u.path == "/api/note":
             return self._run(lambda: note(q))
+        if u.path == "/api/folder":
+            return self._run(lambda: folder_view(q))
         if u.path == "/dashboard":
             try:
                 with LOCK:
