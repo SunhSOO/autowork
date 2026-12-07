@@ -22,7 +22,7 @@ partial class Setup {
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
     // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-    const string Version = "2.10.0";
+    const string Version = "2.11.0";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
@@ -538,6 +538,9 @@ partial class Setup {
         if(args.Length==2 && args[0]=="--chat") return OpenChatOnce(args[1]);
         if(args.Length==2 && args[0]=="--test-chat-url") { try { var b=Utf8.GetBytes(ChatUrl(args[1])+"\n"); using(var o=Console.OpenStandardOutput()) o.Write(b,0,b.Length); return 0; } catch { return 1; } }
         if(args.Length==3 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2]);
+        // 시험용: 1년 로그인 토큰 파일을 두거나(있으면 덮어씀) 있는지 본다. 실제 계정에는 닿지 않는다.
+        if(args.Length==3 && args[0]=="--test-keep-save") { if(!KeepShape.IsMatch(args[2])) return 2; KeepSave(args[1],args[2]); return 0; }
+        if(args.Length==2 && args[0]=="--test-keep-read") return KeepRead(args[1])!=null?0:1;
         if(args.Length==4 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2],args[3]);
         if(args.Length==2 && args[0]=="--mcp") { try { return Bridge(args[1]); } catch { return 1; } }
         // 지원용: 아무것도 설치하지 않고 이 PC의 Claude Code·Codex 준비 상태만 보여 준다.

@@ -30,3 +30,30 @@ def test_plan_usage_and_relogin_flow(env):
     assert not {x['key']: x for x in e.get('/api/chat-sessions/options').json()['engines']}['codex']['account']['login_needed']
     assert e.post('/api/ai-login', json={'engine': 'gemini'}).status_code == 400
     assert 'cxRelogin' in e.get('/automation/').text
+
+
+def test_claude_keep_login_needs_new_connector(env):
+    """Claude 「로그인 1년 유지」: 연결 프로그램 2.11.0 부터, poll 답에 claude-keep, 쓰는 중이면 keep·만료일을 보여 준다. 토큰은 서버로 오지 않는다."""
+    app, a, e, f, *_ = env
+    w = pc(app, e)
+    w.headers['X-Gailab-Connector'] = '2.10.0'
+    w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True}})
+    assert e.get('/api/chat-sessions/options').json()['keep_choice'] is False
+    r = e.post('/api/ai-login', json={'engine': 'claude', 'keep': True})
+    assert r.status_code == 409 and '2.11.0' in r.json()['detail']   # 예전 연결 프로그램은 창을 열 줄 모른다
+    assert e.post('/api/ai-login', json={'engine': 'codex', 'keep': True}).status_code == 400   # Codex 는 1년 로그인이 없다
+    w.headers['X-Gailab-Connector'] = '2.11.0'
+    w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True}})
+    assert e.get('/api/chat-sessions/options').json()['keep_choice'] is True
+    assert e.post('/api/ai-login', json={'engine': 'claude', 'keep': True}).status_code == 200
+    assert w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True}}).json()['login'] == 'claude-keep'
+    assert w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True}}).json()['login'] is None
+    # 일반 「다시 로그인」은 그대로 claude
+    assert e.post('/api/ai-login', json={'engine': 'claude'}).status_code == 200
+    assert w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True}}).json()['login'] == 'claude'
+    # 1년 로그인을 쓰는 중이라고 알려 오면 보여 준다
+    acc = {'claude': {'plan': '', 'expires': '2027-12-07T00:00:00Z', 'ready': True, 'keep': True}}
+    w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True}, 'account': acc})
+    cl = {x['key']: x for x in e.get('/api/chat-sessions/options').json()['engines']}['claude']['account']
+    assert cl['keep'] is True and cl['expires'].startswith('2027-12-07')
+    assert 'cxKeepLogin' in e.get('/automation/').text

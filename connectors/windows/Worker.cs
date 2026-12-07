@@ -11,6 +11,7 @@ using System.Threading;
 using System.Net;
 using System.Net.Sockets;
 using System.Web;
+using System.Windows.Forms;
 using Microsoft.Win32;
 
 partial class Setup {
@@ -73,7 +74,11 @@ partial class Setup {
     }
     // ---- 에이전트가 쓰는 AI: Claude Code · Codex · Gemini (직원이 에이전트마다 고른다) ----
     // npm 으로 설치한 Codex·Gemini 는 .cmd 껍데기라, 인자를 cmd 가 다시 해석하지 않도록 node 로 실제 스크립트를 직접 실행한다.
-    class Engine { public string Exe; public string[] Prefix=new string[0]; public bool Ready; public string Note=""; public string Plan=""; public string Expires=""; }
+    class Engine { public string Exe; public string[] Prefix=new string[0]; public bool Ready; public string Note=""; public string Plan=""; public string Expires=""; public bool Keep; public Dictionary<string,string> Env=new Dictionary<string,string>(); }
+    // 그 AI를 실행할 명령. Env(예: 1년 로그인 토큰)는 이 프로세스에만 준다.
+    static ProcessStartInfo Command(Engine e,IEnumerable<string> args) {
+        var info=Command(e.Exe,e.Prefix.Concat(args)); foreach(var kv in e.Env) info.EnvironmentVariables[kv.Key]=kv.Value; return info;
+    }
     static string FindNode() {
         var choices=new List<string>();
         foreach(var dir in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator))
@@ -87,7 +92,7 @@ partial class Setup {
     }
     static int RunQuiet(Engine e,string[] args,int ms) {
         try {
-            using(var p=Process.Start(Command(e.Exe,e.Prefix.Concat(args)))) {
+            using(var p=Process.Start(Command(e,args))) {
                 p.StandardInput.Close(); var o=p.StandardOutput.ReadToEndAsync(); var x=p.StandardError.ReadToEndAsync();
                 if(!p.WaitForExit(ms)) { p.Kill(); return -1; }
                 return p.ExitCode;
@@ -129,7 +134,7 @@ partial class Setup {
     static string Output(Engine e,string[] args,int ms,out int code) {
         code=-1;
         try {
-            using(var p=Process.Start(Command(e.Exe,e.Prefix.Concat(args)))) {
+            using(var p=Process.Start(Command(e,args))) {
                 p.StandardInput.Close(); var o=p.StandardOutput.ReadToEndAsync(); var x=p.StandardError.ReadToEndAsync();
                 if(!p.WaitForExit(ms)) { try { p.Kill(); } catch { } return ""; }
                 code=p.ExitCode; return (o.Result??"")+(x.Result??"");
@@ -137,7 +142,9 @@ partial class Setup {
         } catch(Exception ex) { return ex.Message; }
     }
     // Ready와 Note(서버에 알리는 이유: 찾은 곳 또는 안 되는 까닭)를 채운다. 직원 관리·대화창 안내에 그대로 보인다.
-    static Dictionary<string,Engine> Engines() {
+    static Dictionary<string,Engine> Engines() { return Engines(null); }
+    // keep: 이 PC에 저장한 Claude 1년 로그인(KeepRead). 있으면 일봄 작업의 Claude는 그 토큰으로 돈다.
+    static Dictionary<string,Engine> Engines(Dictionary<string,object> keep) {
         var all=new Dictionary<string,Engine>();
         string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var claude=ClaudeEngine();
@@ -155,6 +162,11 @@ partial class Setup {
                 bool creds=File.Exists(Path.Combine(home,@".claude\.credentials.json")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
                 claude.Ready=creds;
                 claude.Note=creds ? "준비됨(예전 버전, 로그인 정보 있음): "+where : "Claude Code 로그인 상태를 확인하지 못했어요. claude update 후 claude를 실행해 로그인하세요. ("+where+")";
+            }
+            if(keep!=null) {   // 1년 로그인: 일반 로그인(30일마다 갱신·다른 창과 갱신이 엇갈리면 풀림)과 따로, 일봄 작업에만 쓴다
+                claude.Env["CLAUDE_CODE_OAUTH_TOKEN"]=S(keep,"token"); claude.Keep=true; claude.Ready=true;
+                DateTime made; claude.Expires=DateTime.TryParse(S(keep,"created"),null,System.Globalization.DateTimeStyles.RoundtripKind,out made) ? made.ToUniversalTime().AddDays(365).ToString("yyyy-MM-ddTHH:mm:ssZ") : "";
+                claude.Note="준비됨(1년 로그인): "+where;
             }
         }
         all["claude"]=claude;
@@ -204,9 +216,87 @@ partial class Setup {
         } catch { return null; }
     }
     // 로그인이 풀려서 실패한 것 같으면 서버에 알려 대화창에 「다시 로그인」 단추가 뜨게 한다.
+    // 예전에는 "login"·"oauth" 같은 낱말만 있어도 로그인이 풀렸다고 봐서, 다른 이유로 실패해도 「다시 로그인」이 떴다 → 인증 실패 문구만 본다.
+    static readonly string[] LoginSigns={"error: 401","status 401","401 unauthorized","unauthorized","failed to authenticate","oauth access token","oauth token has expired","token has expired","access token could not be refreshed",
+        "refresh token","refresh_token","invalid_grant","not logged in","please run /login","run /login","invalid api key","sign in again","log in again","login again","logged out"};
     static bool LooksLikeLogin(string text) {
         string t=(text??"").ToLowerInvariant();
-        return t.Contains("401") || t.Contains("unauthorized") || t.Contains("oauth") || t.Contains("/login") || t.Contains("not logged in") || t.Contains("authentication") || t.Contains("invalid api key") || t.Contains("token has expired") || t.Contains("login");
+        return LoginSigns.Any(x=>t.Contains(x));
+    }
+    // ---- Claude Code 1년 로그인(claude setup-token) ----
+    // 일반 로그인은 30일 안에 갱신하지 않거나, 같은 계정을 쓰는 다른 Claude 창과 갱신이 엇갈리면 풀린다.
+    // setup-token 은 Claude 구독 계정으로 1년짜리 토큰을 만든다. 이 PC 사용자만 풀 수 있게(DPAPI) 연결 정보 옆에 두고,
+    // 일봄 작업의 Claude 프로세스에만 환경 변수로 준다(직원이 쓰는 Claude Code 창에는 영향 없음). 서버로 보내지 않는다.
+    static string KeepFile(string credential) { return Path.Combine(Path.GetDirectoryName(credential),"claude-keep.bin"); }
+    static Dictionary<string,object> KeepRead(string credential) {
+        try {
+            string f=KeepFile(credential); if(!File.Exists(f)) return null;
+            var d=Read(Utf8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(f),null,DataProtectionScope.CurrentUser)));
+            return d.ContainsKey("token") && !String.IsNullOrEmpty(S(d,"token")) ? d : null;
+        } catch { return null; }
+    }
+    static void KeepSave(string credential,string token) {
+        var data=Utf8.GetBytes(Json.Serialize(new Dictionary<string,object>{{"token",token},{"created",DateTime.UtcNow.ToString("o")}}));
+        File.WriteAllBytes(KeepFile(credential),ProtectedData.Protect(data,null,DataProtectionScope.CurrentUser));
+    }
+    static void KeepDrop(string credential) { try { File.Delete(KeepFile(credential)); } catch { } }
+    static readonly System.Text.RegularExpressions.Regex KeepShape=new System.Text.RegularExpressions.Regex(@"^sk-ant-oat[0-9]{2}-[A-Za-z0-9_-]{20,}$");
+    // 토큰으로 아주 짧게 한 번 물어 진짜 쓸 수 있는지 본다(잘못 붙여 넣으면 401). 돌려주는 값: null=됨, 아니면 안 되는 까닭.
+    static string KeepCheck(Engine claude,string token) {
+        var e=new Engine{Exe=claude.Exe,Prefix=claude.Prefix}; e.Env["CLAUDE_CODE_OAUTH_TOKEN"]=token;
+        try {
+            var info=Command(e,new[]{"-p","--output-format","json","--model","haiku","--tools","","--strict-mcp-config","--disable-slash-commands"});
+            info.WorkingDirectory=Path.GetTempPath();
+            using(var p=Process.Start(info)) {
+                var o=p.StandardOutput.ReadToEndAsync(); var x=p.StandardError.ReadToEndAsync(); WriteInput(p,"Reply with OK only.");
+                if(!p.WaitForExit(90000)) { try { p.Kill(); } catch { } return "확인 시간이 지났어요. 인터넷 연결을 확인하세요."; }
+                string text=o.Result??""; Dictionary<string,object> r=null; try { r=Read(text.Substring(Math.Max(0,text.IndexOf('{')))); } catch { }
+                if(r!=null && !(r.ContainsKey("is_error") && Convert.ToBoolean(r["is_error"]))) return null;
+                string why=(r!=null && r.ContainsKey("result")?S(r,"result"):"")+" "+(x.Result??"");
+                return LooksLikeLogin(why) ? "붙여 넣은 값으로 로그인되지 않았어요. 창에 나온 sk-ant-oat01- 로 시작하는 값 전체를 다시 복사해 주세요." : "확인하지 못했어요: "+why.Trim();
+            }
+        } catch(Exception ex) { return "확인하지 못했어요: "+ex.Message; }
+    }
+    // setup-token 창(브라우저에서 승인 → 창에 토큰이 나온다)을 열고, 그 값을 붙여 넣는 작은 창을 띄운다. 끝나면 true.
+    static bool KeepLogin(Engine claude,string credential) {
+        if(claude==null || claude.Exe==null) { MessageBox.Show("이 PC에서 Claude Code를 찾지 못했어요. 연결 프로그램을 다시 받아 실행하세요.",ChatTitle); return false; }
+        string cmd=String.Join(" ",new[]{claude.Exe}.Concat(claude.Prefix).Concat(new[]{"setup-token"}).Select(Quote));
+        string script="/c title Claude Code 1년 로그인 & echo 브라우저가 열리면 회사에서 쓰는 Claude 계정으로 승인하세요. & echo 승인하면 이 창에 sk-ant-oat01- 로 시작하는 값이 나와요. 그 값을 끌어 선택해 복사(Ctrl+C)한 뒤 「Claude 1년 로그인」 창에 붙여 넣으세요. & echo. & "+cmd+" & echo. & echo 붙여 넣었으면 이 창을 닫아도 돼요. & pause";
+        Process console=null;
+        try { console=Process.Start(new ProcessStartInfo("cmd.exe",script){UseShellExecute=true}); } catch { }
+        try {
+            while(true) {
+                string token=AskKeepToken(); if(token==null) return false;
+                string why=KeepCheck(claude,token);
+                if(why==null) {
+                    KeepSave(credential,token);
+                    MessageBox.Show("됐어요. 일봄 작업의 Claude는 "+DateTime.Now.AddDays(365).ToString("yyyy-MM-dd")+"까지 다시 로그인하지 않아도 돼요.\r\n(내가 쓰는 Claude Code 창의 로그인은 그대로예요.)",ChatTitle);
+                    return true;
+                }
+                if(MessageBox.Show(why+"\r\n\r\n다시 붙여 넣을까요?",ChatTitle,MessageBoxButtons.RetryCancel,MessageBoxIcon.Warning)!=DialogResult.Retry) return false;
+            }
+        } finally { try { if(console!=null && !console.HasExited) console.CloseMainWindow(); } catch { } }
+    }
+    static string AskKeepToken() {
+        string got=null;
+        var ui=new Thread(()=>{
+            using(var f=new Form{Text="Claude 1년 로그인",Width=560,Height=230,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterScreen,TopMost=true,Font=new System.Drawing.Font("Malgun Gothic",9.5f)}) {
+                var label=new Label{Left=16,Top=14,Width=510,Height=64,Text="검은 창에 나온 sk-ant-oat01- 로 시작하는 값을 붙여 넣으세요(Ctrl+V).\r\n이 값은 이 PC에만 암호화해 두고 일봄 작업에만 써요. 회사 서버나 다른 곳에 보내지 않아요."};
+                var box=new TextBox{Left=16,Top=84,Width=510,UseSystemPasswordChar=true};
+                var ok=new Button{Text="확인",Left=346,Top=126,Width=86,DialogResult=DialogResult.OK}; var no=new Button{Text="취소",Left=440,Top=126,Width=86,DialogResult=DialogResult.Cancel};
+                var warn=new Label{Left=16,Top=128,Width=320,Height=40,ForeColor=System.Drawing.Color.Firebrick};
+                f.Controls.AddRange(new Control[]{label,box,ok,no,warn}); f.AcceptButton=ok; f.CancelButton=no;
+                f.FormClosing+=(s,e)=>{
+                    if(f.DialogResult!=DialogResult.OK) return;
+                    string v=System.Text.RegularExpressions.Regex.Replace(box.Text??"",@"\s","");   // 창 너비에서 줄이 나뉘어 복사돼도 붙인다
+                    if(!KeepShape.IsMatch(v)) { warn.Text="sk-ant-oat01- 로 시작하는 값 전체를 붙여 넣어 주세요."; e.Cancel=true; return; }
+                    got=v;
+                };
+                f.ShowDialog();
+            }
+        });
+        ui.SetApartmentState(ApartmentState.STA); ui.Start(); ui.Join();
+        return got;
     }
     static string Toml(string s) {
         var b=new StringBuilder("\"");
@@ -256,13 +346,14 @@ partial class Setup {
                     DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false; var models=new Dictionary<string,object>();
                     while(!stop.WaitOne(0)) {
                         try {
-                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
+                            if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(KeepRead(credential)); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
                             var config=Credential(credential);
                             // 서버는 이 PC에서 준비된 AI(engines)에 맞는 일만 넘겨준다.
-                            var account=engines.ToDictionary(x=>x.Key,x=>(object)new Dictionary<string,object>{{"plan",x.Value.Plan??""},{"expires",x.Value.Expires??""},{"ready",x.Value.Ready}});
+                            var account=engines.ToDictionary(x=>x.Key,x=>(object)new Dictionary<string,object>{{"plan",x.Value.Plan??""},{"expires",x.Value.Expires??""},{"ready",x.Value.Ready},{"keep",x.Value.Keep}});
                             var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models,notes=engines.ToDictionary(x=>x.Key,x=>(object)(x.Value.Note??"")),account=account }));
                             if(reply.ContainsKey("login") && reply["login"]!=null) {
-                                string which=Convert.ToString(reply["login"]); Engine le; engines.TryGetValue(which,out le);
+                                string which=Convert.ToString(reply["login"]); Engine le; engines.TryGetValue(which=="claude-keep"?"claude":which,out le);
+                                if(which=="claude-keep") { var ce=le; new Thread(()=>{ KeepLogin(ce,credential); }){IsBackground=true}.Start(); checkedAt=DateTime.MinValue; le=null; }
                                 if(le!=null && le.Exe!=null) { var title=which=="codex"?"Codex 다시 로그인":"Claude Code 다시 로그인"; var largs=which=="codex"?new[]{"login"}:new[]{"auth","login"};
                                     new Thread(()=>{ LoginWindow(le,title,largs); }){IsBackground=true}.Start(); checkedAt=DateTime.MinValue; }
                             }
@@ -279,7 +370,9 @@ partial class Setup {
     static int WorkerOnce(string credential,string cli,string kind="claude") {
         try {
             var config=Credential(credential);
-            var engines=new Dictionary<string,Engine>{{kind,new Engine{Exe=cli,Ready=true}}};
+            var one=new Engine{Exe=cli,Ready=true}; var keep=kind=="claude"?KeepRead(credential):null;
+            if(keep!=null) { one.Env["CLAUDE_CODE_OAUTH_TOKEN"]=S(keep,"token"); one.Keep=true; }
+            var engines=new Dictionary<string,Engine>{{kind,one}};
             var reply=Obj(WorkerApi(config,"poll",new {ready=true,engines=new Dictionary<string,object>{{kind,true}}}));
             if(reply["job"]!=null) using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset))
                 RunJob(config,credential,engines,Obj(reply["job"]),stop);
@@ -306,7 +399,7 @@ partial class Setup {
             PrivateDir(workspace);
             string self=Assembly.GetExecutingAssembly().Location;
             var mcpArgs=new[]{"--automation-mcp",credential,id};
-            Func<IEnumerable<string>,string,ProcessStartInfo> start=(args,dir)=>{ var s=Command(engine.Exe,engine.Prefix.Concat(args)); s.WorkingDirectory=dir; return s; };
+            Func<IEnumerable<string>,string,ProcessStartInfo> start=(args,dir)=>{ var s=Command(engine,args); s.WorkingDirectory=dir; return s; };
             DateTime began=DateTime.UtcNow;
             Func<string> readLine=()=>{
                 var line=proc.StandardOutput.ReadLineAsync();
@@ -432,7 +525,9 @@ partial class Setup {
                 if(!proc.WaitForExit(5000))throw new Exception("Claude 응답을 마무리하지 못했어요.");
                 if(!connected || final==null || (final.ContainsKey("is_error") && Convert.ToBoolean(final["is_error"])) || proc.ExitCode!=0) {
                     string why=(final!=null && final.ContainsKey("result")?S(final,"result"):"")+" "+(final!=null && final.ContainsKey("api_error_status")?S(final,"api_error_status"):"")+" "+(errors.IsCompleted?errors.Result:"");
-                    if(LooksLikeLogin(why)) emit(new {t="login",engine="claude"});
+                    bool authFail=(final!=null && final.ContainsKey("api_error_status") && S(final,"api_error_status")=="401") || LooksLikeLogin(why);
+                    if(authFail && engine.Keep) { KeepDrop(credential); engine.Keep=false; engine.Env.Remove("CLAUDE_CODE_OAUTH_TOKEN"); }   // 1년 로그인이 취소·만료됐으면 지우고 일반 로그인으로 돌아간다
+                    if(authFail) emit(new {t="login",engine="claude"});
                     throw new Exception("Claude 작업을 완료하지 못했어요. Claude Code 로그인 상태를 확인한 뒤 새 대화로 다시 시도하세요.");
                 }
                 result=final.ContainsKey("result")?S(final,"result"):"";

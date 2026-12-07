@@ -47,6 +47,17 @@ partial class Setup {
             menu.Items.Add("일봄 전체 화면 열기",null,(s,e)=>OpenFull());
             bubbleItem=new ToolStripMenuItem("화면에 동그라미 보이기",null,(s,e)=>ShowBubble(!bubbleItem.Checked));
             menu.Items.Add(bubbleItem);
+            // Claude 로그인이 자주 풀리면: 1년 로그인(Worker.cs KeepLogin). 이미 쓰고 있으면 끄기.
+            var keepItem=new ToolStripMenuItem("Claude 로그인 1년 유지…");
+            keepItem.Click+=(s,e)=>{
+                if(KeepRead(this.credential)!=null) {
+                    if(MessageBox.Show("일봄 작업에 쓰는 Claude 1년 로그인을 끌까요? 끄면 이 PC의 일반 Claude Code 로그인으로 돌아가요.",ChatTitle,MessageBoxButtons.YesNo)==DialogResult.Yes) KeepDrop(this.credential);
+                    return;
+                }
+                string cred=this.credential; new Thread(()=>{ KeepLogin(ClaudeEngine(),cred); }){IsBackground=true}.Start();
+            };
+            menu.Items.Add(keepItem);
+            menu.Opening+=(s,e)=>{ keepItem.Text=KeepRead(this.credential)!=null?"Claude 1년 로그인 끄기":"Claude 로그인 1년 유지…"; };
             icon.ContextMenuStrip=menu;
             icon.MouseClick+=(s,e)=>{ if(e.Button==MouseButtons.Left) Toggle(); };
         }

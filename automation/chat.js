@@ -168,7 +168,18 @@ function cxAcctHtml(e){
   const when=t=>{if(!t)return '';const d=new Date(t*1000),m=Math.round((d-Date.now())/60000);return m<=0?'':m<90?`${m}분 뒤 초기화`:m<48*60?`${Math.round(m/60)}시간 뒤 초기화`:`${d.getMonth()+1}/${d.getDate()} 초기화`;};
   const bars=(a.usage||[]).map(w=>`<div class="cx-u"><span>${esc(w.name)}</span><i><b style="width:${Math.min(100,w.used)}%" class="${w.used>=90?'hi':w.used>=70?'mid':''}"></b></i><span>${100-Math.min(100,w.used)}% 남음</span><small>${esc(when(w.resets_at))}</small></div>`).join('');
   const age=a.usage_at?Math.round((Date.now()/1000-a.usage_at)/60):null;
-  return `<div><b>${esc(e.name)}</b>${a.plan?` · 요금제 <b>${esc(a.plan)}</b>`:''}</div>${bars||'<div class="muted">아직 사용량 기록이 없어요. 한 번 물어보면 보여요.</div>'}${age!=null&&bars?`<div class="muted">${age<1?'방금':age+'분 전'} 기준</div>`:''}${a.login_needed?`<div class="cx-relogin">로그인이 풀렸어요 <button type="button" onclick="cxRelogin('${e.key}')">다시 로그인</button></div>`:''}`;
+  return `<div><b>${esc(e.name)}</b>${a.plan?` · 요금제 <b>${esc(a.plan)}</b>`:''}</div>${bars||'<div class="muted">아직 사용량 기록이 없어요. 한 번 물어보면 보여요.</div>'}${age!=null&&bars?`<div class="muted">${age<1?'방금':age+'분 전'} 기준</div>`:''}${a.login_needed?`<div class="cx-relogin">로그인이 풀렸어요 <button type="button" onclick="cxRelogin('${e.key}')">다시 로그인</button></div>`:''}${e.key==='claude'?cxKeepHtml(a):e.key==='codex'?'<div class="muted cx-keep">Codex는 1년 로그인이 없어요. 풀리면 「다시 로그인」 한 번이면 돼요.</div>':''}`;
+}
+// Claude 「로그인 1년 유지」(연결 프로그램 2.11.0, claude setup-token): 토큰은 내 PC에만 두고 일봄 작업에만 써요.
+function cxKeepHtml(a){
+  if(a.keep){const d=a.expires?new Date(a.expires):null,left=d&&!isNaN(d)?Math.round((d-Date.now())/86400000):null;
+    return `<div class="cx-keep">1년 로그인 사용 중${left!=null?` · ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}까지`:''}${left!=null&&left<=14?` <b class="cx-relogin">곧 끝나요</b> <button type="button" onclick="cxKeepLogin()">새로 만들기</button>`:''}</div>`;}
+  if(CXOPT?.keep_choice)return `<div class="cx-keep">로그인이 자주 풀리면 <button type="button" onclick="cxKeepLogin()">로그인 1년 유지</button></div>`;
+  return CXOPT?.version?`<div class="muted cx-keep">연결 프로그램 ${esc(CXOPT.keep_connector||'2.11.0')}부터 Claude 「로그인 1년 유지」를 쓸 수 있어요.</div>`:'';
+}
+async function cxKeepLogin(){
+  if(!await uiConfirm('내 PC에 창이 두 개 열려요.\n1) 검은 창이 브라우저를 열어요 — 회사에서 쓰는 Claude 계정으로 승인하세요.\n2) 검은 창에 나온 sk-ant-oat01- 로 시작하는 값을 복사해 「Claude 1년 로그인」 창에 붙여 넣으세요.\n\n그 값은 내 PC에만 암호화해 두고 일봄 작업에만 써요. 회사 서버로 보내지 않고, 내가 쓰는 Claude Code 창의 로그인은 그대로예요.',{title:'Claude 로그인 1년 유지',ok:'내 PC에 창 열기'}))return;
+  try{const r=await fetch('/api/ai-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine:'claude',keep:true})});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail||'요청하지 못했어요');toast(j.message);}catch(e){toast(e.message,true);}
 }
 async function cxRelogin(engine){
   try{const r=await fetch('/api/ai-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine})});const j=await r.json();if(!r.ok)throw new Error(j.error||j.detail||'요청하지 못했어요');toast(j.message);}catch(e){toast(e.message,true);}
@@ -178,7 +189,7 @@ function cxDrawAcct(){
   // 로그인이 풀린 AI가 있으면 입력칸 위에 띠로 알린다(⚙ 를 열지 않아도)
   const need=CXOPT.engines.filter(x=>x.account?.login_needed);let band=$('#cxLoginBand');
   if(!band&&$('#cxBox')){band=document.createElement('div');band.id='cxLoginBand';band.className='cx-band';$('#cxBox').before(band);}
-  if(band){band.hidden=!need.length;band.innerHTML=need.map(x=>`<b>${esc(x.name)}</b> 로그인이 풀렸어요 <button type="button" onclick="cxRelogin('${x.key}')">다시 로그인</button>`).join(' · ');}
+  if(band){band.hidden=!need.length;band.innerHTML=need.map(x=>`<b>${esc(x.name)}</b> 로그인이 풀렸어요 <button type="button" onclick="cxRelogin('${x.key}')">다시 로그인</button>${x.key==='claude'&&CXOPT.keep_choice&&!x.account?.keep?` <button type="button" onclick="cxKeepLogin()">1년 유지로 바꾸기</button>`:''}`).join(' · ');}
 }
 function cxDrawPicker(){
   const sel=$('#cxModel');if(!sel||!CXOPT)return;const cur=cxSel(),pc=CXOPT.pc;setTimeout(cxDrawAcct,0);
@@ -883,7 +894,7 @@ document.addEventListener('focusin',e=>{if(e.target?.id==='chatQ'&&e.target.clos
   .cx-u{display:grid;grid-template-columns:46px 1fr auto;gap:6px;align-items:center}.cx-u i{display:block;height:6px;background:#eeecf2;border-radius:3px;overflow:hidden}.cx-u i b{display:block;height:100%;background:var(--ac)}.cx-u i b.mid{background:#d99a1e}.cx-u i b.hi{background:#c0392b}.cx-u small{grid-column:2/4;color:#8a8597}
   .cx-mailbox{border:1px solid #e3e0ea;background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:#4b4859;text-align:left}.cx-mailbox:hover{background:#f6f5f9}
   .cx-imgs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.cx-imgs img{max-width:180px;max-height:140px;border-radius:8px;border:1px solid #e3e0ea;display:block;background:#fff}.cx-thumb{width:28px;height:28px;object-fit:cover;border-radius:5px;flex:none}
-  .cx-relogin{color:#b3261e}.cx-relogin button{border:0;background:#fde8e8;color:#b3261e;border-radius:999px;padding:2px 9px;font:inherit;font-size:11.5px;cursor:pointer;margin-left:4px}
+  .cx-keep{margin-top:6px;font-size:12px}.cx-keep button{border:1px solid #d9d2ea;background:#f6f3fc;color:#4b3a7a;border-radius:999px;padding:2px 9px;font:inherit;font-size:11.5px;cursor:pointer;margin-left:4px}.cx-relogin{color:#b3261e}.cx-relogin button{border:0;background:#fde8e8;color:#b3261e;border-radius:999px;padding:2px 9px;font:inherit;font-size:11.5px;cursor:pointer;margin-left:4px}
   .cx-band{font-size:12px;color:#7a4b00;background:#fff4e5;border-radius:10px;padding:6px 10px;margin:0 0 6px;line-height:1.5}.cx-band[hidden]{display:none}.cx-band button{border:0;background:#fff;border-radius:999px;padding:2px 9px;margin-left:4px;font:inherit;font-size:11.5px;color:#7a4b00;cursor:pointer}
   .cx-ctx{display:flex;gap:6px;flex-wrap:wrap}.cx-ctx:empty{display:none}.cx-ctx .chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#5b566a;background:#f3f1f6;border-radius:999px;padding:2px 4px 2px 10px;margin-bottom:4px}
   .cx-ctx .chip button{border:0;background:none;cursor:pointer;color:#8a8597;font-size:12px;padding:0 4px}

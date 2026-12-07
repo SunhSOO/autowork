@@ -199,7 +199,8 @@ def options(c, user):
             'pc': any(ready.values()),            # 지금 PC 연결이 켜져 있고 쓸 수 있는 AI가 있는가
             'version': version or '',             # 켜져 있는 연결 프로그램 버전(꺼져 있으면 '')
             'model_choice': at_least(MODEL_CONNECTOR), 'effort_choice': at_least(EFFORT_CONNECTOR),
-            'model_connector': MODEL_CONNECTOR, 'effort_connector': EFFORT_CONNECTOR}
+            'model_connector': MODEL_CONNECTOR, 'effort_connector': EFFORT_CONNECTOR,
+            'keep_choice': at_least(ai_account.KEEP_CONNECTOR), 'keep_connector': ai_account.KEEP_CONNECTOR}
 
 
 def mount_sessions(app, db_path):
@@ -209,14 +210,23 @@ def mount_sessions(app, db_path):
 
     @app.post('/api/ai-login')
     def ai_login(body: dict, u=Depends(user_dep)):
-        """대화창 「다시 로그인」: 내 PC의 연결 프로그램이 다음 확인 때(5초 안) 그 AI의 로그인 창을 연다."""
+        """대화창 「다시 로그인」: 내 PC의 연결 프로그램이 다음 확인 때(5초 안) 그 AI의 로그인 창을 연다.
+        keep=true(Claude만, 연결 프로그램 2.11.0): 「로그인 1년 유지」 — claude setup-token 창과 붙여 넣는 창을 연다."""
         engine = str(body.get('engine') or '')
+        keep = body.get('keep') is True
         if engine not in ('claude', 'codex'): raise HTTPException(400, 'Claude나 Codex만 다시 로그인할 수 있어요.')
+        if keep and engine != 'claude': raise HTTPException(400, '1년 로그인은 Claude만 돼요. Codex는 로그인이 풀리면 「다시 로그인」을 눌러 주세요.')
         from . import ai_account
         with connection(db_path) as c:
             if not agents.worker_engines(c, u['id']) and not c.execute('SELECT 1 FROM automation_workers WHERE user_id=? AND seen>?', (u['id'], __import__('time').time() - 120)).fetchone():
                 raise HTTPException(409, '내 PC 연결 프로그램이 꺼져 있어요. 연결 프로그램을 켠 뒤 다시 눌러 주세요.')
-            ai_account.request_login(c, u['id'], engine)
+            if keep:
+                version = worker_version(c, u['id'])
+                if not version or version_tuple(version) < version_tuple(ai_account.KEEP_CONNECTOR):
+                    raise HTTPException(409, f'로그인 1년 유지는 연결 프로그램 {ai_account.KEEP_CONNECTOR}부터 돼요. 연결 프로그램을 다시 받아 설치해 주세요.')
+            ai_account.request_login(c, u['id'], engine, 'keep' if keep else '')
+        if keep:
+            return {'message': '내 PC에 「Claude Code 1년 로그인」 창을 열어요. 브라우저에서 승인한 뒤, 검은 창에 나온 값을 「Claude 1년 로그인」 창에 붙여 넣어 주세요.'}
         return {'message': '내 PC에 로그인 창을 열어요. 브라우저에서 로그인을 마치면 1분 안에 다시 쓸 수 있어요.'}
 
     @app.get('/api/chat-sessions')
