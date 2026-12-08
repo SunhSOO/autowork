@@ -343,9 +343,11 @@ partial class Setup {
             StartChatTray(credential);   // 알림 영역 아이콘·Ctrl+Alt+B 대화창 (ChatWindow.cs)
             try {
                 using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,WorkerKey+"-stop")) {
-                    DateTime checkedAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false; var models=new Dictionary<string,object>();
+                    DateTime checkedAt=DateTime.MinValue, pendingAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false, pendingFailed=false; var models=new Dictionary<string,object>();
                     while(!stop.WaitOne(0)) {
                         try {
+                            // 설치 때 Claude Desktop이 켜져 있어 미룬 Desktop 연결을, Desktop이 꺼진 틈에 대신 등록한다(로그인 직후 Desktop보다 먼저 쓰도록 맨 앞에서).
+                            if((DateTime.UtcNow-pendingAt).TotalSeconds>=15) { pendingAt=DateTime.UtcNow; DesktopPendingTick(credential,engines,ref pendingFailed); }
                             if((DateTime.UtcNow-checkedAt).TotalSeconds>60) { engines=Engines(KeepRead(credential)); ready=engines.Values.Any(x=>x.Ready); models=PcModels(); checkedAt=DateTime.UtcNow; }
                             var config=Credential(credential);
                             // 서버는 이 PC에서 준비된 AI(engines)에 맞는 일만 넘겨준다.
@@ -365,6 +367,14 @@ partial class Setup {
             } finally { StopChatTray(); mutex.ReleaseMutex(); }
         }
         return 0;
+    }
+    // 결과(등록·실패)는 관리자가 직원 관리에서 보도록 서버에 알린다. 실패는 이 연결이 켜져 있는 동안 한 번만 알린다.
+    static void DesktopPendingTick(string credential,Dictionary<string,Engine> engines,ref bool failed) {
+        string said=null; bool ok=true;
+        try { said=ApplyPendingDesktop(credential,null); }
+        catch(Exception ex) { if(failed) return; failed=true; ok=false; said="미뤄 둔 Claude Desktop 연결을 등록하지 못했어요: "+ex.Message; }
+        if(String.IsNullOrEmpty(said)) return;
+        try { var config=Credential(credential); Report(S(config,"url"),S(config,"token"),"desktop",ok,said,engines); } catch { }
     }
     // Isolated integration hook: one poll, caller-supplied fake CLI, no registry/startup changes.
     static int WorkerOnce(string credential,string cli,string kind="claude") {

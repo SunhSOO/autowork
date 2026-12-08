@@ -145,7 +145,7 @@ class Jobs:
     async def stream(self,user,body,base=''):
         created=await asyncio.to_thread(self.create,user,body,base)
         async def events():
-            offset=0
+            offset=0; quiet=time.time()
             def read():
                 with connection(self.db_path) as c: return self.owned(c,created['id'],user['id'])
             while True:
@@ -153,13 +153,17 @@ class Jobs:
                 row=await asyncio.to_thread(read)
                 items=json.loads(row['events'])
                 for event in items[offset:]: yield json.dumps(event,ensure_ascii=False)+'\n'
+                if len(items)>offset: quiet=time.time()
+                elif time.time()-quiet>=15:
+                    # 앞단(Cloudflare 100초·nginx)이 오래 조용한 연결을 끊지 않게 빈 신호를 보낸다. 화면은 모르는 t를 무시한다.
+                    yield '{"t":"ping"}\n'; quiet=time.time()
                 offset=len(items)
                 if row['status'] in ('done','error'): break
                 if row['created']<time.time()-900:
                     yield json.dumps({'t':'error','v':'PC 응답 시간이 초과됐어요.'},ensure_ascii=False)+'\n'
                     break
                 await asyncio.sleep(.5)
-        return StreamingResponse(events(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store'})
+        return StreamingResponse(events(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'})
 
 
 def base_url(request):

@@ -20,7 +20,7 @@ from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
-from . import automation_tools, chat_tools, chat_links, form_tools, person_orders
+from . import automation_tools, chat_tools, chat_links, form_tools, person_orders, company_info
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
@@ -50,7 +50,9 @@ def create_app(db_path=None):
         response.headers['Referrer-Policy']='same-origin'
         if 'Content-Security-Policy' not in response.headers:
             response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
-        if request.url.path.startswith('/api/'): response.headers['Cache-Control']='no-store'
+        if request.url.path.startswith('/api/'): response.headers['Cache-Control']='no-store, no-transform' if 'no-transform' in response.headers.get('Cache-Control','') else 'no-store'
+        # https(ilbomi.com 앞단 nginx가 X-Forwarded-Proto로 알려 줌)로 들어온 브라우저는 다음부터 http로 오지 않게 한다.
+        if request.url.scheme=='https': response.headers['Strict-Transport-Security']='max-age=31536000'
         if request.url.path=='/': response.headers['Cache-Control']='no-cache'
         return response
     def db():
@@ -162,7 +164,8 @@ def create_app(db_path=None):
         if not isinstance(password,str) or len(password)>128 or not row or not check_password(row['password'],password): raise HTTPException(401,'아이디 또는 비밀번호를 확인해 주세요.')
         if row['pending']: raise HTTPException(403,'가입 승인을 기다리고 있어요. 관리자에게 승인을 요청해 주세요.')
         if not row['active']: raise HTTPException(401,'아이디 또는 비밀번호를 확인해 주세요.')
-        new_session(c,row['id'],response,request.url.scheme=='https'); return {'ok':True}
+        # 「로그인 상태 유지」를 켜면 30일, 아니면 12시간
+        new_session(c,row['id'],response,request.url.scheme=='https',keep=body.get('keep') in (True,1,'1','on','true')); return {'ok':True}
     @app.post('/api/logout')
     def logout(request:Request,response:Response,c=Depends(db)):
         c.execute('DELETE FROM sessions WHERE token=?',(digest(request.cookies.get('weeknote_session','')),)); response.delete_cookie('weeknote_session'); return {'ok':True}
@@ -631,4 +634,6 @@ def create_app(db_path=None):
     mount_project_forms(app,db_path)
     from .big_upload import mount_big_upload
     mount_big_upload(app,db_path)
+    company_info.mount_company_info(app,db_path)
+    from .site_pages import mount_site_pages; mount_site_pages(app,db_path)
     return app

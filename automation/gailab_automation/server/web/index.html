@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>일봄 · 지아이랩</title>
 <meta name="theme-color" content="#57458a">
+<meta name="description" content="지아이랩 직원이 쓰는 업무 도구예요. 주간보고·프로젝트·문서·AI 도우미를 한곳에서 써요.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="icon" href="/web/gailab-logo.svg">
 <style>
 :root{--bg:#fff;--page:#f7f7f9;--card:#fff;--row:#f6f5f9;--row-h:#efecf6;--tx:#292638;--mu:#696675;--ln:#dedce5;--ln2:#d3d0db;
@@ -570,7 +573,11 @@ $('#pv').addEventListener('click', e => { if(e.target.id==='pv') pvClose(); });
 // 서버가 오류 메시지를 주면 토스트로 보여 주고 예외를 던져 호출한 쪽의 후속 동작을 멈춘다.
 async function api(path, body){
   const opt = body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({p:$('#proj').value, today:$('#today').value, ...body})} : {};
-  const r = await fetch(path, opt); const j = await r.json();
+  // 연결이 끊기거나(Failed to fetch) JSON이 아닌 답(점검 중 화면 등)이 오면 영어 오류 대신 쉬운 말로 알린다
+  let r, j;
+  try{ r = await fetch(path, opt); j = await r.json(); }
+  catch(e){ j = {error: !r ? '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.' : r.status >= 500 ? '서버에 잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.' : '서버 답을 읽지 못했어요. 화면을 새로고침해 주세요.'}; }
+  if(!r){ toast(j.error, true); throw new Error(j.error); }
   if(j.login){ showAuth('login', j.error); throw new Error(j.error); }   // 로그인이 풀렸거나 주간보고 서버에 닿지 않음
   // 앱(검은 창)을 켠 뒤에 코드를 새로 받았다면, 화면 파일은 새것인데 서버는 옛 코드라 새 기능의 요청을 모른다 → 다시 켜라고 알려 준다
   if(/^알 수 없는 요청/.test(j.error||'')){ j.error = '화면과 서버 버전이 달라요. 위 띠의 「새로고침」을 눌러 주세요. (' + j.error + ')'; if(typeof verBar==='function') verBar(); }

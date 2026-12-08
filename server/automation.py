@@ -76,7 +76,7 @@ class Automation:
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
         script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
-        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v={VERSION}"></script></body>')
+        return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v={VERSION}"></script><script src="/static/site-footer.js?v={VERSION}"></script></body>')
 
     def attachment_links(self,w,p,note):
         converted=[]
@@ -319,6 +319,9 @@ def mount_automation(app,db_path):
             if path=='download' and e.status_code==401:
                 # Claude 대화에서 받은 파일 주소를 로그인하지 않은 브라우저로 열었을 때 오류 글자 대신 안내한다.
                 return HTMLResponse('<!doctype html><html lang="ko"><meta charset="utf-8"><title>일봄 · 지아이랩</title><body style="font-family:sans-serif;max-width:520px;margin:80px auto;line-height:1.7"><h2>로그인이 필요해요</h2><p>회사 사이트에 로그인한 뒤 이 주소를 다시 열면 파일을 받을 수 있어요.</p><p><a href="/">로그인하러 가기</a></p></body></html>',status_code=401)
+            if e.status_code in (401,404):   # 주소창으로 연 화면은 JSON 대신 로그인 화면·안내 화면으로 (server/site_pages.py)
+                from .site_pages import wants_page, not_found_response
+                if wants_page(request): return RedirectResponse('/#/',status_code=303) if e.status_code==401 else not_found_response(e.detail)
             return JSONResponse({'error':e.detail,'login':e.status_code==401},status_code=e.status_code)
         except (SystemExit,ValueError,KeyError) as e:
             return JSONResponse({'error':str(e)},status_code=400)

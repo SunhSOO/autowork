@@ -45,3 +45,38 @@ def test_stream_upload_refuses(env, monkeypatch):
     w = rt.activate()
     folder = rt.file(w, rt.project(w, '큰 파일 시험'), '01_수신원본')
     assert not [p.name for p in folder.iterdir() if p.name.endswith('big.zip') or p.name.startswith('.올리는중')]
+
+
+def test_upload_in_pieces_for_cloudflare(env, monkeypatch):
+    """https://ilbomi.com 앞단 Cloudflare 는 요청 하나를 100MB까지만 넘긴다 — 화면은 조각으로 나눠 보낸다."""
+    import os, time
+    app, a, e, f, *_ = env
+    a.post('/automation/api/project/create', json={'name': '조각 시험'})
+    rt = app.state.automation
+    w = rt.activate()
+    folder = rt.file(w, rt.project(w, '조각 시험'), '01_수신원본')
+    data = bytes(range(256)) * 4000   # 1,024,000 바이트를 세 조각으로
+    uid = 'a' * 32
+    q = {'project': '조각 시험', 'name': '드론 영상.mp4', 'mode': 'chat', 'upload': uid, 'total': len(data)}
+    # 오래 멈춘 남의 조각은 새 올리기를 시작할 때 지운다
+    folder.mkdir(parents=True, exist_ok=True)
+    stale = folder / ('.올리는중-' + 'b' * 32); stale.write_bytes(b'x'); os.utime(stale, (time.time() - 2 * 86400,) * 2)
+    r1 = e.post('/api/upload-file', params={**q, 'offset': 0}, content=data[:400_000])
+    assert r1.status_code == 200 and r1.json() == {'next': 400_000, 'total': len(data)}, r1.text
+    assert not stale.exists()
+    # 자리가 어긋나면 서버가 받은 자리(have)를 알려 준다
+    bad = e.post('/api/upload-file', params={**q, 'offset': 10}, content=data[10:20])
+    assert bad.status_code == 409 and bad.json()['detail']['have'] == 400_000
+    # 알린 크기를 넘는 조각은 거절하고, 그 조각만 되돌린다(앞 조각은 남는다)
+    over = e.post('/api/upload-file', params={**q, 'offset': 400_000}, content=b'0' * (len(data) - 400_000 + 1))
+    assert over.status_code == 413
+    assert (folder / ('.올리는중-' + uid)).stat().st_size == 400_000
+    assert e.post('/api/upload-file', params={**q, 'offset': 400_000}, content=data[400_000:800_000]).json()['next'] == 800_000
+    done = e.post('/api/upload-file', params={**q, 'offset': 800_000}, content=data[800_000:]).json()
+    assert done['size'] == len(data) and done['file'].endswith('_드론 영상.mp4')
+    assert (folder / done['file'].split('/', 1)[1]).read_bytes() == data
+    assert not [p for p in folder.iterdir() if p.name.startswith('.올리는중')]
+    # 번호 모양·전체 크기 확인
+    assert e.post('/api/upload-file', params={**q, 'upload': '../x', 'offset': 0}, content=b'1').status_code == 422
+    monkeypatch.setattr(big_upload, 'MAX', 10)
+    assert e.post('/api/upload-file', params={**q, 'upload': 'c' * 32, 'offset': 0, 'total': 50}, content=b'1').status_code == 413

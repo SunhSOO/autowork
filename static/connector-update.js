@@ -25,8 +25,8 @@ async function windowsSetup(box,button){
     var blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download='Gailab-Claude-Setup.exe';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);
     box.querySelector('[data-body]').innerHTML='<p style="margin:0 0 10px"><b>다운로드 폴더의 Gailab-Claude-Setup.exe를 실행하세요.</b></p>'+
-      '<ol style="margin:0;padding-left:20px;line-height:1.8"><li>Claude가 켜져 있으면 작업을 저장하고 「Claude 종료 후 설정」을 눌러요.</li>'+
-      '<li>프로그램이 이전 연결을 새것으로 바꾸고 Claude Desktop을 다시 열어요.</li><li>「연결 완료」가 나오면 Claude에서 <b>새 대화</b>를 열어 쓰세요.</li></ol>'+
+      '<ol style="margin:0;padding-left:20px;line-height:1.8"><li>「Windows의 PC 보호」 창이 뜨면 「추가 정보」 → 「실행」을 눌러요.</li>'+
+      '<li>켜 둔 Claude는 닫지 않아도 돼요. 프로그램이 이전 연결을 새것으로 바꿔요(Claude Desktop은 다음에 다시 열 때 붙어요).</li><li>「준비 완료」가 나오면 일봄의 「봄」에게 바로 물어보세요.</li></ol>'+
       '<p style="margin:12px 0 0;color:#6b7280;font-size:13px">다른 PC에서도 Claude를 쓰면 그 PC에서도 한 번 받아 실행해 주세요.</p>';
     box.querySelector('[data-foot]').innerHTML='';
     var ok=el('<button style="'+BTN+';background:#2563eb;border-color:#2563eb;color:#fff">확인</button>');ok.onclick=function(){close(box)};

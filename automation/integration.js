@@ -280,3 +280,46 @@ document.addEventListener('toggle',e=>{if(e.target.matches?.('details.setfold'))
   const h=base();if(AUTH?.user?.role!=='admin'||!SET||SET.error||SET.mail?.on)return h;
   return `<div class="card mailoff">메일 연결이 꺼져 있어 새 메일이 들어오지 않고 메일 알림도 오지 않아요. <a href="#" onclick="go('settings');SETOPEN['하이웍스 메일']=true;return false">연결 설정 → 하이웍스 메일</a></div>`+h;
 };}
+// 연결 설정 맨 위: 회사 정보. AI가 양식의 회사 칸(수혜기업·신청기업 등)을 채울 때 이 값만 쓴다(server/company_info.py, 도구 work_company_info).
+let COMPANY=null,COMPANYBUSY=false;
+async function companyLoad(){
+  if(COMPANYBUSY)return;COMPANYBUSY=true;
+  try{const r=await fetch('/api/company-info');if(r.ok){COMPANY=await r.json();if(TAB==='settings')render();}}catch(e){}finally{COMPANYBUSY=false;}
+}
+function companyCard(){
+  const f=COMPANY.fields,n=f.filter(x=>x.value).length,key='회사 정보';
+  const open=key in SETOPEN?SETOPEN[key]:n<4;
+  const when=COMPANY.updated?`마지막 저장 ${new Date(COMPANY.updated*1000).toLocaleDateString('ko-KR')}${COMPANY.updated_by?' · '+esc(COMPANY.updated_by):''}`:'아직 저장한 적 없어요';
+  const wide=new Set(['products','address']);
+  const cells=f.map(x=>`<label class="cpf${wide.has(x.key)?' wide':''}"><span>${esc(x.label)}</span>${x.key==='type'
+    ?`<select data-cp="${x.key}"><option value=""></option>${['법인','개인'].map(o=>`<option${x.value===o?' selected':''}>${o}</option>`).join('')}</select>`
+    :`<input type="text" data-cp="${x.key}" value="${esc(x.value)}" maxlength="300">`}</label>`).join('');
+  const extra=(COMPANY.extra||[]).map(x=>`${x.label}: ${x.value}`).join('\n');
+  return `<details class="card set setfold cpcard" data-k="${key}"${open?' open':''}><summary><h3>${key}</h3><span class="badge2${n?' on':''}">${n}/${f.length}칸</span></summary>
+  <p class="help">양식의 회사 칸(기업명·대표자·사업자등록번호·설립일 등)을 AI가 채울 때 여기 값만 써요. 비워 둔 칸은 AI도 비워 두고 알려 줘요. 대화로 「회사 정보에 대표자 ○○○ 넣어 줘」라고 해도 돼요.</p>
+  <div class="cpgrid">${cells}</div>
+  <label class="cpf wide"><span>추가 칸 (한 줄에 「칸 이름: 값」)</span><textarea data-cpx rows="3" placeholder="예) 주거래 은행: ○○은행">${esc(extra)}</textarea></label>
+  <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn pri" onclick="companySave()">저장</button><span class="muted" style="font-size:12.5px">${when}</span></div></details>`;
+}
+async function companySave(){
+  const values={};document.querySelectorAll('[data-cp]').forEach(i=>values[i.dataset.cp]=i.value.trim());
+  const extra=($('[data-cpx]')?.value||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.search(/[:：]/);return i>0?{label:l.slice(0,i).trim(),value:l.slice(i+1).trim()}:{label:l,value:''};});
+  const bad=extra.find(x=>!x.value);if(bad){toast(`추가 칸 「${bad.label}」에 값을 「이름: 값」으로 적어 주세요.`,true);return;}
+  try{
+    const r=await fetch('/api/company-info',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({values,extra})});
+    const d=await r.json();if(!r.ok)throw new Error(d.detail||'저장하지 못했어요.');
+    COMPANY=d;SETOPEN['회사 정보']=true;toast(d.message||'저장했어요.');render();
+  }catch(e){toast(e.message,true);}
+}
+(()=>{const st=document.createElement('style');st.textContent=`
+  .cpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 14px;margin:8px 0}
+  .cpf{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mu)}.cpf.wide{grid-column:1/-1}
+  .cpf input,.cpf select,.cpf textarea{font:inherit;font-size:14px;color:var(--tx,#222);padding:7px 9px;border:1px solid var(--ln,#ddd);border-radius:8px;background:#fff;width:100%;box-sizing:border-box}`;document.head.appendChild(st);})();
+{const base=V.settings;V.settings=function(){
+  const html=base();if(AUTH?.user?.role!=='admin')return html;
+  if(!COMPANY){companyLoad();return html;}
+  const box=document.createElement('div');box.innerHTML=html;
+  const at=box.querySelector('.setsums')||box.querySelector('.sub');
+  if(at)at.insertAdjacentHTML('afterend',companyCard());else box.insertAdjacentHTML('afterbegin',companyCard());
+  return box.innerHTML;
+};}

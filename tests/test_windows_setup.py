@@ -66,26 +66,67 @@ def run_install(exe,root):
     return subprocess.run([str(exe),'--test-install',str(root)],capture_output=True,encoding='utf-8',timeout=35)
 
 
+def apply_pending(entry,root):
+    # PC 연결(--worker)이 15초마다 하는 「미뤄 둔 Claude Desktop 설정 쓰기」를 한 번 (설치된 연결 프로그램으로)
+    return subprocess.run([entry['command'],'--test-desktop-pending',entry['args'][1],str(root)],capture_output=True,encoding='utf-8',timeout=35)
+
+
 @pytest.mark.skipif(os.name!='nt',reason='Windows executable integration')
-def test_running_claude_blocks_config_changes_until_retry(installer,tmp_path):
-    exe,data,c=installer
+def test_running_claude_desktop_does_not_block_and_is_registered_later(installer,tmp_path):
+    exe,first,c=installer
     root=tmp_path/'running PC'
     desktop=root/'Roaming/Claude/claude_desktop_config.json'
     desktop.parent.mkdir(parents=True)
-    original=b'{"theme":"dark"}'
-    desktop.write_bytes(original)
-    marker=root/'claude-running'
-    marker.touch()
-    blocked=run_install(exe,root)
-    assert blocked.returncode==1
-    assert '완전히 종료' in blocked.stdout
-    assert desktop.read_bytes()==original
-    assert not (root/'Home/.claude.json').exists()
-    assert not (root/'Local/GailabWeeklyReport').exists()
+    desktop.write_text('{"theme":"dark"}',encoding='utf-8')
+    def whoami(token):
+        return c.post('/api/mcp/whoami',json={},headers={'Authorization':'Bearer '+token}).status_code
+    # 처음 설치(Desktop 꺼짐): Desktop·Code 둘 다 바로 등록
+    assert run_install(exe,root).returncode==0
+    old_desktop=json.loads(desktop.read_text(encoding='utf-8-sig'))['mcpServers']['gailab-weekly-report']
+    # 다시 설치하는데 Claude Desktop이 켜져 있다 → 멈추지 않고 Code 설정·연결만 바로, Desktop 설정은 미룬다
+    second_response=c.post('/api/connections/windows',json={}); second=payload(second_response.content)
+    exe.write_bytes(second_response.content)
+    marker=root/'claude-running'; marker.touch()
+    before=desktop.read_bytes()
+    p=run_install(exe,root); assert p.returncode==0,p.stdout
+    assert 'desktop: later' in p.stdout and '닫았다 열거나' in p.stdout and '완전히 종료' not in p.stdout
+    assert desktop.read_bytes()==before
+    entry=json.loads((root/'Home/.claude.json').read_text(encoding='utf-8-sig'))['mcpServers']['gailab-weekly-report']
+    run=Path(entry['args'][1]).parent
+    assert (run/'desktop-pending.json').exists() and Path(entry['command']).parent==run
+    # Code의 이전 키는 해제, Desktop은 아직 이전 키를 쓰고 있어 그대로 둔다
+    assert whoami(first['codeToken'])==401 and whoami(first['desktopToken'])==200
+    # Desktop이 켜져 있는 동안은 아무것도 쓰지 않는다
+    waiting=apply_pending(entry,root); assert waiting.returncode==0 and waiting.stdout.strip()=='waiting',waiting.stdout
+    assert desktop.read_bytes()==before and (run/'desktop-pending.json').exists()
+    # Desktop이 꺼지면 등록하고, Desktop이 쓰던 이전 키를 해제한다
     marker.unlink()
-    retry=run_install(exe,root)
-    assert retry.returncode==0,retry.stdout
-    assert 'gailab-weekly-report' in json.loads(desktop.read_text())['mcpServers']
+    applied=apply_pending(entry,root); assert applied.returncode==0 and '등록 완료' in applied.stdout,applied.stdout
+    cfg=json.loads(desktop.read_text(encoding='utf-8-sig'))
+    assert cfg['theme']=='dark' and cfg['mcpServers']['gailab-weekly-report']=={'command':entry['command'],'args':['--mcp',str(run/'desktop.dat')]}
+    assert cfg['mcpServers']['gailab-weekly-report']!=old_desktop
+    assert not (run/'desktop-pending.json').exists()
+    assert whoami(first['desktopToken'])==401 and whoami(second['desktopToken'])==200 and whoami(second['codeToken'])==200
+    assert apply_pending(entry,root).stdout.strip()=='none'
+    # 등록한 Desktop 연결이 실제로 동작한다
+    req={'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'whoami','arguments':{}}}
+    proc=subprocess.run([entry['command'],'--mcp',str(run/'desktop.dat')],input=json.dumps(req)+'\n',capture_output=True,encoding='utf-8',timeout=15)
+    assert json.loads(json.loads(proc.stdout)['result']['content'][0]['text'])['user']['username']=='worker'
+
+
+@pytest.mark.skipif(os.name!='nt',reason='Windows executable integration')
+def test_reinstall_keeps_claude_one_year_login(installer,tmp_path):
+    exe,_,c=installer; root=tmp_path/'keep PC'
+    assert run_install(exe,root).returncode==0
+    code=root/'Home/.claude.json'
+    entry=json.loads(code.read_text(encoding='utf-8-sig'))['mcpServers']['gailab-weekly-report']
+    token='sk-ant-oat01-'+'a'*40
+    assert subprocess.run([entry['command'],'--test-keep-save',entry['args'][1],token],timeout=15).returncode==0
+    exe.write_bytes(c.post('/api/connections/windows',json={}).content)
+    assert run_install(exe,root).returncode==0
+    fresh=json.loads(code.read_text(encoding='utf-8-sig'))['mcpServers']['gailab-weekly-report']
+    assert fresh['args'][1]!=entry['args'][1]
+    assert subprocess.run([fresh['command'],'--test-keep-read',fresh['args'][1]],timeout=15).returncode==0
 
 
 @pytest.mark.skipif(os.name!='nt',reason='Windows executable integration')

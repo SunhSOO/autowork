@@ -58,6 +58,9 @@ BACKGROUND_SKIP = {'work_order_reply', 'work_create_project', 'work_set_project_
 
 # 기록을 맡긴 팀원(can_write)에게 더 주는 쓰기 도구.
 MEMBER_WRITE = {'work_add_task_note', 'work_save_document'}
+# 모든 팀원이 쓰는 파일 만들기 도구. 회사 서버의 kordoc·양식 엔진으로 02_작업본에 새 파일을 만들 뿐(같은 이름은 _이전버전으로 보관),
+# 기록·결정·원본을 바꾸지 않는다. 2026-12-07 문서기획 담당이 양식 쓰기 도구가 없어 결과보고서를 못 채운 일로 붙였다.
+MEMBER_MAKE = {'work_form_write', 'work_export_hwpx', 'work_make_wbs_excel', 'work_weekly_standard_hwpx', 'work_company_info'}
 
 
 def tools(runtime, user, agent, home=False):
@@ -68,7 +71,7 @@ def tools(runtime, user, agent, home=False):
         return extra
     extra = [t for t in extra if t['name'] not in BACKGROUND_SKIP and 'confirmed' not in t['inputSchema'].get('properties', {})]
     if not agent['lead']:
-        extra = [t for t in extra if t['annotations'].get('readOnlyHint') or (agent['can_write'] and t['name'] in MEMBER_WRITE)]
+        extra = [t for t in extra if t['annotations'].get('readOnlyHint') or t['name'] in MEMBER_MAKE or (agent['can_write'] and t['name'] in MEMBER_WRITE)]
     return extra
 
 
@@ -107,7 +110,7 @@ LABELS = {
     'work_get_note': '원문 노트', 'work_list_records': '회의록·메일 기록', 'work_list_documents': '문서 목록', 'work_list_folder': '자료 폴더', 'work_get_manual': '사용 방법',
     'work_list_projects': '프로젝트', 'propose_action': '실행 준비', 'work_task_action': '작업 바꾸기', 'work_add_task_note': '작업 메모 기록',
     'work_save_document': '문서 초안 등록', 'work_draft_report': '보고서 초안 작성',
-    'work_form_outline': '양식 구조 보기', 'work_form_write': '양식에 맞춰 쓰기', 'work_read_file': '파일 읽기',
+    'work_form_outline': '양식 구조 보기', 'work_form_write': '양식에 맞춰 쓰기', 'work_read_file': '파일 읽기', 'work_company_info': '회사 정보', 'work_company_info_save': '회사 정보 저장',
     'work_export_hwpx': '한글 파일 만들기', 'work_submit_document': '제출본 확정', 'work_make_wbs_excel': 'WBS 엑셀 만들기',
     'work_review_change': '변경 후보 확정·반려', 'work_add_record': '기록 넣기', 'work_attach_files': '자료 올리기 링크',
     'work_show_calendar': '일정 달력', 'work_list_forms': '표준양식', 'work_weekly_standard_hwpx': '주간보고 한글 파일',

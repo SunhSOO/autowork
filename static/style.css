@@ -55,3 +55,6 @@
 /* 직원 관리 ⋯ 메뉴 (ux-improvement.md I) */
 .user-acts{white-space:nowrap}details.row-menu{position:relative;display:inline-block}details.row-menu>summary{list-style:none;cursor:pointer}details.row-menu>summary::-webkit-details-marker{display:none}
 details.row-menu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:#fff;border:1px solid var(--line,#e6e8ec);border-radius:10px;box-shadow:0 10px 30px #1b163522;padding:10px;display:grid;gap:6px;min-width:180px;white-space:normal}
+/* 로그인 화면: 아이디 저장·로그인 상태 유지 한 줄, 아래쪽 바닥글(약관·처리방침·버전) */
+.auth{grid-template-rows:1fr auto}.auth-inner .login-options{display:flex;flex-wrap:wrap;gap:6px 20px;margin:2px 0 20px}.auth-inner .login-options .remember-login{margin:0}
+.site-foot{text-align:center;font-size:11.5px;color:#9c99a6;padding:22px 0 4px}.site-foot a{color:inherit}.site-foot a:hover{text-decoration:underline}

@@ -112,7 +112,8 @@ def test_screen_chat_and_agents_get_the_form_tools(env):
     e.post('/api/agents/tasks', json={'agent_id': reader['id'], 'project': '양식 범위', 'request': '양식 검토'})
     task = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
     member = {t['name'] for t in w.post('/api/automation/worker/tools', json={'id': task['id']}).json()['tools']}
-    assert {'work_form_outline', 'work_read_file'} <= member and 'work_form_write' not in member   # 읽기만 하는 팀원은 만들지 못한다
+    # 2026-12-08: 팀원도 02_작업본에 새 파일은 만든다(문서기획 담당이 양식을 못 채운 일). 기록·결정은 여전히 못 바꾼다.
+    assert {'work_form_outline', 'work_read_file', 'work_form_write'} <= member and 'work_add_record' not in member
 
 
 def test_company_documents_use_the_blank_standard_form_not_an_attached_contract(env):

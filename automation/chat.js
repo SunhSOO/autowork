@@ -506,13 +506,37 @@ function cxDropZone(){
   panel.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length){e.preventDefault();$('#cxBox')?.classList.remove('drop');cxAddFiles(e.dataTransfer.files);}});
 }
 // 파일 하나를 본문 그대로 보낸다(base64 로 바꾸지 않아 3GB도 브라우저 메모리에 올리지 않는다). onp(보낸 바이트).
-function cxUpload(proj,f,mode,onp){return new Promise((ok,no)=>{
-  const x=new XMLHttpRequest();x.open('POST','/api/upload-file?'+new URLSearchParams({project:proj,name:f.name,mode:mode||'chat'}));
+// 큰 파일 올리기(server/big_upload.py). 90MB가 넘으면 48MB씩 나눠 보낸다 — https://ilbomi.com 앞단 Cloudflare 가 요청 하나를 100MB까지만 넘기기 때문.
+// 한 조각이 끊기면 세 번까지 같은 자리부터 다시 보낸다.
+const CX_PIECE=48*1048576,CX_WHOLE=90*1048576;
+function cxSend(url,body,onp){return new Promise((ok,no)=>{
+  const x=new XMLHttpRequest();x.open('POST',url);
   x.setRequestHeader('X-Requested-With','Weeknote');x.setRequestHeader('Content-Type','application/octet-stream');
   x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(e.loaded);};
-  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText||'{}');}catch(e){}x.status>=200&&x.status<300?ok(j):no(new Error(j.detail||`「${f.name}」을 올리지 못했어요.`));};
-  x.onerror=()=>no(new Error(`「${f.name}」을 올리다 연결이 끊겼어요. 다시 올려 주세요.`));
-  x.send(f);});}
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText||'{}');}catch(e){}if(x.status>=200&&x.status<300)ok(j);else{const d=j.detail;const err=new Error((d&&d.message)||d||'');err.status=x.status;err.have=d&&d.have;no(err);}};
+  x.onerror=()=>{const err=new Error('');err.status=0;no(err);};
+  x.send(body);});}
+async function cxUpload(proj,f,mode,onp){
+  const q={project:proj,name:f.name,mode:mode||'chat'},cut=`「${f.name}」을 올리다 연결이 끊겼어요. 다시 올려 주세요.`;
+  if(f.size<=CX_WHOLE){
+    try{return await cxSend('/api/upload-file?'+new URLSearchParams(q),f,onp);}
+    catch(e){throw new Error(e.message||(e.status?`「${f.name}」을 올리지 못했어요.`:cut));}
+  }
+  const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  let at=0,tries=0;
+  while(true){
+    const piece=f.slice(at,Math.min(at+CX_PIECE,f.size));
+    try{
+      const j=await cxSend('/api/upload-file?'+new URLSearchParams({...q,upload:id,offset:at,total:f.size}),piece,n=>onp&&onp(at+n));
+      tries=0;if(j.file)return j;at=j.next;
+    }catch(e){
+      if(e.status===409&&Number.isFinite(e.have)){at=e.have;continue;}   // 서버가 받은 자리부터 잇는다
+      if(e.status&&e.status!==502&&e.status!==503&&e.status!==504&&e.status!==520&&e.status!==524)throw new Error(e.message||`「${f.name}」을 올리지 못했어요.`);
+      if(++tries>3)throw new Error(cut);
+      await new Promise(r=>setTimeout(r,1500*tries));
+    }
+  }
+}
 async function cxUploadAll(proj,files,mode){
   const total=files.reduce((a,f)=>a+f.size,0)||1,out=[];let done=0,last=0;
   for(const f of files){
@@ -1003,14 +1027,38 @@ chatSetupHtml=function(){
   const install=`<button class="btn sm pri" onclick="go('weekly','nav-account')">연결 프로그램 받기</button>`,again=`<button class="btn sm" onclick="cxPcRecheck(this)">다시 확인</button>`;
   let head,why=[],acts=install+again;
   if(p.online&&ok.length){head='내 PC가 연결됐어요.';why.push('「다시 확인」을 누르면 바로 물어볼 수 있어요.');acts=again;}
-  else if(p.online){head='PC는 연결됐지만 AI가 준비되지 않았어요.';
-    why=eng.length?eng.map(([k])=>`${CX_ENG[k]||k}: ${p.notes?.[k]||'준비 안 됨'}`):['이 PC에서 Claude Code나 Codex를 찾지 못했어요.'];
-    why.push('연결 프로그램을 다시 받아 실행하면 Claude Code·Codex를 설치하고 로그인 창까지 띄워 줘요(이미 있으면 로그인 창만).');acts=install+again;}
+  else if(p.online){head='PC는 연결됐지만 AI 로그인이 필요해요.';
+    // Claude 가 기본 AI 다. Codex·Gemini 는 고른 사람만 쓰니 Claude 상태를 먼저, 나머지는 있을 때만.
+    why=eng.filter(([k])=>k==='claude'||p.notes?.[k]&&!/없음|찾지 못/.test(p.notes[k])).map(([k])=>`${CX_ENG[k]||k}: ${p.notes?.[k]||'준비 안 됨'}`);
+    if(!why.length)why=['이 PC에서 Claude Code를 찾지 못했어요.'];
+    why.push('「PC에 로그인 창 열기」를 누르면 그 PC에 Claude 로그인 창이 떠요. 브라우저에서 승인하면 끝나요. 설치가 안 돼 있으면 연결 프로그램을 다시 받아 실행하세요.');
+    acts=`<button class="btn sm pri" onclick="cxRelogin('claude')">PC에 로그인 창 열기</button>`+again+`<button class="btn sm" onclick="cxGetSetup(this)">연결 프로그램 다시 받기</button>`;}
   else if(p.report&&!p.report.ok&&p.report.stage!=='ai'){head='연결 프로그램 설치가 끝나지 않았어요.';why.push(`${p.report.stage?p.report.stage+' 단계: ':''}${p.report.text||'설치 중 문제가 생겼어요.'}`.slice(0,300));why.push('연결 프로그램을 다시 받아 실행해 주세요.');}
   else if(p.version||p.last_seen){head='연결 프로그램이 꺼져 있어요.';why.push(`마지막 연결: ${cxAgo(p.last_seen)||'기록 없음'}${p.version?` (연결 프로그램 ${p.version})`:''}`);why.push('PC에서 시작 메뉴 → 「일봄」을 실행하거나, 알림 영역에 일봄 아이콘이 있는지 확인하세요.');}
-  else{head='이 계정으로 설치한 연결 프로그램이 없어요.';why.push('「연결 프로그램 받기」에서 Windows용 연결 프로그램을 받아 실행하세요. 다른 계정으로 받은 설치 파일은 이 계정에 연결되지 않아요.');}
+  else return cxFirstSetup();
   return `<div class="cx-pc" role="status"><b>${head}</b><ul>${why.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="acts">${acts}</div></div>`;
 };
+// 처음 쓰는 사람: 세 단계로 안내하고, 설치 파일은 이 화면에서 바로 받는다. 받은 뒤에는 5초마다 연결됐는지 본다.
+let CXSETUP_AT=0;
+function cxFirstSetup(){
+  const got=Date.now()-CXSETUP_AT<15*60000;
+  const step=(n,on,done,title,body)=>`<li class="${done?'done':on?'on':''}"><span class="n">${done?'✓':n}</span><div><b>${title}</b>${body?`<div>${body}</div>`:''}</div></li>`;
+  return `<div class="cx-pc cx-first" role="status"><b>내 PC를 연결하면 「봄」이 바로 일해요</b>
+  <ol class="cx-steps">${step(1,!got,got,'설치 파일 받기',`<button class="btn sm pri" onclick="cxGetSetup(this)">${got?'다시 받기':'설치 파일 받기'}</button> <span class="muted">Windows PC · 내 계정 전용 파일</span>`)}
+  ${step(2,got,false,'받은 파일 실행','「Windows의 PC 보호」 창이 뜨면 「추가 정보」 → 「실행」을 눌러요. Claude Code가 없으면 저절로 설치해요.')}
+  ${step(3,got,false,'Claude 로그인','설치 창이 띄운 브라우저에서 Claude 계정으로 승인해요. 연결되면 이 안내는 저절로 사라져요.')}</ol>
+  ${got?'<div class="muted wait">PC 연결을 기다리는 중이에요…</div>':''}</div>`;
+}
+async function cxGetSetup(b){
+  if(b){b.disabled=true;b.textContent='준비 중…';}
+  try{
+    const r=await fetch('/api/connections/windows',{method:'POST'});
+    if(!r.ok){let j={};try{j=await r.json();}catch(e){}throw new Error(j.detail||'설치 파일을 준비하지 못했어요.');}
+    const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='Gailab-Claude-Setup.exe';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    CXSETUP_AT=Date.now();toast('설치 파일을 받았어요. 다운로드 폴더의 Gailab-Claude-Setup.exe를 실행하세요.');
+    const el=$('#cpSetup');if(el)el.innerHTML=chatSetupHtml();
+  }catch(e){toast(e.message,true);if(b){b.disabled=false;b.textContent='설치 파일 받기';}}
+}
 async function cxPcRecheck(b){
   if(b){b.disabled=true;b.textContent='확인 중…';}
   await cxPcLoad(true);
@@ -1019,6 +1067,8 @@ async function cxPcRecheck(b){
   if(chatReady())toast('내 PC가 연결됐어요. 이제 물어볼 수 있어요.');
 }
 setInterval(()=>{if(!chatReady()&&$('#cpSetup')?.offsetParent)cxPcLoad(true);},20000);
+// 설치 파일을 받은 뒤 15분은 5초마다 확인해 연결되자마자 알려 준다.
+setInterval(async()=>{if(!CXSETUP_AT||Date.now()-CXSETUP_AT>15*60000||chatReady())return;const was=CXPC&&CXPC.online;await cxPcLoad(true);if(!was&&CXPC&&CXPC.online)cxPcRecheck();},5000);
 
 // ---- 실행 카드: 지금 → 바뀐 뒤 표, 실행한 뒤 「되돌리기」 ----
 {const base=actionCard;actionCard=function(mi,ai,a){
@@ -1173,6 +1223,9 @@ if(typeof wbsSave==='function'){const base=wbsSave;wbsSave=async function(id,f,v
   .cx-here{border-top:1px solid #ebe9f0;padding-top:8px;display:grid;gap:6px;font-size:12px;color:#5b566a}.cx-here b{font-size:12.5px;color:var(--tx)}
   .cx-here .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cx-here input{width:96px;letter-spacing:3px;font:inherit;font-size:14px;padding:4px 8px;border:1px solid #d3d0db;border-radius:8px}
   .cx-here .code{font-size:20px;font-weight:700;letter-spacing:4px;color:var(--ac)}.cx-heretag{font-size:11.5px;color:#23724f;white-space:nowrap}
+  .cx-steps{list-style:none;margin:8px 0 4px;padding:0;display:flex;flex-direction:column;gap:8px}.cx-steps li{display:flex;gap:10px;align-items:flex-start;opacity:.65}.cx-steps li.on,.cx-steps li.done{opacity:1}
+  .cx-steps .n{flex:none;width:22px;height:22px;border-radius:50%;background:#ece9f3;color:#574a8c;font-weight:700;display:grid;place-items:center;font-size:12px}.cx-steps li.on .n{background:#574a8c;color:#fff}.cx-steps li.done .n{background:#23724f;color:#fff}
+  .cx-steps b{display:inline;margin:0}.cx-steps li>div>div{margin-top:3px}.cx-first .wait{margin-top:6px}.cx-first{background:#faf9fd;border-color:#d9d3ea}
   .cx-pc .pair{margin-top:8px;padding-top:8px;border-top:1px dashed #f0c987}.cx-pc .pair input{width:96px;letter-spacing:3px;font:inherit;padding:3px 8px;border:1px solid #d3d0db;border-radius:8px}`;document.head.appendChild(st);})();
 let CXHERE=null,CXHERE_AT=0;
 async function cxHereLoad(force){
@@ -1208,7 +1261,7 @@ async function cxHereForget(){
   await fetch('/api/pc/forget',{method:'POST',headers:{'X-Requested-With':'Weeknote'}});await cxHereLoad(true);if(typeof cxPcRecheck==='function')await cxPcRecheck();if(typeof cxLoadOptions==='function')cxLoadOptions(true);
 }
 // 「내 PC 연결이 켜지면 답해요」 안내에도 코드 넣는 칸
-{const base=chatSetupHtml;chatSetupHtml=function(){const h=base();if(!h||CXHERE)return h;
+{const base=chatSetupHtml;chatSetupHtml=function(){const h=base();if(!h||CXHERE||!(CXPC&&(CXPC.online||CXPC.version||CXPC.last_seen)))return h;   // 처음 쓰는 사람에게는 코드 칸을 보이지 않는다
   return h.replace(/<\/div>$/,`<div class="pair">이 자리 PC의 AI로 답하게 하려면: 이 PC 바탕 화면 「봄」 동그라미(일봄 대화 창) → ⚙ → 「다른 브라우저용 코드」의 6자리 <input id="cxPairIn" inputmode="numeric" maxlength="6" placeholder="000000"> <button class="btn sm" onclick="cxHerePair($('#cxPairIn').value)">연결</button></div></div>`);};}
 {const base=chatPanelRender;chatPanelRender=function(...a){const r=base.apply(this,a);cxHereDraw();cxHereLoad();return r;};}
 {const base=chatPanelRender;chatPanelRender=function(...a){const r=base.apply(this,a);if(CXNOTES.length)cxNoticesDraw();return r;};}   // 패널을 다시 그려도 최근 알림은 맨 위에
