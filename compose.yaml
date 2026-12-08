@@ -10,7 +10,7 @@ services:
     environment:
       WEEKNOTE_DB: /app/data/weeknote.sqlite3
       TZ: Asia/Seoul
-      WEEKNOTE_PUBLIC_URL: http://ilbom.duckdns.org:18765
+      WEEKNOTE_PUBLIC_URL: https://ilbomi.com
       # 앞단 nginx(https://ilbomi.com)는 이 서버 자신에서 192.168.0.115:18765 로 넘겨 컨테이너에 192.168.0.115 로 보인다.
       # 그 연결의 X-Forwarded-For·X-Forwarded-Proto 만 믿어 실제 접속 주소·https 를 쓴다(다른 곳에서 온 머리글은 무시).
       FORWARDED_ALLOW_IPS: 192.168.0.115
