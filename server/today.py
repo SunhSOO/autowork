@@ -17,12 +17,12 @@ from .security import authenticate
 
 def _weekly(c, user):
     week = current_week(); out = []
-    rows = c.execute("SELECT p.id,p.name,r.state FROM members m JOIN projects p ON p.id=m.project_id "
+    rows = c.execute("SELECT p.id,p.name,COALESCE(NULLIF(p.ilbom_project,''),p.name) ilbom,r.state FROM members m JOIN projects p ON p.id=m.project_id "
                      "LEFT JOIN reports r ON r.project_id=p.id AND r.user_id=m.user_id AND r.week=? WHERE m.user_id=? AND p.status='active' ORDER BY p.name",
                      (week, user['id'])).fetchall()
     for r in rows:
         if r['state'] == 'submitted': continue
-        out.append({'project_id': r['id'], 'project': r['name'], 'state': {'draft': '임시 저장', 'changes': '수정 요청'}.get(r['state'], '작성 전')})
+        out.append({'project_id': r['id'], 'project': r['name'], 'ilbom': r['ilbom'], 'state': {'draft': '임시 저장', 'changes': '수정 요청'}.get(r['state'], '작성 전')})
     return week, out
 
 

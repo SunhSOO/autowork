@@ -607,6 +607,8 @@ partial class Setup {
         if(args.Length==3 && args[0]=="--automation-mcp") { try { return Bridge(args[1],args[2]); } catch { return 1; } }
         if(args.Length==2 && args[0]=="--worker") return Worker(args[1]);
         if(args.Length==2 && args[0]=="--chat") return OpenChatOnce(args[1]);
+        // 시험용: 동그라미 그림을 파일로(화면에 띄우지 않음). --test-bubble 결과.png 크기 알림수 [hover]
+        if(args.Length>=4 && args[0]=="--test-bubble") { try { int D=int.Parse(args[2]); using(var b=RenderBubble(D+D*16/56,D,args.Length>4,int.Parse(args[3]))) b.Save(args[1],System.Drawing.Imaging.ImageFormat.Png); return 0; } catch { return 1; } }
         if(args.Length==2 && args[0]=="--test-chat-url") { try { var b=Utf8.GetBytes(ChatUrl(args[1])+"\n"); using(var o=Console.OpenStandardOutput()) o.Write(b,0,b.Length); return 0; } catch { return 1; } }
         if(args.Length==3 && args[0]=="--test-worker-once") return WorkerOnce(args[1],args[2]);
         // 시험용: 1년 로그인 토큰 파일을 두거나(있으면 덮어씀) 있는지 본다. 실제 계정에는 닿지 않는다.

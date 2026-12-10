@@ -277,3 +277,16 @@ def test_reinstall_retires_replaced_connections_and_list_shows_only_active(insta
     assert whoami(theirs)==200 and whoami(second['codeToken'])==200
     assert c.post('/api/connector/retire',json={'tokens':'x'},headers={'Authorization':'Bearer '+second['codeToken']}).status_code==422
     assert c.post('/api/connector/retire',json={'tokens':[]}).status_code==401
+
+
+@pytest.mark.skipif(os.name!='nt',reason='Windows executable integration')
+def test_bubble_draws_robot_icon(installer,tmp_path):
+    """화면 동그라미는 exe 안의 로봇 아이콘(bubble.png)으로 그린다. 그림을 못 읽으면 예전 「봄」 원으로 돌아간다."""
+    from PIL import Image
+    exe,_,_=installer; out=tmp_path/'b.png'
+    assert subprocess.run([str(exe),'--test-bubble',str(out),'56','3'],timeout=20).returncode==0
+    im=Image.open(out).convert('RGBA'); assert im.size==(72,72)
+    px=[im.getpixel((x,y)) for x in range(20,52,4) for y in range(26,46,4)]
+    assert any(r>200 and g>200 and b>200 for r,g,b,a in px)        # 흰 로봇 머리
+    assert any(b>200 and r<120 for r,g,b,a in px)                    # 파란 바탕(예전 보라 원 #57458a 아님)
+    assert im.getpixel((62,8))[0]>200 and im.getpixel((62,8))[1]<90  # 오른쪽 위 빨간 알림 수

@@ -2096,7 +2096,7 @@ function drawLanding(){
       <div class="row"><button class="btn pri sm" onclick="landAdminGo()">확인하고 삭제</button><button class="btn sm" onclick="LAND.pending=null; drawLanding()">취소</button></div></div>` : '';
   $('#landing').innerHTML = `<header class="lhead"><img class="company-logo" src="/web/gailab-logo.svg" alt="지아이랩"><span class="ttl">일봄</span><span class="sp"></span>
       ${u?`<span class="who">${esc(u.name)} · ${esc(teamLine(u))}</span>`:''}
-      ${AUTH.enabled?`<button class="btn sm" onclick="openWeekly('nav-projects')" title="회사 주간보고 (프로젝트를 고르지 않아도 돼요)">주간보고</button>`:''}
+      ${AUTH.enabled?`<button class="btn sm" onclick="typeof wkHome==='function'?wkHome():openWeekly('nav-projects')" title="이번 주 내 주간보고 쓰기">주간보고 쓰기</button>`:''}
       ${u?`<button class="iconbtn" title="로그아웃" aria-label="로그아웃" onclick="logout()">${ICON.exit}</button>`:''}</header>
     <div class="lbody">
       <div class="page-head"><div><h1>프로젝트</h1><p class="subhead">들어갈 프로젝트를 고르거나 새로 만드세요. 진행 중·중단·완료로 걸러 볼 수 있어요.</p></div>

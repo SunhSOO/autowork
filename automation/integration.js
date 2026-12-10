@@ -30,9 +30,28 @@ async function wkProjectFor(name){
 // 프로젝트 안 「이번 주 보고」에 이어진 주간보고가 없을 때 안내
 function wkNone(show,name){
   const box=$('#wkNone');box.hidden=!show;$('#wkHost').hidden=show;if(!show)return;
+  if(!name){box.innerHTML=wkTodoHtml();if(typeof todayLoad==='function')todayLoad(true).then(()=>{if(!box.hidden&&!$('#proj').value)box.innerHTML=wkTodoHtml();});return;}
   box.innerHTML=name
     ?`<h2>이번 주 보고</h2><p>「${esc(name)}」와 이어진 주간보고 프로젝트가 없거나, 내가 그 프로젝트의 참여자가 아니에요.</p><p class="muted">관리자에게 주간보고 프로젝트에 넣어 달라고 하거나, 주간보고 작성 목록에서 쓸 프로젝트를 고르세요.</p><p><button class="btn pri" onclick="go('weekly','nav-projects')">주간보고 작성 목록</button></p>`
-    :`<h2>이번 주 보고</h2><p>왼쪽 위에서 프로젝트를 먼저 고르세요.</p><p><button class="btn pri" onclick="go('weekly','nav-projects')">주간보고 작성 목록</button></p>`;
+    :wkTodoHtml();
+}
+// 프로젝트를 고르지 않고 「이번 주 보고」를 눌렀을 때: 이번 주 아직 안 낸 내 보고를 바로 열 수 있게 보여 준다.
+function wkTodoHtml(){   // .wk-todo 단추들은 한 줄씩
+  const ws=(typeof TODAY==='object'&&TODAY&&TODAY.weekly)||[];
+  return `<h2>이번 주 보고</h2>${ws.length?`<p>이번 주 아직 제출하지 않은 내 보고예요. 누르면 바로 써요.</p><div class="wk-todo">${ws.map(x=>`<button class="btn" onclick="wkOpenReport(${+x.project_id},${JSON.stringify(x.ilbom||x.project).replace(/"/g,'&quot;')})">${esc(x.project)} <small class="muted">· ${esc(x.state)}</small></button>`).join('')}</div>`
+    :`<p>이번 주에 쓸 보고가 없어요(모두 제출했거나 참여한 주간보고 프로젝트가 없어요).</p>`}<p><button class="btn" onclick="go('weekly','nav-projects')">주간보고 프로젝트 목록</button></p>`;
+}
+// 주간보고 바로 쓰기: 주간보고 프로젝트 번호로 이번 주 내 보고를 연다. 이어진 일봄 프로젝트가 있으면 그 프로젝트의 「이번 주 보고」로(왼쪽 메뉴도 그 프로젝트로).
+async function wkOpenReport(id,ilbom){
+  const known=[...$('#proj').options].map(o=>o.value).concat(((typeof LAND==='object'&&LAND.list)||[]).map(p=>p.name));   // 첫 화면에서는 왼쪽 선택이 비어 있어 처음 화면 목록도 본다
+  if(ilbom&&known.includes(ilbom)&&await enterProject(ilbom)!==false){go('weekly','nav-thisweek');return;}
+  $('#landing').classList.remove('show');WKDEEP=true;go('weekly','nav-projects');wkNone(false);wkGo('#/project/'+id+'/report');
+}
+// 첫 화면 「주간보고」 단추: 이번 주 쓸 보고가 하나면 그 보고로 바로, 여럿이면 목록(맨 위에 이번 주 내 보고 단추가 있다).
+function wkHome(){
+  const ws=(typeof TODAY==='object'&&TODAY&&TODAY.weekly)||[];
+  if(ws.length===1)return wkOpenReport(+ws[0].project_id,ws[0].ilbom||ws[0].project);
+  openWeekly('nav-projects');
 }
 const WK_HASH={'nav-projects':'#/projects','nav-reporting':'#/reporting','nav-forms':'#/forms','nav-users':'#/users','nav-account':'#/account'};
 wkNav=function(action){

@@ -97,6 +97,8 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cv-md table.ct td,.cv-md table.ct th{padding:7px 10px;border-bottom:1px solid #eeecf2;white-space:nowrap;vertical-align:top}
   .cv-md table.ct td:first-child{font-weight:600;color:#2b2838;min-width:4.5em}
   @media(max-width:640px){.cv{padding:16px 14px 6px}.cv-md{font-size:14px}}
+  .wk-todo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:12px 0 18px}.wk-todo .btn{min-width:280px;justify-content:flex-start}
+  #chatFab:not(.on){background:url(/static/ilbom-bubble.png) center/100% no-repeat;border-radius:27%;box-shadow:0 6px 16px rgba(40,30,110,.32)}#chatFab:not(.on) svg{display:none}#chatFab:not(.on):hover{filter:brightness(1.08)}#chatFab.on{border-radius:27%}   /* 대화 단추: PC 동그라미와 같은 로봇 아이콘 */
   .tcrumb{flex:0 1 auto;max-width:min(560px,42vw)}.tcrumb>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}.tcrumb>strong,.tcrumb>span:not(:first-child){flex:none}   /* 경로 줄: 긴 프로젝트 이름만 줄이고 지금 화면 이름(이번 주 보고 등)은 다 보이게 */
   .cv-md table.ct td{white-space:normal;min-width:56px;word-break:keep-all;overflow-wrap:normal}.cv-md table.ct td.nw{white-space:nowrap}.cv-md table.ct tr:last-child td{border-bottom:0}.cv-md table.ct tr:nth-child(even) td{background:#fcfbfd}
   .cv-md a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}
@@ -886,7 +888,7 @@ function todayHtml(t){
   const g=[];
   if(late.length)g.push(`<div class="tdgrp"><b>기한 지남</b>${late.map(x=>it('task',x.project,`<span class="badge red">${esc(tdDay(x.due))}</span> ${esc(x.id)} ${esc(x.name)}`,x.project)).join('')}</div>`);
   if(soon.length)g.push(`<div class="tdgrp"><b>이번 주 마감</b>${soon.map(x=>it('task',x.project,`${esc(tdDay(x.due))} ${esc(x.id)} ${esc(x.name)}`,x.project)).join('')}</div>`);
-  if(t.weekly.length)g.push(`<div class="tdgrp"><b>이번 주 주간보고</b>${t.weekly.map(x=>it('weekly',x.project,`${esc(x.project)}`,x.state)).join('')}</div>`);
+  if(t.weekly.length)g.push(`<div class="tdgrp"><b>이번 주 주간보고</b>${t.weekly.map(x=>it('weekly',x.ilbom||x.project,`${esc(x.project)}`,x.state,x.project_id)).join('')}</div>`);
   if(t.admin){const a=[];
     Object.entries(t.projects||{}).filter(([,p])=>p.pending).forEach(([n,p])=>a.push(it('review',n,`검토 대기 ${p.pending}건`,n)));
     if(t.admin.signups)a.push(it('signup','',`가입 승인 대기 ${t.admin.signups}명`,'직원 관리'));
@@ -911,6 +913,7 @@ async function todayTile(b){
 async function todayGo(b){
   const k=b.dataset.k,p=b.dataset.p;
   if(k==='task'||k==='review'){if(typeof enterProject==='function'&&await enterProject(p)===false)return;go(k==='task'?'tasks':'review');}
+  else if(k==='weekly'&&b.dataset.x)wkOpenReport(+b.dataset.x,p);   // 그 프로젝트의 이번 주 내 보고로 바로
   else if(k==='weekly'||k==='missing')openWeekly('nav-projects');
   else if(k==='signup')openWeekly('nav-users');
 }
