@@ -47,7 +47,7 @@ def test_connection_lists_work_tools_by_role(env):
     employee = {t['name']: t for t in connect(app, e).post('/api/connector/tools', json={}).json()['tools']}
     admin = {t['name'] for t in connect(app, a).post('/api/connector/tools', json={}).json()['tools']}
     assert {'work_list_projects', 'work_task_action', 'work_add_record', 'work_export_hwpx'} <= set(employee)
-    assert admin - set(employee) == {'work_review_change', 'work_team_contribution', 'work_weekly_standard_hwpx', 'work_company_info_save'}
+    assert admin - set(employee) == {'work_review_change', 'work_team_contribution', 'work_weekly_standard_hwpx', 'work_company_info_save', 'work_connector_status'}
     action = employee['work_task_action']
     assert 'delete_task' in action['inputSchema']['properties']['action']['enum']
     assert 'add_task (작업 등록)' in action['description'] and '{actions}' not in action['description']

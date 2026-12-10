@@ -35,10 +35,10 @@ def initialize(path):
         c.executescript(SCHEMA)
         # Additive, idempotent migration: never assign an invented team to existing users.
         for table, columns in {
-            'connections': {'client_version': 'TEXT'},
+            'connections': {'client_version': 'TEXT', 'install': 'TEXT', 'auto_update': 'INTEGER NOT NULL DEFAULT 1'},
             'projects': {'ilbom_project': 'TEXT'},
             'automation_jobs': {'agent_task_id': 'INTEGER', 'engine': "TEXT NOT NULL DEFAULT 'claude'", 'model': "TEXT NOT NULL DEFAULT ''", 'conversation': 'TEXT', 'effort': "TEXT NOT NULL DEFAULT ''"},
-            'automation_workers': {'engines': 'TEXT', 'models': 'TEXT', 'notes': 'TEXT', 'ip': 'TEXT'},
+            'automation_workers': {'engines': 'TEXT', 'models': 'TEXT', 'notes': 'TEXT', 'ip': 'TEXT', 'version': 'TEXT'},
             'agents': {'engine': "TEXT NOT NULL DEFAULT 'claude'", 'model': "TEXT NOT NULL DEFAULT ''", 'effort': "TEXT NOT NULL DEFAULT ''"},
             'agent_tasks': {'engine': "TEXT NOT NULL DEFAULT 'claude'", 'model': "TEXT NOT NULL DEFAULT ''", 'effort': "TEXT NOT NULL DEFAULT ''"},
             'users': {'team': "TEXT NOT NULL DEFAULT ''", 'position': "TEXT NOT NULL DEFAULT ''", 'rank': "TEXT NOT NULL DEFAULT ''", 'pending': 'INTEGER NOT NULL DEFAULT 0'},

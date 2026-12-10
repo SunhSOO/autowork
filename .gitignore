@@ -15,3 +15,7 @@ connectors/windows/GailabSetup.exe
 
 # graphify 코드 그래프 (이 PC에서만 쓰는 작업용 산출물)
 graphify-out/
+
+# 티켓 하네스 실행 기록(티켓 명세는 .harness/tickets 에 남긴다)
+.harness/runs/
+connectors/windows/GailabSetup.exe.sig.json

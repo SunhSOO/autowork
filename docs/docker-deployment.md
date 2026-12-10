@@ -37,6 +37,22 @@ chmod 600 "backups/report-${stamp}.sqlite3"
 
 먼저 백업하고 소스를 갱신한 뒤 `docker compose up -d --build --wait`를 실행합니다. 데이터는 이미지와 분리된 볼륨에 보존됩니다.
 
+## 연결 프로그램 빌드와 서명 (2.41.0 · 연결 프로그램 2.13.0부터)
+
+연결 프로그램은 서버가 안내하면 스스로 새 버전을 받아 바꿔 끼운다(`docs/v3-design.md` 3장). 직원 PC는 **서명이 맞는 파일만** 받아들인다. 서명이 없으면 자동 업데이트만 멈추고(직원 관리에 까닭이 뜬다) 나머지는 그대로 돈다.
+
+**서명할 exe는 서버에서 만들지 않는다.** 서버가 만든 파일에 서명하면, 서버가 뚫렸을 때 바뀐 파일에 서명해 주게 되어 서명의 뜻이 없어진다(서명 열쇠가 있는 PC에서 그 파일을 실행하게도 된다). 2.40까지 쓰던 서버의 mono 빌드는 더 쓰지 않는다.
+
+1. 관리자 PC에서, 커밋된 소스로 빌드한다: `python scripts/build_windows.py` → `connectors/windows/GailabSetup.exe`.
+2. 그 exe로 Windows 시험을 두 번 돌린다(`test_windows_setup`, `test_windows_update`, `test_automation_worker`, `test_agent_engines`, `test_chat_tools`, `test_connector`).
+3. 서명한다(열쇠를 만든 관리자 PC에서만 된다): `python scripts/connector_sign.py sign connectors/windows/GailabSetup.exe` → `GailabSetup.exe.sig.json`. exe가 스스로 말하는 버전(`--version`)이 저장소의 연결 프로그램 버전과 다르면 서명하지 않는다.
+4. exe와 서명 파일을 서버의 `connectors/windows/`에 함께 올린다(이전 exe는 `backups/`에 남긴다). **이미지를 만들기 전에** 올린다. 올린 뒤 서버에서 `sha256sum GailabSetup.exe`가 서명 파일의 `sha256`과 같은지 본다.
+5. 교체 뒤 「직원 관리 → 연결 프로그램 자동 업데이트」가 「내 PC만」으로 시작한다. 관리자 PC가 바뀐 것을 확인하고 하루 써 본 뒤 「모두」로 넘긴다. 문제가 있으면 「멈춤」.
+
+- 서명 열쇠: 비밀 쪽은 관리자 PC의 `%LOCALAPPDATA%\IlbomSigning\update-key.dat`(그 Windows 사용자만 풀 수 있음)에만 있다. 저장소에는 공개 쪽 `connectors/windows/update-key.xml`만 있다. 열쇠를 잃으면 모든 PC가 한 번 다시 설치해야 한다(새 열쇠로 `init` → 재설치 변경).
+- 되돌리기: 이미 바뀐 PC를 이전 버전으로 돌리려면 이전 소스를 **더 높은 버전 숫자로** 다시 빌드·서명해 올린다(낮은 버전은 PC가 받지 않는다).
+- 남아 있는 한계: 직원이 웹에서 직접 받는 설치 파일은 서명을 확인하는 주체가 없다(처음 설치는 서버를 믿는다). 자동 업데이트만 서명으로 지킨다.
+
 ## 서버 재부팅
 
 서버가 꺼졌다 켜지면 앱은 다음 두 단계로 다시 올라옵니다.

@@ -206,6 +206,8 @@ def mount_jobs(app,db_path,runtime):
                     c.execute('INSERT INTO automation_workers(user_id,connection_id,seen,ready,engines,ip) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,connection_id) DO UPDATE SET seen=excluded.seen,ready=excluded.ready,engines=excluded.engines,ip=excluded.ip',
                         (user['id'],cid,time.time(),int(ready),json.dumps(engines),ip))
                     c.execute('DELETE FROM automation_workers WHERE user_id=? AND seen<?',(user['id'],time.time()-86400))
+                    from . import connector_update
+                    version=connector_update.record(c,user['id'],cid,request.headers.get('x-gailab-connector'))   # 2.13.0: 자동 업데이트 판단에 쓰는 PC 연결 버전
                     # 연결 프로그램 2.8.0은 이 PC의 AI가 아는 모델 목록(Codex)을 같이 보낸다.
                     if isinstance(body.get('notes'),dict):   # 2.8.1: AI마다 찾은 곳·안 되는 까닭
                         notes={k:str(v)[:300] for k,v in body['notes'].items() if k in agents.ENGINES}
@@ -224,7 +226,8 @@ def mount_jobs(app,db_path,runtime):
                         # 대화가 없으면 에이전트에게 맡긴 일을 하나 가져간다.
                         agents.expire(c,user['id']); row=agents.next_job(c,user['id'],cid,engines)
                     login=ai_account.take_login(c,user['id'])   # 대화창의 「다시 로그인」 → 이 PC에 로그인 창
-                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model','effort') if k in row.keys()} if row else None,'login':login},None,user
+                    return {'job':{k:row[k] for k in ('id','project','message','session','resume','system_prompt','engine','model','effort') if k in row.keys()} if row else None,'login':login,
+                            'update':None if row else connector_update.offer(c,user,cid,version)},None,user   # 일이 없을 때만 새 버전을 안내한다
                 job=jobs.owned(c,body.get('id'),user['id'],cid)
                 if job['user_id']!=user['id']:   # 다른 계정의 일: 도구는 그 일을 맡긴 사람의 권한으로 쓴다
                     owner=c.execute('SELECT * FROM users WHERE id=? AND active=1',(job['user_id'],)).fetchone()

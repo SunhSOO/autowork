@@ -20,7 +20,7 @@ from .claude_requests import create_request,request_context,DATE_GUIDANCE
 from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
-from . import automation_tools, chat_tools, chat_links, form_tools, person_orders, company_info
+from . import automation_tools, chat_tools, chat_links, form_tools, person_orders, company_info, connector_update
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
@@ -180,12 +180,15 @@ def create_app(db_path=None):
         admin(u); return [{**public_user(dict(r)),'pc':pc_status(c,r['id'],False)} for r in c.execute('SELECT * FROM users ORDER BY name')]
     def pc_status(c,uid,device=True):
         # 직원 관리의 「PC 연결」 칸: 연결 프로그램 버전·마지막 접속, 대화 준비 여부와 AI마다 안 되는 까닭, 마지막 설치 결과.
-        k=c.execute("SELECT client_version,last_seen FROM connections WHERE user_id=? AND revoked=0 AND label LIKE 'Windows 통합 연결%' AND app='code' ORDER BY id DESC LIMIT 1",(uid,)).fetchone()
+        # 버전은 PC 연결(--worker)이 알려 온 값을 먼저 본다. Claude가 띄운 예전 연결이 같은 키로 요청하면 client_version이 잠깐 낮아지기 때문이다.
+        k=c.execute("SELECT k.id,k.auto_update,COALESCE(w.version,k.client_version) client_version,k.last_seen FROM connections k LEFT JOIN automation_workers w ON w.connection_id=k.id WHERE k.user_id=? AND k.revoked=0 AND k.label LIKE 'Windows 통합 연결%' AND k.app='code' ORDER BY k.id DESC LIMIT 1",(uid,)).fetchone()
+        role=c.execute('SELECT role FROM users WHERE id=?',(uid,)).fetchone()
         w=agents.best_worker(c,uid,device)   # PC가 여러 대면 켜져 있고 준비된 PC 기준(본인 화면이면 이 자리 PC 먼저)
         r=c.execute('SELECT created,stage,ok,text,notes FROM connector_reports WHERE user_id=? ORDER BY id DESC LIMIT 1',(uid,)).fetchone()
         loads=lambda v:(json.loads(v) if v else {})
         return {'version':k['client_version'] if k else None,'last_seen':k['last_seen'] if k else None,
                 'outdated':bool(k and connector_outdated(k['client_version'])),'latest':CONNECTOR_VERSION,
+                'update':connector_update.state(c,role['role'],k,k['client_version']) if k and role else None,   # 자동 업데이트 상태(server/connector_update.py)
                 'online':bool(w and w['seen']>time.time()-60),'engines':loads(w['engines']) if w else {},'notes':loads(w['notes']) if w else {},
                 'report':{'created':r['created'],'stage':r['stage'],'ok':bool(r['ok']),'text':r['text'],'notes':loads(r['notes'])} if r else None}
     @app.get('/api/users/pending-count')
@@ -479,6 +482,8 @@ def create_app(db_path=None):
                 c.execute('UPDATE connections SET revoked=1 WHERE id=?',(cid,)); audit(c,u,'connection_revoked',cid)
         desktop=add_conn({'app':'desktop','label':'Windows 통합 연결 · Desktop'},u,c)
         code=add_conn({'app':'code','label':'Windows 통합 연결 · Code'},u,c)
+        # 한 번의 설치로 만든 두 연결을 묶는다: PC 연결이 스스로 새 버전이 되면 Claude가 띄운 쪽에는 「다시 설치」를 안내하지 않는다.
+        c.execute('UPDATE connections SET install=? WHERE id IN (?,?)',(secrets.token_hex(8),desktop['id'],code['id']))
         url=os.environ.get('WEEKNOTE_PUBLIC_URL') or str(request.base_url).rstrip('/')
         content=windows_installer(ROOT,url,u['username'],desktop,code)
         return Response(content,media_type='application/octet-stream',headers={'Content-Disposition':'attachment; filename="Gailab-Claude-Setup.exe"'})
@@ -520,17 +525,20 @@ def create_app(db_path=None):
             with connection(db_path) as c: audit(c,u,'automation_action','mcp:'+tool)
         return result
     # 예전 연결 프로그램으로 대화하는 직원에게 Claude가 다시 설치하라고 알려 주도록 결과에 붙이는 안내.
-    def update_notice(request):
+    # 이미 DB를 잡고 있는 처리기는 그 연결(c)을 넘긴다(한 요청이 DB를 두 번 잡으면 잠금을 기다리다 멈춘다).
+    def update_notice(request,c=None):
         if not connector_outdated(request.headers.get('x-gailab-connector')): return {}
-        return {'connector_update':f'이 PC의 연결 프로그램이 예전 버전입니다(최신 {CONNECTOR_VERSION}). 대화창 일정 달력·파일 첨부 칸·PC에 저장이 보이지 않습니다. '
-                f'사용자에게 먼저 알리고, 회사 사이트({public_url(request)}/automation/)에 로그인하면 뜨는 안내에서 「새 연결 프로그램 받기」를 눌러 실행하라고 안내하세요. 다시 설치하면 이전 연결이 새것으로 바뀝니다.'}
+        if c is not None: return connector_update.notice(c,request,public_url(request))
+        with connection(db_path) as own: return connector_update.notice(own,request,public_url(request))
     # 웹에 로그인한 직원의 연결 중 예전 연결 프로그램을 쓰는 것. 화면이 팝업으로 다시 설치를 안내한다.
     @app.get('/api/connector-status')
     def connector_status(u=Depends(user),c=Depends(db)):
-        rows=c.execute('SELECT id,app,label,last_seen,client_version FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
-        outdated=[{**dict(r),'windows':r['label'].startswith('Windows 통합 연결')} for r in rows if connector_outdated(r['client_version'])]
-        return {'latest':CONNECTOR_VERSION,'outdated':outdated,
-                'changes':['화면 오른쪽 아래 「봄」 동그라미·Ctrl+Alt+B로 대화창을 바로 열고, 새 메일·맡긴 일 알림이 빨간 숫자로 떠요','내 PC의 Claude Code·Codex를 더 잘 찾고, 안 될 때 이유를 대화창에 알려 줘요','대화창에서 모델과 노력(생각 깊이)을 고르고 파일을 첨부해요']}
+        rows=c.execute('SELECT * FROM connections WHERE user_id=? AND revoked=0 AND expires>? AND last_seen IS NOT NULL ORDER BY id DESC',(u['id'],time.time())).fetchall()
+        # 다시 설치해야 하는 연결만 팝업에 올린다. 곧 저절로 바뀌거나 Claude만 다시 열면 되는 연결은 빼고 따로 알려 준다.
+        old=[(r,connector_update.need(c,r,r['client_version'])) for r in rows if connector_outdated(r['client_version'])]
+        outdated=[{**{k:r[k] for k in ('id','app','label','last_seen','client_version')},'windows':r['label'].startswith('Windows 통합 연결')} for r,what in old if what=='reinstall']
+        return {'latest':CONNECTOR_VERSION,'outdated':outdated,'restart':[r['app'] for r,what in old if what=='restart'],'auto':any(what=='auto' for r,what in old),
+                'changes':['이번에 한 번만 다시 설치하면, 다음부터는 새 버전이 나와도 저절로 바뀌어요','화면 오른쪽 아래 「봄」 동그라미·Ctrl+Alt+B로 대화창을 바로 열고, 새 메일·맡긴 일 알림이 빨간 숫자로 떠요','내 PC의 Claude Code·Codex를 더 잘 찾고, 안 될 때 이유를 대화창에 알려 줘요','대화창에서 모델과 노력(생각 깊이)을 고르고 파일을 첨부해요']}
     # 대화창에 그릴 화면(MCP Apps). 연결 프로그램이 받아 resources/list·read 로 넘긴다.
     @app.post('/api/connector/ui')
     def connector_ui(request:Request):
@@ -584,7 +592,7 @@ def create_app(db_path=None):
     @app.post('/api/mcp/{tool}')
     def mcp(tool:str,body:dict,request:Request,u=Depends(user),c=Depends(db)):
         if not request.headers.get('authorization','').startswith('Bearer '): raise HTTPException(401,'본인 연결 인증이 필요해요.')
-        if tool=='whoami': return {'user':public_user(u),'week':current_week(),'message':'보고 계정 연결 확인 완료',**update_notice(request)}
+        if tool=='whoami': return {'user':public_user(u),'week':current_week(),'message':'보고 계정 연결 확인 완료',**update_notice(request,c)}
         if tool=='get_writing_request': return request_context(c,body.get('request_id'),u)
         return weekly_tool(c,u,tool,body)
     # 주간보고 도구. 연결 대화(/api/mcp/...)와 일봄 화면 대화창(server/chat_scope.py)이 같이 쓴다.
@@ -635,5 +643,6 @@ def create_app(db_path=None):
     from .big_upload import mount_big_upload
     mount_big_upload(app,db_path)
     company_info.mount_company_info(app,db_path)
+    connector_update.mount_connector_update(app,db_path)
     from .site_pages import mount_site_pages; mount_site_pages(app,db_path)
     return app

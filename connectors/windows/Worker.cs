@@ -44,7 +44,7 @@ partial class Setup {
             throw new Exception("Google 로그인 대기 시간이 초과됐어요. 웹에서 새 연결 프로그램을 받아 주세요.");
         } finally { listener.Stop(); }
     }
-    static string WorkerKey { get { return "Local\\GailabAutomation-"+WindowsIdentity.GetCurrent().User.Value; } }
+    static string WorkerKey { get { string test=Environment.GetEnvironmentVariable("GAILAB_TEST_WORKER_KEY"); return "Local\\"+(String.IsNullOrEmpty(test) ? "GailabAutomation-"+WindowsIdentity.GetCurrent().User.Value : test); } }
     static string Quote(string s) { return "\""+System.Text.RegularExpressions.Regex.Replace(s,@"(\\*)\""", "$1$1\\\"").TrimEnd('\\')+new string('\\',s.Reverse().TakeWhile(c=>c=='\\').Count()*2)+"\""; }
     static ProcessStartInfo Command(string exe,IEnumerable<string> args) {
         var info=new ProcessStartInfo(exe,String.Join(" ",args.Select(Quote))) {
@@ -337,14 +337,28 @@ partial class Setup {
         return Api(S(config,"url"),S(config,"token"),"/api/automation/worker/"+route,body);
     }
     static int Worker(string credential) {
+        // next: 연결 잠금을 놓은 뒤 할 일. "update"=방금 바꿔 끼운 새 exe에 넘겨주기, "revert"=되돌린 이전 exe 띄우기 (Updater.cs)
+        string next=null;
         using(var mutex=new Mutex(false,WorkerKey)) {
             bool held=false; try { held=mutex.WaitOne(0); } catch(AbandonedMutexException) { held=true; }
             if(!held) return 0;
-            StartChatTray(credential);   // 알림 영역 아이콘·Ctrl+Alt+B 대화창 (ChatWindow.cs)
+            if(!WorkerTest) StartChatTray(credential);   // 알림 영역 아이콘·Ctrl+Alt+B 대화창 (ChatWindow.cs)
+            UpdateSweep(credential);
+            DateTime lastJob=DateTime.MinValue, unconfirmed=UpdatePending(credential) ? DateTime.UtcNow : DateTime.MaxValue;
             try {
                 using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,WorkerKey+"-stop")) {
                     DateTime checkedAt=DateTime.MinValue, pendingAt=DateTime.MinValue; var engines=new Dictionary<string,Engine>(); bool ready=false, pendingFailed=false; var models=new Dictionary<string,object>();
                     while(!stop.WaitOne(0)) {
+                        // 새 버전으로 뜬 뒤 10분이 지나도록 서버 확인에 한 번도 성공하지 못했고 이전 버전은 서버에 닿는다 → 새 버전 고장으로 보고 되돌린다.
+                        if(unconfirmed!=DateTime.MaxValue && (DateTime.UtcNow-unconfirmed).TotalSeconds>=UpdateSeconds("CONFIRM",600)) {
+                            unconfirmed=DateTime.UtcNow;
+                            try {
+                                if(UpdateOldReaches(credential)) {
+                                    string failed=Text(ReadJsonFile(UpdateFile(credential,"update.json")),"version");
+                                    if(UpdateRevert(credential)) { UpdateFailed(credential,failed,"새 버전이 서버에 연결하지 못해 이전 버전으로 되돌렸어요."); next="revert"; break; }
+                                }
+                            } catch { }
+                        }
                         try {
                             // 설치 때 Claude Desktop이 켜져 있어 미룬 Desktop 연결을, Desktop이 꺼진 틈에 대신 등록한다(로그인 직후 Desktop보다 먼저 쓰도록 맨 앞에서).
                             if((DateTime.UtcNow-pendingAt).TotalSeconds>=15) { pendingAt=DateTime.UtcNow; DesktopPendingTick(credential,engines,ref pendingFailed); }
@@ -354,18 +368,26 @@ partial class Setup {
                             var account=engines.ToDictionary(x=>x.Key,x=>(object)new Dictionary<string,object>{{"plan",x.Value.Plan??""},{"expires",x.Value.Expires??""},{"ready",x.Value.Ready},{"keep",x.Value.Keep}});
                             var reply=Obj(WorkerApi(config,"poll",new { ready=ready,engines=engines.ToDictionary(x=>x.Key,x=>(object)x.Value.Ready),models=models,notes=engines.ToDictionary(x=>x.Key,x=>(object)(x.Value.Note??"")),account=account }));
                             if(reply.ContainsKey("login") && reply["login"]!=null) {
+                                lastJob=DateTime.UtcNow;   // 로그인 창이 떠 있는 동안에는 새 버전으로 바꾸지 않는다
                                 string which=Convert.ToString(reply["login"]); Engine le; engines.TryGetValue(which=="claude-keep"?"claude":which,out le);
                                 if(which=="claude-keep") { var ce=le; new Thread(()=>{ KeepLogin(ce,credential); }){IsBackground=true}.Start(); checkedAt=DateTime.MinValue; le=null; }
                                 if(le!=null && le.Exe!=null) { var title=which=="codex"?"Codex 다시 로그인":"Claude Code 다시 로그인"; var largs=which=="codex"?new[]{"login"}:new[]{"auth","login"};
                                     new Thread(()=>{ LoginWindow(le,title,largs); }){IsBackground=true}.Start(); checkedAt=DateTime.MinValue; }
                             }
-                            if(reply["job"]!=null) RunJob(config,credential,engines,Obj(reply["job"]),stop);
+                            try { UpdateReport(config,credential); if(!File.Exists(UpdateFile(credential,"update.json"))) unconfirmed=DateTime.MaxValue; } catch { }
+                            if(reply["job"]!=null) { RunJob(config,credential,engines,Obj(reply["job"]),stop); lastJob=DateTime.UtcNow; }
+                            // 새 버전 안내: 일을 마친 지 10분이 지나 한가할 때만 바꾼다(대화하는 중간에 끊기지 않게).
+                            else if(reply.ContainsKey("update") && reply["update"]!=null && unconfirmed==DateTime.MaxValue && (DateTime.UtcNow-lastJob).TotalSeconds>=UpdateSeconds("IDLE",600)) {
+                                if(TryUpdate(config,credential,Obj(reply["update"]))) { next="update"; break; }
+                            }
                         } catch { /* Retry on network loss; never write credentials or prompt text to a log. */ }
                         if(stop.WaitOne(5000)) break;
                     }
                 }
             } finally { StopChatTray(); mutex.ReleaseMutex(); }
         }
+        if(next=="update") return UpdateHandOver(credential);
+        if(next=="revert") { try { UpdateSpawn(credential); } catch { } }
         return 0;
     }
     // 결과(등록·실패)는 관리자가 직원 관리에서 보도록 서버에 알린다. 실패는 이 연결이 켜져 있는 동안 한 번만 알린다.

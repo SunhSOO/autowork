@@ -59,3 +59,8 @@ details.row-menu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30
 .auth{grid-template-rows:1fr auto}.auth-inner .login-options{display:flex;flex-wrap:wrap;gap:6px 20px;margin:2px 0 20px}.auth-inner .login-options .remember-login{margin:0}
 .site-foot{text-align:center;font-size:11.5px;color:#9c99a6;padding:22px 0 4px}.site-foot a{color:inherit}.site-foot a:hover{text-decoration:underline}
 .claude-assist .assist-more{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.claude-assist .assist-more>summary{cursor:pointer;font-size:13px;color:#647186}.claude-assist .assist-more[open]>.actions{margin:10px 0}.claude-assist .assist-more>small{display:block}
+/* 연결 프로그램 자동 업데이트 (static/connector-pcs.mjs) */
+.pc-update{margin-bottom:16px}.pc-update .notice{margin:0 0 12px}
+.pc-stage{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.pc-stage .muted{margin-left:6px}
+.pc-sum{margin:10px 0 6px}.pc-update details summary{cursor:pointer;font-size:13px}.pc-update details .table-wrap{margin-top:8px}
+.pc-auto{display:flex;align-items:flex-start;gap:8px;margin:10px 0;line-height:1.6;cursor:pointer}.pc-auto input{margin-top:5px}

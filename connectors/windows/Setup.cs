@@ -22,7 +22,7 @@ partial class Setup {
     static UTF8Encoding Utf8 = new UTF8Encoding(false);
     const string Marker = "GAILABSETUP1", ServerName = "gailab-weekly-report";
     // 서버가 예전 연결 프로그램을 알아보고 다시 설치하라고 안내할 수 있게 요청마다 이 버전을 보낸다 (server/setup_packages.py CONNECTOR_VERSION).
-    const string Version = "2.12.0";
+    const string Version = "2.13.0";
     static Dictionary<string,object> Obj(object o) { return (Dictionary<string,object>)o; }
     static Dictionary<string,object> Read(string s) { return Obj(Json.DeserializeObject(s)); }
     static string S(Dictionary<string,object> o,string k) { return Convert.ToString(o[k]); }
@@ -423,6 +423,7 @@ partial class Setup {
             StartWorker(binary,codeCred);
             text+="일봄 PC 연결 등록 완료 (Windows 로그인 시 자동 시작)\r\n";
         }
+        text+="새 버전이 나오면 이 연결 프로그램이 저절로 바뀌어요. 다시 설치하지 않아도 돼요. (끄려면 웹의 「내 정보 → 자동 업데이트」)\r\n";
         text+="\r\nVS Code·터미널의 Claude Code는 새 세션을 열면 일봄 도구가 보여요.\r\n웹 브라우저의 claude.ai에는 이 PC 연결이 적용되지 않아요.\r\n다운로드한 파일은 본인 전용이에요. 설치 후 삭제해도 연결은 유지돼요.";
         return new Installed{Text=text,Credential=codeCred,DesktopLater=later};
     }
@@ -606,6 +607,15 @@ partial class Setup {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         if(args.Length==3 && args[0]=="--automation-mcp") { try { return Bridge(args[1],args[2]); } catch { return 1; } }
         if(args.Length==2 && args[0]=="--worker") return Worker(args[1]);
+        // 자동 업데이트(Updater.cs): 서명 도구가 이 exe의 버전을 묻고, 새 버전이 서버에 닿지 못할 때 이전 exe에게 닿는지 물어본다.
+        if(args.Length==1 && args[0]=="--version") { try { var b=Utf8.GetBytes(Version+"\n"); using(var o=Console.OpenStandardOutput()) o.Write(b,0,b.Length); return 0; } catch { return 1; } }
+        if(args.Length==2 && args[0]=="--ping") return Ping(args[1]);
+        // 시험용: 서명 확인만. --test-update-verify 파일 버전 sha256 크기 서명 지금버전 (GAILAB_TEST_WORKER_KEY·GAILAB_TEST_UPDATE_KEY 가 있을 때만 다른 열쇠)
+        if(args.Length==7 && args[0]=="--test-update-verify") {
+            string said; try { said=UpdateProblem(File.ReadAllBytes(args[1]),args[2],args[3],Int64.Parse(args[4]),args[5],args[6]) ?? "ok"; } catch(Exception ex) { said=ex.Message; }
+            try { var b=Utf8.GetBytes(said+"\n"); using(var o=Console.OpenStandardOutput()) o.Write(b,0,b.Length); } catch { }
+            return said=="ok" ? 0 : 1;
+        }
         if(args.Length==2 && args[0]=="--chat") return OpenChatOnce(args[1]);
         // 시험용: 동그라미 그림을 파일로(화면에 띄우지 않음). --test-bubble 결과.png 크기 알림수 [hover]
         if(args.Length>=4 && args[0]=="--test-bubble") { try { int D=int.Parse(args[2]); using(var b=RenderBubble(D+D*16/56,D,args.Length>4,int.Parse(args[3]))) b.Save(args[1],System.Drawing.Imaging.ImageFormat.Png); return 0; } catch { return 1; } }

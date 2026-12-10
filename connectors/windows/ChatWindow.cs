@@ -112,6 +112,7 @@ partial class Setup {
             if(disposing) { try { if(IsHandleCreated) UnregisterHotKey(Handle,1); } catch {} if(noticeTimer!=null) noticeTimer.Dispose(); icon.Visible=false; icon.Dispose(); if(bubble!=null) bubble.Dispose(); }
             base.Dispose(disposing);
         }
+        public void Tip(string text) { try { icon.ShowBalloonTip(6000,ChatTitle,text,ToolTipIcon.Info); } catch { } }
         public void Quit() { icon.Visible=false; if(bubble!=null) bubble.Hide(); Close(); }
         public void Toggle() {
             try {
@@ -219,6 +220,11 @@ partial class Setup {
             } catch { } finally { chatHost=null; }
         });
         ui.SetApartmentState(ApartmentState.STA); ui.IsBackground=true; ui.Start();
+    }
+    // 알림 영역에 한 번 알린다(자동 업데이트 결과 등). 아이콘이 없으면 조용히 넘어간다.
+    static void TrayTip(string text) {
+        var host=chatHost; if(host==null) return;
+        try { host.BeginInvoke((Action)(()=>host.Tip(text))); } catch { }
     }
     static void StopChatTray() {
         var host=chatHost; if(host==null) return;
