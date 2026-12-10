@@ -1062,10 +1062,10 @@ async function sendChat(text){
     const rd=r.body.getReader(), dec=new TextDecoder(); let buf='';
     for(;;){ const {done,value}=await rd.read(); if(done) break; buf+=dec.decode(value,{stream:true}); let i;
       while((i=buf.indexOf('\n'))>=0){ const line=buf.slice(0,i); buf=buf.slice(i+1); if(!line.trim()) continue; const ev=JSON.parse(line);
-        if(ev.t==='session') CHAT.sid=ev.id; else if(ev.t==='tool') m.tools.push(ev.label); else if(ev.t==='text') m.text+=ev.v;
+        if(ev.t==='session') CHAT.sid=ev.id; else if(ev.t==='tool'){ m.tools.push(ev.label); m.afterTool=true; } else if(ev.t==='text'){ if(typeof cxAddText==='function') cxAddText(m,ev.v); else m.text+=ev.v; }
         else if(ev.t==='done'){ if(!m.text.trim()) m.text=ev.text; } else if(ev.t==='action') (m.actions=m.actions||[]).push({...ev.v, state:'pending'}); else if(ev.t==='error') m.err=ev.v; else if(ev.t==='warn') m.err=ev.v; drawChat(); } }
   }catch(e){ m.err=e.message; CHAT.note = sentNote || CHAT.note; }
-  m.busy=false; CHAT.busy=false; drawChat();
+  m.busy=false; CHAT.busy=false; drawChat(); if(typeof cxAfterTurn==='function') cxAfterTurn(m);
   if(m.tools.some(x=>/등록|기록|프로젝트 만들기|상태 바꾸기/.test(x))) ($('#landing').classList.contains('show') ? landingList() : load());  // 기록을 바꿨으면 보고 있는 화면도 새로
 }
 

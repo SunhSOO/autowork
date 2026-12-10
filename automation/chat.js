@@ -69,10 +69,10 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cv{max-width:780px;margin:0 auto;padding:22px 24px 8px}
   .cv-u{display:flex;justify-content:flex-end;margin:6px 0 22px}
   .cv-u .bub{background:#f1eff5;color:#1f1d2b;border-radius:18px;padding:10px 16px;max-width:78%;font-size:14.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
-  .cv-a{display:flex;gap:12px;margin:0 0 28px}
-  .cv-av{width:28px;height:28px;border-radius:50%;background:var(--ac);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none;margin-top:1px}
+  .cv-a{margin:0 0 30px}
+  .cv-av{width:22px;height:22px;border-radius:50%;background:var(--ac);color:#fff;display:inline-grid;place-items:center;font-size:11px;font-weight:700;flex:none}
   .cv-body{flex:1;min-width:0}
-  .cv-meta{font-size:12px;color:#8a8597;margin:4px 0 6px}
+  .cv-meta{display:flex;align-items:center;gap:6px;font-size:12px;color:#8a8597;margin:0 0 8px}.cv-meta b{color:#4b4659;font-weight:600}
   .cv-tools{font-size:12.5px;color:#6b6578;margin:0 0 8px}
   .cv-tools summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#f5f4f8}
   .cv-tools summary::-webkit-details-marker{display:none}.cv-tools summary:hover{background:#eeebf3}
@@ -80,22 +80,27 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cv-now{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#6b6578;padding:3px 0}
   .cv-dots{display:inline-flex;gap:4px}.cv-dots i:nth-child(2){animation-delay:.2s}.cv-dots i:nth-child(3){animation-delay:.4s}
   @keyframes cxp{to{opacity:.2}}
-  .cv-md{font-size:14.5px;line-height:1.75;color:#1f1d2b;word-break:break-word}
-  .cv-md>div{margin:0}.cv-md .gap{height:10px}
-  .cv-md .ch{font-size:15.5px;font-weight:700;margin:18px 0 6px;color:#16141f}.cv-md .ch:first-child{margin-top:0}
-  .cv-md ul,.cv-md ol{margin:6px 0;padding-left:24px}.cv-md li{margin:4px 0}.cv-md li ul,.cv-md li ol{margin:2px 0}
+  .cv-md{font-size:14.5px;line-height:1.7;color:#1f1d2b;word-break:keep-all;overflow-wrap:anywhere}
+  .cv-md>div{margin:0}.cv-md .gap{height:8px}
+  .cv-md .ch{font-size:14.5px;font-weight:700;margin:16px 0 6px;padding-top:12px;border-top:1px solid #f0eef4;color:#16141f}.cv-md .ch:first-child,.cv-md .gap+.ch:nth-child(2){margin-top:0;padding-top:0;border-top:0}
+  .cv-md ul,.cv-md ol{margin:6px 0;padding-left:22px}.cv-md li{margin:3px 0;padding-left:2px}.cv-md li::marker{color:#9b95a8}.cv-md li ul,.cv-md li ol{margin:2px 0}
   .cv-md b{font-weight:700;color:#16141f}
   .cv-md code{background:#f3f1f6;border-radius:5px;padding:1px 5px;font-size:13px}
   .cv-md pre.cb{background:#1f1d2b;color:#f1eff8;border:0;border-radius:10px;padding:12px 14px;margin:10px 0;font-size:12.5px;line-height:1.55;overflow-x:auto;overflow-y:hidden;white-space:pre}
   .cv-md .cq{border-left:3px solid #d9d3e8;background:none;border-radius:0;padding:2px 0 2px 12px;margin:8px 0;color:#4b4659}
+  .cv-md .cq.warn{border:0;background:#fff7e8;color:#6b4a10;border-radius:10px;padding:8px 12px 8px 34px;position:relative;font-size:13.5px;line-height:1.6}
+  .cv-md .cq.warn::before{content:'!';position:absolute;left:11px;top:9px;width:16px;height:16px;border-radius:50%;background:#e9a23b;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
   .cv-md hr{border:0;border-top:1px solid #ebe9f0;margin:16px 0}
   .cv-md .tw{overflow-x:auto;overflow-y:hidden;margin:10px 0;border:1px solid #e6e3ed;border-radius:10px}
-  .cv-md table.ct{border-collapse:collapse;width:100%;font-size:13.5px;margin:0}
+  .cv-md table.ct{border-collapse:collapse;width:100%;font-size:13px;line-height:1.55;margin:0}
   .cv-md table.ct th{background:#f8f7fa;font-weight:600;text-align:left;color:#4b4659}
-  .cv-md table.ct td,.cv-md table.ct th{padding:8px 12px;border-bottom:1px solid #eeecf2;white-space:nowrap}
-  .cv-md table.ct td{white-space:normal;min-width:60px}.cv-md table.ct tr:last-child td{border-bottom:0}
+  .cv-md table.ct td,.cv-md table.ct th{padding:7px 10px;border-bottom:1px solid #eeecf2;white-space:nowrap;vertical-align:top}
+  .cv-md table.ct td:first-child{font-weight:600;color:#2b2838;min-width:4.5em}
+  @media(max-width:640px){.cv{padding:16px 14px 6px}.cv-md{font-size:14px}}
+  .tcrumb{flex:0 1 auto;max-width:min(560px,42vw)}.tcrumb>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}.tcrumb>strong,.tcrumb>span:not(:first-child){flex:none}   /* 경로 줄: 긴 프로젝트 이름만 줄이고 지금 화면 이름(이번 주 보고 등)은 다 보이게 */
+  .cv-md table.ct td{white-space:normal;min-width:56px;word-break:keep-all;overflow-wrap:normal}.cv-md table.ct td.nw{white-space:nowrap}.cv-md table.ct tr:last-child td{border-bottom:0}.cv-md table.ct tr:nth-child(even) td{background:#fcfbfd}
   .cv-md a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}
-  .cv-md .pill.src{cursor:pointer}
+  .cv-md .pill.src{cursor:pointer;font-size:11.5px;padding:0 7px;margin:0 2px;vertical-align:1px;white-space:nowrap;background:#f3f6fd;border-radius:999px}
   .cv-go{display:inline-flex;align-items:center;gap:4px;border:1px solid #d9d3e8;background:#faf9fd;color:var(--ac);border-radius:999px;padding:1px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;vertical-align:1px;text-decoration:none}
   .cv-go:hover{background:var(--ac);color:#fff;border-color:var(--ac)}
   .cv-err{margin-top:8px;color:var(--wa);font-size:13px;background:#fdf3f2;border-radius:8px;padding:8px 12px}
@@ -242,10 +247,44 @@ function cxGoBtn(key,label,proj){return `<button class="cv-go" onclick="cxGo('${
 // 답 글: [이름](ilbom:화면?p=프로젝트) → 화면 여는 단추. WBS-1.2 같은 작업 번호 → 일정과 업무로.
 function cxMd(text){
   const links=[];
-  const src=(text||'').replace(/\[([^\]\n]+)\]\(ilbom:([a-z]+)(?:\?p=([^)\n]+))?\)/g,(all,label,key,p)=>{if(!CX_SCREENS[key])return label;links.push([key,label,p?decodeURIComponent(p.trim()):'']);return `@@CXGO${links.length-1}@@`;});
+  const src=cxTidy(text||'').replace(/\[([^\]\n]+)\]\(ilbom:([a-z]+)(?:\?p=([^)\n]+))?\)/g,(all,label,key,p)=>{if(!CX_SCREENS[key])return label;links.push([key,label,p?decodeURIComponent(p.trim()):'']);return `@@CXGO${links.length-1}@@`;});
   let html=chatMd(src);
   html=html.replace(/@@CXGO(\d+)@@/g,(all,i)=>{const [k,l,p]=links[+i];return cxScreenOk(k)||p?cxGoBtn(k,l,p):esc(l);});
+  // 근거 노트 칩: 내부 이름(weekly-2026-11-16-7) 대신 읽을 수 있는 이름, 원래 이름은 마우스를 올리면 보인다
+  html=html.replace(/<span class="pill src" data-n="([^"]*)"([^>]*)>[^<]*<\/span>/g,(all,n,rest)=>`<span class="pill src" data-n="${n}" title="${n}"${rest}>${esc(cxNoteName(n.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")))}</span>`);
+  html=html.replace(/<div class="cq">⚠\s*/g,'<div class="cq warn">');
+  html=html.replace(/<td>([^<]{1,12})<\/td>/g,'<td class="nw">$1</td>');   // 날짜·이름처럼 짧은 칸은 줄을 바꾸지 않는다(11-30(월)이 붙임표에서 끊기지 않게)   // "> ⚠" 한 줄은 주의 상자로
   return html;
+}
+// 답 글 다듬기(예전 답에도 적용): 도구 앞뒤 글이 붙은 "확인할게요.### 결론", 도구 이름·[[도구 이름]] 같은 내부 말.
+const CX_TOOL_RE=/\b(?:work|report|team)_[a-z0-9_]+\b/;
+function cxTool(name){return (typeof CX_TOOL_KO==='object'&&CX_TOOL_KO[name])||'';}
+function cxTidy(t){
+  let code=false;
+  return t.replace(/\r/g,'').split('\n').map(line=>{
+    if(/^\s*```/.test(line)){code=!code;return line;}
+    if(code)return line;
+    line=line.replace(/([^\s#|])[ \t]*(#{2,6}[ \t]+\S)/,'$1\n\n$2');                       // 문장 끝에 붙은 소제목은 줄을 나눈다
+    line=line.replace(/\[\[((?:work|report|team)_[a-z0-9_]+)\]\]\s*/g,'');                 // [[도구 이름]]은 근거가 아니다
+    line=line.replace(/`((?:work|report|team)_[a-z0-9_]+)`/g,(a,n)=>cxTool(n)?`「${cxTool(n)}」`:'도구');
+    line=line.replace(new RegExp(CX_TOOL_RE.source,'g'),n=>cxTool(n)?`「${cxTool(n)}」`:n);
+    return line.replace(/\(\s+/g,'(').replace(/\s+\)/g,')');
+  }).join('\n');
+}
+// 근거 노트 이름 → 읽기 좋은 이름
+function cxNoteName(n){
+  let m=n.match(/^weekly-\d{4}-(\d{2})-(\d{2})-\d+$/);if(m)return `${m[1]}-${m[2]} 주간보고`;
+  if(n==='weekly-project-info')return '주간보고 프로젝트 정보';
+  m=n.match(/^(\d{4})-(\d{2})-(\d{2})[ _-]+(.+)$/);if(m)n=`${m[2]}-${m[3]} ${m[4]}`;
+  n=n.replace(/\.(md|hwpx?|pdf|docx?|xlsx?)$/i,'').replace(/_/g,' ');
+  return n.length>26?n.slice(0,25)+'…':n;
+}
+// 대화 사건을 답 글로 모은다: 도구를 쓰고 난 뒤 이어지는 글은 새 문단으로(안 그러면 "확인할게요.결론"처럼 붙는다).
+function cxAddText(m,v){if(m.afterTool&&m.text.trim()&&!/\n\s*$/.test(m.text))m.text+='\n\n';m.afterTool=false;m.text+=v;}
+// 답이 끝났을 때: 대화창에서 주간보고 초안을 저장했으면 보고 있는 주간보고 화면을 바로 새로 고친다.
+function cxAfterTurn(m){
+  if(!m||m.err||!(m.tools||[]).some(x=>x==='주간보고 초안 저장'))return;
+  try{window.WEEKNOTE_MOUNT?.reportSaved?.();}catch(e){}
 }
 // ---- 대화 목록 ----
 async function cxLoadList(){
@@ -296,10 +335,10 @@ async function cxFollow(jid,m){
   for(let i=0;i<900&&CHAT.cid===cid;i++){
     await new Promise(r=>setTimeout(r,1500));
     let j;try{const r=await fetch('/api/automation/jobs/'+encodeURIComponent(jid));if(!r.ok)break;j=await r.json();}catch(e){continue;}
-    let text='',tools=[],err='',doneText='';
-    for(const ev of j.events||[]){if(ev.t==='text')text+=ev.v;else if(ev.t==='tool')tools.push(ev.label||'기록 확인');else if(ev.t==='done')doneText=ev.text||'';else if(ev.t==='error'||ev.t==='warn')err=ev.v;else if(ev.t==='session')CHAT.sid=ev.id;}
-    m.text=text.trim()?text:doneText;m.tools=tools;m.err=err;
-    if(!['queued','running'].includes(j.status)){m.busy=false;if(CHAT.cid===cid)CHAT.busy=false;break;}
+    let tools=[],err='',doneText='';const acc={text:'',afterTool:false};
+    for(const ev of j.events||[]){if(ev.t==='text')cxAddText(acc,ev.v);else if(ev.t==='tool'){tools.push(ev.label||'기록 확인');acc.afterTool=true;}else if(ev.t==='done')doneText=ev.text||'';else if(ev.t==='error'||ev.t==='warn')err=ev.v;else if(ev.t==='session')CHAT.sid=ev.id;}
+    m.text=acc.text.trim()?acc.text:doneText;m.tools=tools;m.err=err;
+    if(!['queued','running'].includes(j.status)){m.busy=false;if(CHAT.cid===cid)CHAT.busy=false;cxAfterTurn(m);break;}
     if(CHAT.cid===cid&&typeof drawChat==='function')drawChat();
   }
   if(CHAT.cid===cid){m.busy=false;CHAT.busy=false;if(typeof drawChat==='function')drawChat();cxSendState();cxLoadList();}
@@ -339,7 +378,7 @@ chatHtml=function(){
     const prevQ=[...CHAT.msgs.slice(0,mi)].reverse().find(x=>x.role==='u')?.text||'';
     const acts=m.busy?'':`<div class="cv-acts">${m.text?`<button class="cv-btn" onclick="cxCopy(${mi})">복사</button>`:''}${prevQ&&mi===CHAT.msgs.length-1?`<button class="cv-btn" onclick="cxRetry(${mi})">다시 묻기</button>`:''}
       ${screens.length?`<span class="sep"></span>${screens.map(k=>cxGoBtn(k,CX_SCREENS[k][0]+' 열기')).join('')}`:''}</div>`;
-    return `<div class="cv-a"><div class="cv-av">${av}</div><div class="cv-body"><div class="cv-meta">${esc(who)} · ${esc(cxAiName(m.ai))}</div>${toolLine}
+    return `<div class="cv-a"><div class="cv-body"><div class="cv-meta"><span class="cv-av">${av}</span><b>${esc(who)}</b> · ${esc(cxAiName(m.ai))}</div>${toolLine}
       ${m.text?`<div class="cv-md">${cxMd(m.text)}</div>`:''}${(m.actions||[]).map((a,ai)=>actionCard(mi,ai,a)).join('')}${m.err?`<div class="cv-err">${esc(m.err)}</div>`:''}${acts}</div></div>`;
   }).join('')}</div>`;
 };

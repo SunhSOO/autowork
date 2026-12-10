@@ -75,7 +75,8 @@ class Automation:
         text=(SOURCE/'gailab_automation/server/web/index.html').read_text(encoding='utf-8')
         # 원본 UI의 같은 사이트 경로만 통합 경로로 바꾼다.
         text=re.sub(r'(?<=[\"\'`])/(api/|web/|wk/|preview\?|dashboard\?|codemap/)',r'/automation/\1',text)
-        script='\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
+        from server.chat_scope import LABELS   # 답에 도구 이름이 섞여 나오면 화면이 한국어 이름으로 바꿔 보여 준다(automation/chat.js cxTidy)
+        script='const CX_TOOL_KO='+json.dumps(LABELS,ensure_ascii=False)+';\n'+'\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js') if (SOURCE/name).exists())
         return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v={VERSION}"></script><script src="/static/site-footer.js?v={VERSION}"></script></body>')
 
     def attachment_links(self,w,p,note):

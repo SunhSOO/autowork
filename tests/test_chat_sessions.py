@@ -84,3 +84,13 @@ def test_model_and_ai_choice_are_checked(env):
     assert off.status_code == 409 and 'Codex' in off.json()['detail']
     ok = e.post('/api/automation/jobs', json={'project': '세션 시험', 'message': 'x', 'conversation': 'bad id!'})
     assert ok.status_code == 200 and ok.json()['conversation'] != 'bad id!'   # 이상한 대화 번호는 새로 만든다
+
+
+def test_text_after_tool_starts_new_paragraph():
+    """도구를 쓴 뒤 이어지는 글은 새 문단: 「확인할게요.### 결론」처럼 붙지 않는다. 글이 조각으로 와도 낱말은 이어 붙인다."""
+    import json
+    from server.chat_sessions import answer_of
+    ev = [{'t': 'text', 'v': '먼저 확인할게요.'}, {'t': 'tool', 'label': '프로젝트 현황'}, {'t': 'text', 'v': '### 결'}, {'t': 'text', 'v': '론\n내용'}]
+    assert answer_of(json.dumps(ev))[0].startswith('먼저 확인할게요.\n\n### 결론\n내용')
+    ev = [{'t': 'tool', 'label': '프로젝트 현황'}, {'t': 'text', 'v': '바로 답'}]
+    assert answer_of(json.dumps(ev))[0] == '바로 답'

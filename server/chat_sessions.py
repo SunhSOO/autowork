@@ -103,11 +103,14 @@ def answer_of(events):
     try: items = json.loads(events or '[]')
     except ValueError: items = []
     text, tools, err, actions = '', [], '', []
+    after_tool = False   # 도구를 쓰고 난 뒤 이어지는 글은 새 문단으로(안 그러면 "확인할게요.### 결론"처럼 붙는다)
     for e in items:
         t = e.get('t')
-        if t == 'text': text += e.get('v', '')
+        if t == 'text':
+            if after_tool and text.strip() and not text.rstrip(' \t').endswith('\n'): text += '\n\n'
+            after_tool = False; text += e.get('v', '')
         elif t == 'done' and not text.strip(): text = e.get('text', '') or ''
-        elif t == 'tool': tools.append(e.get('label') or '기록 확인')
+        elif t == 'tool': tools.append(e.get('label') or '기록 확인'); after_tool = True
         elif t in ('error', 'warn'): err = e.get('v', '')
         elif t == 'action' and isinstance(e.get('v'), dict): actions.append(e['v'])
     return text, tools, err, actions
