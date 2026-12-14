@@ -284,8 +284,10 @@ code{background:#f1eff5}
 .badge.green{background:#eaf5ef;color:#2f7a57}.badge.orange{background:var(--or-bg);color:var(--or)}.badge.gray{background:#f0f2f5;color:#87909a}.badge.red{background:#fcebec;color:#ae525c}.badge.purple{background:#efecf6;color:var(--ac)}
 
 /* 처음 화면 (프로젝트 목록): 주간보고의 프로젝트 화면과 같은 틀 */
-.land{position:fixed;inset:0;z-index:60;background:var(--page);display:none;overflow:auto}
+/* 홈(처음 화면): 왼쪽 메뉴·위쪽 줄은 그대로 두고 본문 자리에 보인다(3.0.0). 홈이 보이면 다른 본문은 숨긴다 */
+.land{display:none}
 .land.show{display:block}
+.mainwrap:has(>#landing.show)>:not(header):not(#landing):not(#navNext){display:none!important}
 .lhead{display:flex;align-items:center;gap:16px;height:64px;padding:0 36px;background:#fff;border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:2}
 .lhead .company-logo{width:118px}.lhead .ttl{font-weight:700;font-size:15px;letter-spacing:-.4px}.lhead .sp{flex:1}
 .lhead .who{font-size:12px;color:var(--mu)}
@@ -330,57 +332,37 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
 @media(max-width:860px){nav{transform:translateX(-100%);transition:transform .2s}nav.open{transform:none;box-shadow:20px 0 60px #29263830}.mainwrap{margin-left:0}.mtoggle{display:inline-grid}
   .top{height:auto;min-height:58px;flex-wrap:wrap;padding:8px 16px;gap:8px}.search{display:none}main{padding:22px 16px 50px}.kpis{grid-template-columns:repeat(2,1fr)}
   .lhead{padding:0 16px}.lhead .who{display:none}.lbody{padding:22px 16px 50px}.lsearch{width:100%}.ptable td.ctl{white-space:normal}.auth-form{padding:28px 22px}.form-grid{grid-template-columns:1fr}
-  .wkwrap>#wkHost{min-height:calc(100vh - 58px)}.wknone{margin:16px}}
+  .wkwrap>#wkHost{min-height:calc(100vh - 58px)}.wknone{margin:16px}.wbsbar{flex-wrap:nowrap}.wbsbar>.row{min-width:0}}
 </style>
 </head>
 <body>
 <div class="layout">
   <nav id="nav">
     <a class="brand" href="#" onclick="showLanding();return false" title="프로젝트 목록(처음 화면)으로"><img class="company-logo" src="/web/gailab-logo.svg" alt="지아이랩"><span>일봄</span></a>
-    <div class="nav-lbl">내 프로젝트</div>
-    <select id="proj"></select>
+    <select id="proj" class="hidden-sel" aria-hidden="true" tabindex="-1"></select>
     <div class="newwrap"><button class="btn pri newbtn" id="newBtn" aria-haspopup="true" aria-expanded="false" onclick="newMenu(event)">＋ 새로 쓰기</button></div>
-    <div class="nav-lbl nav-sec">프로젝트</div>
-    <button data-tab="home" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span class="lb">현황</span></button>
-    <button data-tab="tasks"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span class="lb">일정과 업무</span><span class="cnt" id="cntTasks"></span></button>
-    <button data-tab="records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span class="lb">받은 자료함</span></button>
-    <button class="wk-only" hidden data-tab="weekly" data-wk="nav-thisweek"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 2v6M16 2v6M4 10h16"/><path d="m8.5 15 2 2 4-4"/></svg><span class="lb">이번 주 보고</span></button>
-    <button data-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="lb">문서 작성</span><span class="cnt" id="cntDocs"></span></button>
-    <button data-tab="folder"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lb">자료 폴더</span></button>
-    <button data-tab="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg><span class="lb">검토·확정</span><span class="cnt" id="cntReview"></span></button>
-    <div class="navsub" id="navRevSub" hidden><button onclick="revTab('wait')" data-rt="wait">대기<span class="n" id="cntRevWait"></span></button><button onclick="revTab('done')" data-rt="done">확정됨<span class="n" id="cntRevDone"></span></button></div>
-    <button data-tab="code"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></svg><span class="lb">개발 구조</span><span class="cnt" id="cntCode"></span></button>
-    <!-- AI 평가 메뉴는 2.30.0에서 뺌(사용자 요청). 화면 코드(ai())와 서버 기능은 남겨 둠 -->
-    <div class="nav-lbl nav-sec wk-only" hidden id="navMine">내 업무</div>
-    <button class="wk-only" hidden data-tab="weekly" data-wk="nav-projects"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span class="lb">내 주간보고</span></button>
-    <button class="wk-only" hidden data-tab="weekly" data-wk="nav-reporting"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-2"/></svg><span class="lb" id="wkRepLb">보고서</span></button>
-    <div class="nav-lbl nav-sec" id="navCompany">회사 공통</div>
-    <button id="wkUsers" hidden data-tab="weekly" data-wk="nav-users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span class="lb">직원 관리</span></button>
-    <button data-tab="contrib"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 11.5a3 3 0 1 0 0-6M17.5 20a5 5 0 0 0-2-4"/></svg><span class="lb">팀 기여도</span></button>
-    <button data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8 11 16M16.5 8 13 16M8.5 6h7"/></svg><span class="lb">연결 설정</span><span class="dotrow" id="conn"></span></button>
-    <div class="nav-sep"></div>
-    <button class="wk-only" hidden data-tab="weekly" data-wk="nav-account"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lb">내 정보 · AI 연결</span></button>
-    <button onclick="openManual()" title="일봄 사용 설명서를 열어요"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h6"/></svg><span class="lb">사용 설명서</span></button>
+    <!-- 메뉴는 기능 목록(server/features.py → NAV_FEATURES)으로 automation/navigation.js가 그린다 -->
+    <div id="navMenu" class="nv" role="navigation" aria-label="일봄 메뉴"></div>
     <div class="foot"><div id="members"></div><div id="modeHint"></div></div>
     <div class="profile" id="profile"></div>
   </nav>
   <div class="mainwrap">
     <header class="top">
       <button class="iconbtn mtoggle" onclick="$('#nav').classList.toggle('open')" aria-label="메뉴"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <button class="appsw" id="appSw" aria-haspopup="true" aria-expanded="false" onclick="appMenu(event)" title="다른 프로젝트·주간보고·에이전트 오피스로 바꿔요"><span id="appSwLb">일봄</span> ▾</button>
+      <button class="appsw" id="appSw" aria-haspopup="dialog" onclick="appMenu(event)" title="다른 프로젝트로 바꾸거나 새로 만들어요"><span id="appSwLb">프로젝트 고르기</span> ▾</button>
       <div class="tcrumb" id="tcrumb"></div>
       <div class="sp"></div>
       <span class="mode" id="tmode"></span>
-  <label title="기준일 — 기한 지남·이번 주를 이 날짜로 계산해요"><span class="lbtxt">기준일</span> <input type="date" id="today" aria-label="기준일"></label>
-  <button class="btn sm" id="homeBtn" onclick="showLanding()" title="프로젝트를 새로 만들거나 다른 프로젝트로 들어가요">프로젝트 목록</button>
-  <div class="search"><svg class="ic" viewBox="0 0 24 24" style="width:14px;height:14px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gsearch" placeholder="대표 에이전트에게 묻기"></div>
-  <button class="bell" id="bell" title="알림" aria-haspopup="true" onclick="bellToggle(event)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg><i></i></button>
+      <label title="기준일 — 기한 지남·이번 주를 이 날짜로 계산해요"><span class="lbtxt">기준일</span> <input type="date" id="today" aria-label="기준일"></label>
+      <button class="search" id="gsBtn" type="button" onclick="navSearchOpen()" aria-haspopup="dialog" aria-label="찾기 (Ctrl+K)" title="기능·프로젝트·작업·기록·양식 찾기 (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" style="width:15px;height:15px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="gs-t">찾기</span><kbd>Ctrl K</kbd></button>
+      <button class="bell" id="bell" title="알림" aria-label="알림" aria-haspopup="true" onclick="bellToggle(event)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg><i></i></button>
+      <button class="me-btn" id="meBtn" type="button" onclick="navOpen('account')" aria-label="내 정보" title="내 정보"></button>
     </header>
+    <div id="landing" class="land" role="region" aria-label="홈"></div>
     <main id="main"></main>
     <div class="wkwrap" id="wkWrap" hidden><div class="card wknone" id="wkNone" hidden></div><div id="wkHost" role="region" aria-label="주간보고"></div></div>
   </div>
 </div>
-<div id="landing" class="land"></div>
 <div id="auth" class="auth show" role="dialog" aria-label="로그인"><div class="auth-form"><p class="lead" style="text-align:center;margin:0">불러오는 중이에요.</p></div></div>
 <button id="chatFab" class="fab" onclick="toggleChat()" title="대표 에이전트와 대화" aria-label="대표 에이전트와 대화"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
 <div id="chatPanel" class="cpanel" role="dialog" aria-label="대화"><div id="chatPanelBody"></div></div>
@@ -588,13 +570,17 @@ async function api(path, body){
 function members(){ return [...new Set((S.tasks||[]).flatMap(t=>String(t.owner||'').split(',').map(x=>x.trim()).filter(Boolean)))]; }
 // 서버에서 설정과 현재 데이터를 새로 받아 화면 곳곳(숫자 표시, 프로젝트 목록, 참여자)을 갱신하고 render() 한다.
 // 무언가를 바꾸는 동작 뒤에는 항상 이 함수를 불러 화면을 서버 기준으로 맞춘다.
+let LOADSEQ = 0;   // 프로젝트를 빠르게 A→B 바꾸면 늦게 온 A의 응답이 B를 덮지 않게 마지막 요청만 반영한다
 async function load(){
+  const seq = ++LOADSEQ;
   const q = new URLSearchParams({p:$('#proj').value||'', today:$('#today').value});
   // 연결 설정은 관리자 전용이다. 회사 로그인이 켜진 서버에서 직원이 부르면 403 오류만 나므로 관리자만 부른다.
   if(!AUTH?.enabled || AUTH.user?.role==='admin'){ try{ SET = await (await fetch('/api/settings?'+new URLSearchParams({p:$('#proj').value||''}))).json(); if(SET?.login||SET?.error) SET=null; }catch(e){} } else SET=null;
   const conn = SET && !SET.error ? [Object.keys(SET.github.repos||{}).length>0, SET.drive.on, SET.ai.active!=='none', SET.kordoc.ready] : [];
-  $('#conn').innerHTML = conn.map(x=>`<i class="dot ${x?'on':''}"></i>`).join('');
-  S = await (await fetch('/api/state?'+q)).json();
+  if($('#conn')) $('#conn').innerHTML = conn.map(x=>`<i class="dot ${x?'on':''}"></i>`).join('');   // 연결 점은 관리자 메뉴 「회사 연결 설정」에만 있다(직원에게는 없음)
+  const got = await (await fetch('/api/state?'+q)).json();
+  if(seq!==LOADSEQ) return;
+  S = got;
   if(S?.login){ const m=S.error; S=null; showAuth('login', m); return; }
   for(const k in RECDET) delete RECDET[k];   // 메일과 기록 상세는 새로 읽음
   // 자동으로 가져오기가 새 메일을 받았으면 알려 준다 (처음 불러올 때는 알리지 않고 기준만 잡는다)
@@ -817,43 +803,29 @@ function clientFormAsk(name){
   openChat(); if(typeof cxMode==='function') cxMode('chat');
   const q=$('#chatQ'); if(q){ q.value=msg; if(typeof cxGrow==='function') cxGrow(q); q.focus(); }
 }
-// 「＋ 새로 쓰기」: 자주 시작하는 일 네 가지를 한곳에서 (그룹웨어의 「메일쓰기·기안하기」처럼 왼쪽 메뉴 맨 위).
-const NEWITEMS=[['자료 넣기','메일·회의록·통화·카톡 파일을 받은 자료함에 넣어요',()=>go('upload')],
-  ['문서 초안 만들기','확정된 기준으로 보고서·회의록 초안을 써요',()=>{go('docs');setTimeout(()=>typeof openDraft==='function'&&openDraft(),50);}],
-  ['이번 주 보고 쓰기','이 프로젝트의 이번 주 내 주간보고',()=>go('weekly','nav-thisweek')],
-  ['일 시키기','대표 에이전트에게 말로 시키면 팀에 넘기고 끝나면 대화로 보고해요',()=>typeof agOpenChat==='function'?agOpenChat():go('agents')]];
+// 「＋ 새로 쓰기」: 자주 시작하는 일 네 가지를 한곳에서. 기능 목록(navigation.js)의 동작을 그대로 쓴다 —
+// 프로젝트가 필요한 일은 고른 프로젝트가 없으면 고르기 창이 먼저 뜬다.
+const NEWITEMS=[['upload','자료 올리기','메일·회의록·통화·카톡 파일을 넣어요'],['doc-new','새 문서 만들기','양식을 고르고 보고서·회의록 초안을 써요'],
+  ['weekly-write','주간보고 작성','이번 주 아직 안 낸 내 보고를 열어요'],['chat','AI에게 요청','대표 에이전트(봄)에게 말로 시켜요']];
 function newMenu(e){
   e?.stopPropagation();const old=$('#newPop');if(old){old.remove();$('#newBtn').setAttribute('aria-expanded','false');return;}
-  const needProj=!$('#proj')?.value;
   const pop=document.createElement('div');pop.id='newPop';pop.className='newpop';pop.setAttribute('role','menu');
-  pop.innerHTML=NEWITEMS.map((x,i)=>`<button role="menuitem" data-i="${i}"><b>${esc(x[0])}</b><small>${esc(x[1])}</small></button>`).join('');
-  pop.onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;pop.remove();$('#newBtn').setAttribute('aria-expanded','false');
-    if(needProj&&b.dataset.i!=='3')return toast('먼저 프로젝트를 고르세요 (왼쪽 위 「내 프로젝트」).',true);NEWITEMS[+b.dataset.i][2]();};
+  pop.innerHTML=NEWITEMS.map(x=>`<button role="menuitem" data-f="${x[0]}"><b>${esc(x[1])}</b><small>${esc(x[2])}</small></button>`).join('');
+  pop.onclick=ev=>{const b=ev.target.closest('button[data-f]');if(!b)return;pop.remove();$('#newBtn').setAttribute('aria-expanded','false');navOpen(b.dataset.f);};
   $('#newBtn').after(pop);$('#newBtn').setAttribute('aria-expanded','true');pop.querySelector('button')?.focus();
 }
 document.addEventListener('click',e=>{const p=$('#newPop');if(p&&!p.contains(e.target)){p.remove();$('#newBtn')?.setAttribute('aria-expanded','false');}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#newPop')){$('#newPop').remove();$('#newBtn')?.focus();}});
-// 위쪽 「앱 이름 ▾」: 처음 화면·프로젝트·주간보고·에이전트 오피스를 앱처럼 오간다 (그룹웨어의 앱 바꾸기 단추 자리).
+// 위쪽 「프로젝트 ▾」: 프로젝트를 고르는 곳은 여기 한 곳(3.0.0). 프로젝트 화면에서는 그 프로젝트 이름, 다른 화면에서는 「프로젝트 고르기」.
 function appSwLabel(){
   const lb=$('#appSwLb'); if(!lb) return;
-  lb.textContent = TAB==='agents' ? '에이전트 오피스' : TAB==='weekly' ? '주간보고' : (S?.project ? '프로젝트 · '+S.project : '일봄');
+  const t = typeof navProjectLabel==='function' ? navProjectLabel() : (S?.project||'프로젝트 고르기');
+  if(lb.textContent!==t){ lb.textContent=t; $('#appSw').title = t+' — 눌러서 다른 프로젝트로 바꾸거나 새로 만들어요'; }
+  $('#appSw').classList.toggle('off', t==='프로젝트 고르기');
   document.querySelectorAll('#navRevSub button').forEach(b=>b.classList.toggle('on', TAB==='review' && b.dataset.rt===REVTAB));
-  const sub=$('#navRevSub'); if(sub) sub.hidden = TAB!=='review';   // 메뉴를 짧게: 하위 칸은 검토·확정 화면에서만
+  const sub=$('#navRevSub'); if(sub) sub.hidden = TAB!=='review' || $('#landing').classList.contains('show');   // 메뉴를 짧게: 하위 칸은 변경 검토 화면에서만
 }
-function appMenu(e){
-  e?.stopPropagation(); const old=$('#appPop'), btn=$('#appSw'); if(old){ old.remove(); btn.setAttribute('aria-expanded','false'); return; }
-  const projs=(S?.projects||[]).filter(p=>p.status!=='deleted').slice(0,10);
-  const items=[['처음 화면 (프로젝트 목록)',()=>showLanding()], ...projs.map(p=>[p.name,()=>enterProject(p.name),p.name===S?.project]),
-    ['에이전트 오피스',()=>go('agents')],['표준양식',()=>go('weekly','nav-forms')]];
-  const pop=document.createElement('div'); pop.id='appPop'; pop.className='apppop'; pop.setAttribute('role','menu');
-  pop.innerHTML=items.map((x,i)=>(i===1&&projs.length?'<div class="gh">프로젝트</div>':'')+(i===projs.length+1?'<div class="gh">내 업무·회사 공통</div>':'')
-    +`<button role="menuitem" data-i="${i}" class="${x[2]?'cur':''}">${esc(x[0])}${x[2]?' ✓':''}</button>`).join('');
-  const r=btn.getBoundingClientRect(); pop.style.left=r.left+'px'; pop.style.top=(r.bottom+4)+'px';
-  pop.onclick=ev=>{ const b=ev.target.closest('button[data-i]'); if(!b) return; pop.remove(); btn.setAttribute('aria-expanded','false'); items[+b.dataset.i][1](); };
-  document.body.appendChild(pop); btn.setAttribute('aria-expanded','true'); pop.querySelector('button')?.focus();
-}
-document.addEventListener('click',e=>{ const p=$('#appPop'); if(p&&!p.contains(e.target)){ p.remove(); $('#appSw')?.setAttribute('aria-expanded','false'); } });
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#appPop')){ $('#appPop').remove(); $('#appSw')?.focus(); } });
+function appMenu(e){ e?.stopPropagation(); navSwitchProject(); }
 new MutationObserver(appSwLabel).observe($('#tcrumb'),{childList:true,subtree:true,characterData:true});
 // 검토·확정 문서함: 대기 / 확정됨 (그룹웨어 결재함처럼 왼쪽 메뉴와 화면 위 탭이 같은 값)
 let REVTAB='wait';
@@ -1458,7 +1430,7 @@ async function loadCode(force){
     const prevView = CM && CM.view;
     CM = r;
     if(r.error){ CM={error:r.error}; }
-    $('#cntCode').textContent = (CM.prs||[]).length || '';
+    if($('#cntCode')) $('#cntCode').textContent = (CM.prs||[]).length || '';
     if(TAB==='code' && (!prevView || prevView!==CM.view || CM.error || CM.need || force)) render();
     else if(TAB==='code'){ const bar=document.querySelector('.live'); if(bar) bar.textContent=`자동 확인 5분마다 · 마지막 ${CM.checked_at.slice(11,16)}`; }
     if(force && !CM.error) toast(CM.changed?'새 변경을 반영했어요.':'바뀐 내용이 없어요.');
@@ -1528,24 +1500,26 @@ function render(){ const v=S?.vault||{};
   $('#main').innerHTML = crumb + ro + bad + conf + V[TAB](); if($('#drop')) bindDrop();
   if(CHATOPEN) chatPanelTop(); }   // 대화 패널이 열려 있으면 위쪽(프로젝트 이름·설치 안내)만 새로 고침
 // 탭 이동: 메뉴 강조를 바꾸고 다시 그린다. 개발 구조 탭은 처음 들어갈 때 그림을 불러온다.
-// 주간보고 메뉴(wk)는 프로젝트를 고르지 않아도 열 수 있고, 나머지 메뉴는 일봄 프로젝트가 있어야 한다.
+// 주간보고(weekly)·내 일정(mine)은 프로젝트 없이 열 수 있다. 프로젝트가 필요한 화면인데 고른 프로젝트가 없으면
+// 목적을 적은 고르기 창을 띄우고 고른 뒤 이 화면으로 온다(취소하면 지금 화면 그대로, automation/navigation.js navNeedProject).
+const FREE_TABS = new Set(['weekly','mine','agents']);
 function go(t, wk){
   if(t==='upload'){ t='records'; RECOPEN=true; }   // 자료 넣기는 기록 화면 위 칸으로 합쳤다 (docs/ux-improvement.md G)
-  if(t!=='weekly' && !$('#proj').value){ showLanding(); return; }
+  if(!FREE_TABS.has(t) && !$('#proj').value){ if(typeof navNeedProject==='function') navNeedProject(t, wk); else showLanding(); return; }
   if(t==='contrib' && ADM.token && !ADM.data && !ADM.busy) setTimeout(()=>loadContrib(false),0); if(t==='code'){ startCodeTimer(); if(!CM||CM.error) setTimeout(()=>loadCode(),0); }
   TAB=t; if(t==='weekly') WKVIEW = wk || WKVIEW;
-  document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on', b.dataset.tab===t && (t!=='weekly' || b.dataset.wk===WKVIEW)));
+  $('#landing').classList.remove('show');
   $('#main').hidden = t==='weekly'; $('#wkWrap').hidden = t!=='weekly'; $('#nav').classList.remove('open');
   if(t==='weekly') wkNav(WKVIEW);
   render();
+  if(typeof navAfterGo==='function') navAfterGo();   // 메뉴 강조·위쪽 제목·주소(뒤로 가기)
 }
-document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab, b.dataset.wk));
 // 화면 이름 (위쪽 제목 줄)
-const TABNAME = {home:'현황',upload:'받은 자료함',records:'받은 자료함',tasks:'일정과 업무',code:'개발 구조',ai:'AI 평가',docs:'문서 작성',folder:'자료 폴더',review:'검토·확정',contrib:'팀 기여도',settings:'연결 설정'};
+const TABNAME = {home:'현황',upload:'메일·회의 기록',records:'메일·회의 기록',tasks:'일정과 업무',code:'개발 구조',ai:'AI 평가',docs:'작성한 문서',folder:'파일 보관함',review:'변경 검토',contrib:'팀 기여도',settings:'회사 연결 설정',mine:'내 일정·업무'};
 function setTop(mode){
-  $('#tcrumb').innerHTML = TAB==='weekly'
+  $('#tcrumb').innerHTML = typeof navCrumb==='function' ? navCrumb() : TAB==='weekly'
     ? `<span>주간보고</span><span>›</span><strong>${esc(WKNAME[WKVIEW]||'')}</strong>`
-    : `<strong>${esc(TABNAME[TAB]||'')}</strong>`;   // 프로젝트 이름은 왼쪽 앱 바꾸기 단추에 있다(두 번 쓰지 않음)
+    : `<strong>${esc(TABNAME[TAB]||'')}</strong>`;   // 프로젝트 이름은 위쪽 프로젝트 단추에 있다(두 번 쓰지 않음)
   const m = TAB==='weekly' ? '' : (mode||'');
   $('#tmode').textContent = m; $('#tmode').hidden = !m;
 }
@@ -1603,10 +1577,11 @@ async function upload(files){
       render(); continue;
     }
     try{ const r=await api('/api/upload',{filename:f.name, kind, date, data:b64(await f.arrayBuffer())});
-      out.push(`<div>✔ <b>${esc(f.name)}</b> — ${esc(r.message)}</div>`); await load(); Object.assign(mine[i], {ok:true, msg:r.message, cands:Math.max(0,(S?.kpi?.pending||0)-before)}); }
+      out.push(`<div>✔ <b>${esc(f.name)}</b> — ${esc(r.message)}</div>`); await load(); Object.assign(mine[i], {ok:true, msg:r.message, src:r.source||'', proj:r.project||S?.project||'', cands:Math.max(0,(S?.kpi?.pending||0)-before)}); }
     catch(e){ out.push(`<div class="stale">✖ ${esc(f.name)} — ${esc(e.message)}</div>`); Object.assign(mine[i], {ok:false, msg:e.message}); }
     render();
   }
+  if(typeof navAfterUpload==='function') navAfterUpload(mine);   // 다음에 할 일: 그 자료의 변경 후보 검토 / 원문 보기
   if(!$('#upResult')) return;
   await load(); $('#upResult').innerHTML=`<div class="card">${out.join('')}${S.kpi?.pending?`<div style="margin-top:8px"><button class="btn pri" onclick="go('review')">검토·확정으로 이동 (${S.kpi.pending}건)</button></div>`:''}</div>`;
 }
@@ -1615,11 +1590,12 @@ async function sendMemo(){
   const data=b64(new TextEncoder().encode(t));
   const name=($('#memoTitle').value||'메모'), before=S?.kpi?.pending||0;
   const r=await api('/api/upload',{filename:name+'.txt', kind:'call', title:name, date:$('#udate').value, data});
-  toast(r.message); RECOPEN=false; await load(); UPRES=[{name, ok:true, msg:r.message, cands:Math.max(0,(S?.kpi?.pending||0)-before)}, ...UPRES].slice(0,12); render();
+  toast(r.message); RECOPEN=false; await load(); UPRES=[{name, ok:true, msg:r.message, src:r.source||'', cands:Math.max(0,(S?.kpi?.pending||0)-before)}, ...UPRES].slice(0,12); render();
+  if(typeof navAfterUpload==='function') navAfterUpload(UPRES.slice(0,1));
 }
 // 기록 화면 위 넣기 칸 (예전 「자료 넣기」 화면을 합침). 붙여넣기는 눌러서 펼친다.
 function recAdd(){
-  const st = UPRES.length ? `<div class="upres">${UPRES.map(u=>`<div class="${u.ok===false?'stale':''}">${u.ok===undefined?'<span class="spin"></span> ':u.ok?'✔ ':'✖ '}<b>${esc(u.name)}</b> — ${esc(u.msg||'넣는 중…')}${u.cands?` <a href="#" onclick="go('review');return false" class="pill req">변경 후보 ${u.cands}건 → 검토·확정</a>`:''}</div>`).join('')}
+  const st = UPRES.length ? `<div class="upres">${UPRES.map(u=>`<div class="${u.ok===false?'stale':''}">${u.ok===undefined?'<span class="spin"></span> ':u.ok?'✔ ':'✖ '}<b>${esc(u.name)}</b> — ${esc(u.msg||'넣는 중…')}${u.cands?` <button type="button" onclick="go('review')" class="pill req">변경 후보 ${u.cands}건 검토</button>`:''}${u.src&&(S?.records||[]).some(r=>r.name===u.src)?` <button type="button" class="pill" onclick="pickRec(${jsArg(u.src)})">원문 보기</button>`:''}</div>`).join('')}
     ${UPRES.every(u=>u.ok!==undefined)?`<button class="btn sm" onclick="UPRES=[];render()">지우기</button>`:''}</div>` : '';
   return `<div class="card recadd"><div class="row" style="gap:12px;align-items:stretch;flex-wrap:wrap">
     <div class="drop sm" id="drop" style="flex:1;min-width:260px"><b>자료 넣기: 파일을 끌어다 놓거나 눌러서 고르세요</b><span class="muted">메일(.eml), 회의록·통화·카톡 기록(.txt/.md)을 끌어다 놓으세요. 메일 첨부(Word·PDF·엑셀·CSV)는 내용까지 읽어요.</span><input type="file" id="file" multiple hidden></div>
@@ -1638,7 +1614,7 @@ async function confirmC(i, quiet){
   store.set('gailab_by', who);
   const tasks=[...document.querySelectorAll('.tk'+i+':checked')].map(x=>x.value);
   const r=await api('/api/confirm',{id:c.id, by:who, reason:$('#rs'+i).value, tasks, token:ADM.token});
-  if(!quiet){ toast(r.message); await load(); } return r;
+  if(!quiet){ toast(r.message); await load(); if(typeof navAfterConfirm==='function') navAfterConfirm([r]); } return r;
 }
 // 후보 반려 (이유는 카드 안 칸에, 선택).
 async function reject(i, quiet){
@@ -1673,8 +1649,10 @@ async function revBulk(ok){
   const ids=[...document.querySelectorAll('.cpick:checked')].map(x=>+x.value); if(!ids.length){ toast('후보를 먼저 고르세요', true); return; }
   if(!await uiConfirm(`고른 후보 ${ids.length}건을 ${ok?'변경 확정':'반려'}할까요?${ok?'\n각 카드에서 고른 작업의 기한도 함께 바뀌어요.':''}`)) return;
   let done=0, fail=[];
-  for(const i of ids){ try{ ok ? await confirmC(i, true) : await reject(i, true); done++; }catch(e){ fail.push(S.pending[i]?.title||String(i)); } }
+  const res=[];
+  for(const i of ids){ try{ const r = ok ? await confirmC(i, true) : await reject(i, true); if(r) res.push(r); done++; }catch(e){ fail.push(S.pending[i]?.title||String(i)); } }
   toast(`${done}건 ${ok?'변경 확정':'반려'}했어요${fail.length?` · 실패 ${fail.length}건: ${fail.join(', ')}`:''}`, !!fail.length); await load();
+  if(ok && res.length && typeof navAfterConfirm==='function') navAfterConfirm(res);
 }
 
 // 작업 상태 변경 (변경한 사람 이름이 이력에 남는다).
@@ -1760,7 +1738,7 @@ const taskRow = (t, canAdd, info) => {
   const kids = !!info?.has_kids, k = jsArg(t.id), key = `onkeydown="wbsKeyDown(event,${k},'${'@'}')"`;
   const kd = f => key.replace('@', f);
   const dates = `${t.start?md(t.start)+' ~ ':''}<b>${md(t.due)}</b>${wbsLate(t)?' <span class="flag">기한 지남</span>':''}`;
-  return `<tr class="${wbsLate(t)?'late':''}"><td class="muted nw">${esc(t.id)}</td>
+  return `<tr data-id="${esc(t.id)}" class="${wbsLate(t)?'late':''}"><td class="muted nw">${esc(t.id)}</td>
     <td style="padding-left:${4+((info?.level||1)-1)*18}px">${WBSF==='all'?wbsCaret(info||{id:t.id}, kids):''}${kids?`<b>${esc(t.name)}</b>`:esc(t.name)}${t.decision_ref?` <span class="pill">${esc(t.decision_ref)}</span>`:''}</td>
     ${wbsCell(t,'owner', t.owner?esc(t.owner):'<span class="muted">미정</span>',
       `<input type="text" id="wbsIn" list="ownerList" value="${esc(t.owner||'')}" placeholder="담당 (쉼표로 여러 명)" style="width:130px" ${kd('owner')}> <button class="btn sm pri" onclick="wbsSave(${k},'owner')">저장</button> <button class="btn sm" onclick="wbsEdit(null)">취소</button>`, canAdd)}
@@ -2051,7 +2029,6 @@ function fallbackCopy(t, done){ const a=document.createElement('textarea'); a.va
 
 $('#proj').onchange=()=>{ if(!CHAT.busy) { CHAT={sid:'', msgs:[], busy:false}; if(CHATOPEN) chatPanelRender(); }   // 프로젝트를 바꾸면 대화도 새로 시작 (프로젝트 기록이 섞이지 않게)
   CM=null; CMPR='all'; ADM.data=null; ADM.open={}; load(); if(TAB==='contrib') loadContrib(false); if(TAB==='code') loadCode(); }; $('#today').onchange=load;
-$('#gsearch').addEventListener('keydown', e => { if(e.key==='Enter' && !e.isComposing && e.target.value.trim()){ const q=e.target.value.trim(); e.target.value=''; openChat(); if(chatReady()) sendChat(q); else copyText(`${S?.project||''} ${q}`.trim()); } });
 $('#today').value = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 
 // ---- 처음 화면 (프로젝트 목록): 주간보고의 '프로젝트' 화면과 같은 틀. 상태별로 걸러 보고, 만들기·들어가기·상태 바꾸기·삭제 ----
@@ -2070,6 +2047,7 @@ let LAND = {list:[], loaded:false, readonly:false, sync:false, q:'', creating:fa
 function showLanding(){
   try{ sessionStorage.removeItem('gailab_proj'); }catch(e){}
   $('#landing').classList.add('show'); $('#nav').classList.remove('open'); landingHome();
+  if(typeof navAfterGo==='function') navAfterGo();
 }
 function landingHome(){ drawLanding(); landingList(); }
 async function landingList(){
@@ -2094,18 +2072,22 @@ function drawLanding(){
   const adm = LAND.pending ? `<div class="padm"><b>관리자 비밀번호</b><div class="muted" style="font-size:13px;margin-top:4px">프로젝트 삭제는 관리자만 할 수 있어요. ${jsArg(LAND.pending.name)} 삭제를 계속하려면 이 앱의 관리자 비밀번호를 입력하세요.</div>
       <input type="password" id="landPw" autocomplete="current-password" onkeydown="if(event.key==='Enter') landAdminGo()">
       <div class="row"><button class="btn pri sm" onclick="landAdminGo()">확인하고 삭제</button><button class="btn sm" onclick="LAND.pending=null; drawLanding()">취소</button></div></div>` : '';
-  $('#landing').innerHTML = `<header class="lhead"><img class="company-logo" src="/web/gailab-logo.svg" alt="지아이랩"><span class="ttl">일봄</span><span class="sp"></span>
-      ${u?`<span class="who">${esc(u.name)} · ${esc(teamLine(u))}</span>`:''}
-      ${AUTH.enabled?`<button class="btn sm" onclick="typeof wkHome==='function'?wkHome():openWeekly('nav-projects')" title="이번 주 내 주간보고 쓰기">주간보고 쓰기</button>`:''}
-      ${u?`<button class="iconbtn" title="로그아웃" aria-label="로그아웃" onclick="logout()">${ICON.exit}</button>`:''}</header>
-    <div class="lbody">
-      <div class="page-head"><div><h1>프로젝트</h1><p class="subhead">들어갈 프로젝트를 고르거나 새로 만드세요. 진행 중·중단·완료로 걸러 볼 수 있어요.</p></div>
+  // 홈(3.0.0, docs/ux-navigation-spec-2026-12-14.md 7장): 바로가기 → 오늘 할 일 → 최근 프로젝트·즐겨찾기 → 전체 프로젝트.
+  // 대화창은 접어 두고 「AI에게 요청」을 누르면 #homeChatSlot에 펼친다(automation/chat.js homeDock). 빈 칸들은 navigation.js·chat.js가 채운다.
+  $('#landing').innerHTML = `<div class="lbody">
+      <div class="page-head home-head"><div><h1>${u?esc(u.name)+' 님, ':''}무엇을 할까요?</h1><p class="subhead">자주 하는 일은 아래 바로가기로, 다른 기능은 위쪽 <b>찾기</b>(Ctrl+K)로 찾아요.</p></div></div>
+      <div id="homeQuick" class="hm-quick"></div>
+      <div id="homeChatSlot"></div>
+      <div id="homeToday"></div>
+      <div id="homeRecent"></div>
+      <div class="page-head" id="homeAll"><div><h2>전체 프로젝트</h2><p class="subhead">진행 중·중단·완료로 걸러 보거나 이름으로 찾아요.</p></div>
         <div class="actions">${LAND.readonly?'<span class="badge gray">조회 전용</span>':`<button class="btn pri" onclick="landingCreate()">＋ 새 프로젝트</button>`}</div></div>
       ${create}${adm}
       <div class="toolbar"><div class="tabs">${chips}</div><div class="lsearch">${ICON.search}<input id="landQ" placeholder="프로젝트 검색" aria-label="프로젝트 검색" value="${esc(LAND.q)}" oninput="landSearch(this.value)"></div></div>
       <div id="landList"></div>
     </div>`;
   drawList();
+  if(typeof navHomeDraw==='function') navHomeDraw();   // 바로가기·최근 프로젝트·즐겨찾기
   if(LAND.creating) $('#newName')?.focus(); else if(LAND.pending) $('#landPw')?.focus();
 }
 // 프로젝트 표 (검색어를 칠 때는 표만 다시 그려 입력칸이 그대로 있게).
@@ -2179,12 +2161,16 @@ async function landAdminGo(){
   await landDelete(LAND.pending);
 }
 // 프로젝트에 들어간다: 서버가 폴더·등록을 보충하고, 이 탭에서는 새로고침해도 같은 프로젝트로 돌아오게 기억한다.
-async function enterProject(name){
+// to: 들어간 뒤 열 화면(없으면 현황, false 면 화면은 그대로 두고 데이터만 바꿈).
+async function enterProject(name, to){
   try{ await api('/api/project/enter', {name}); }catch(e){ return false; }
   try{ sessionStorage.setItem('gailab_proj', name); }catch(e){}
   const sel=$('#proj'); sel.innerHTML=`<option value="${esc(name)}">${esc(name)}</option>`; sel.value=name;
-  $('#landing').classList.remove('show'); CM=null; CMPR='all';
-  await load(); go('home'); return true;
+  CM=null; CMPR='all';
+  if(typeof navRemember==='function') navRemember('project', name);   // 홈의 「최근 프로젝트」
+  await load();
+  if($('#proj').value!==name) return false;   // 기다리는 사이 다른 프로젝트를 골랐으면 그쪽이 화면을 맡는다
+  if(to!==false) go(to||'home'); return true;
 }
 
 // ---- 로그인·회원가입: 회사 지아이랩 주간보고 서버의 계정을 같이 씀 (이 앱은 요청을 중계만 함, /wk/api/...) ----
@@ -2214,9 +2200,7 @@ function applyUser(){
   $('#profile').innerHTML = u ? `<div class="avatar">${esc((u.name||'?').slice(0,1))}</div>
     <div class="pt" onclick="go('weekly','nav-account')" title="내 정보 · AI 연결"><b>${esc(u.name)}${u.role==='admin'?' <span class="badge purple">관리자</span>':''}</b><small>${esc(teamLine(u))}</small></div>
     <button class="iconbtn" title="로그아웃" aria-label="로그아웃" onclick="logout()">${ICON.exit}</button>` : '';
-  document.querySelectorAll('.wk-only').forEach(x=>x.hidden = !AUTH.enabled);
-  $('#wkUsers').hidden = !(AUTH.enabled && u?.role==='admin');
-  $('#wkRepLb').textContent = u?.role==='admin' ? '보고서' : '내 보고서';
+  if(typeof navRender==='function') navRender();   // 메뉴는 이 사람 권한(관리자·직원)에 맞춰 다시 그린다
 }
 async function logout(){
   if(!await uiConfirm('로그아웃할까요?')) return;
@@ -2335,6 +2319,7 @@ async function saveWeekly(){
 }
 // 앱 시작: 로그인 확인 → 같은 탭에서 보던 프로젝트가 있으면 바로 들어가고, 없으면 처음 화면.
 async function startApp(){
+  if(typeof navStart==='function' && await navStart()) return;   // 주소(?s=…&p=…)에 적힌 화면으로 (새로고침·링크·뒤로 가기)
   let saved=null; try{ saved=sessionStorage.getItem('gailab_proj'); }catch(e){}
   if(saved && await enterProject(saved)) return;   // 같은 탭에서 새로고침하면 방금 보던 프로젝트로
   showLanding();

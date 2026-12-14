@@ -14,6 +14,8 @@ export function parseRoute(hash) {
  match=path.match(/^\/summary\/([1-9]\d*)$/);
  if(match)return {view:'summary',id:Number(match[1])};
  if(path==='/reporting')return {view:'reporting',week,team:['SI팀','AI개발팀'].includes(q.get('team'))?q.get('team'):'',person:/^[1-9]\d*$/.test(q.get('person')||'')?q.get('person'):''};
+ const code=q.get('code')||'';
+ if(path==='/forms'&&/^[0-9A-Za-z][0-9A-Za-z-]{0,11}$/.test(code))return {view:'forms',code};
  return {view:['/account','/users','/forms'].includes(path)?path.slice(1):'projects'};
 }
 export function createNavigation({win,render,canLeave,onError=()=>{},onBusy=()=>{}}) {

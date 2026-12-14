@@ -75,7 +75,10 @@ def main():
     assert 'data-tab="ask"' not in ui and "\nask(){" not in ui and "go('ask')" not in ui, "질문하기 메뉴·화면 삭제"
     assert 'id="chatFab"' in ui and 'id="chatPanel"' in ui and "function openChat()" in ui and "function toggleChat()" in ui
     assert "body:has(#landing.show) .fab" in ui, "프로젝트 고르기 첫 화면에서는 버튼을 숨김"
-    assert "if(CHATOPEN) chatPanelTop()" in ui and "openChat(); if(chatReady()) sendChat(q)" in ui
+    assert "if(CHATOPEN) chatPanelTop()" in ui
+    # 찾기 창(Ctrl+K)의 「AI에게 묻기」는 대화창을 열고, 연결돼 있으면 바로 보낸다(아니면 입력칸에 넣어 둔다)
+    nav = (ROOT / "navigation.js").read_text(encoding="utf-8")
+    assert "chatReady()&&typeof cxAsk==='function')cxAsk(q)" in nav and "b.value=q" in nav
     print("5) 화면 초기화 OK")
     print("6) 둥근 버튼·대화 패널 OK")
 

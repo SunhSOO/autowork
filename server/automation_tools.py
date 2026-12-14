@@ -188,7 +188,7 @@ def list_documents(ctx,a):
 def list_folder(ctx,a):
     name=ctx.project(a); r=ctx.get('api/folder',p=name); n=a.get('limit') or 40
     row=lambda f:{'file':f['rel'],'type':f['ext'],'date':f['date'],'size':f['size'],'download':ctx.download(name,f['rel'])}
-    out={'project':name,'total':r['total'],'screen':'일봄 화면 왼쪽 메뉴 「자료 폴더」에서 미리보기·내려받기를 할 수 있어요.',
+    out={'project':name,'total':r['total'],'screen':'일봄 화면 왼쪽 메뉴 「자료·문서 › 파일 보관함」에서 미리보기·내려받기를 할 수 있어요.',
          'folders':[{'folder':d['name'],'desc':d['desc'],'count':d['count'],'files':[row(f) for f in d['files'][:n]]} for d in r['folders'] if not a.get('folder') or d['name']==a['folder']]}
     if r['other'] and not a.get('folder'): out['outside_rules']=[row(f) for f in r['other'][:n]]
     return out

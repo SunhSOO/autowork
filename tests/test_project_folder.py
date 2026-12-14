@@ -25,7 +25,7 @@ def test_folder_lists_files_by_storage_folder(env):
     assert sub['sub'] == '메일' and sub['ext'] == 'XLSX'
     assert e.get('/automation/api/folder', params={'p': '없는 프로젝트'}).status_code == 404
     page = a.get('/automation/').text
-    assert 'data-tab="folder"' in page and "'/automation/api/folder?'" in page and 'cxTaskProj' in page
+    assert '"id": "folder"' in page and "'/automation/api/folder?'" in page and 'cxTaskProj' in page
     # 대화로도: 「폴더 시험 프로젝트 폴더에 뭐 있어?」
     b = connect(app, e)
     t = ok(b, 'list_folder', project='폴더 시험', folder='01_수신원본')

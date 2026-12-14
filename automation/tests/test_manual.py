@@ -55,8 +55,12 @@ def main():
     # 4) 메뉴얼이 가리키는 버튼·화면 이름이 실제 화면에 있다 (화면 이름을 바꾸면 메뉴얼도 같이 고치게)
     ui = (ROOT / "gailab_automation" / "server" / "web" / "index.html").read_text(encoding="utf-8")
     for label in ("＋ 작업 추가", "GitHub에서 후보 가져오기", "선택한 항목 등록", "WBS 엑셀 만들기", "초안 만들기", "이 양식으로 저장", "제출본 확정", "단계 이름 편집",
-                  "지금 동기화", "새 대화", "삭제", "자료 넣기", "처리 안 한 후보만", "일정과 업무", "개발 구조", "문서 작성", "연결 설정", "처음 화면"):
+                  "지금 동기화", "새 대화", "삭제", "자료 넣기", "처리 안 한 후보만", "일정과 업무", "개발 구조"):
         assert label in ui, label
+    # 3.0.0부터 메뉴 이름은 기능 목록(server/features.py) 한 곳에 있다. 메뉴얼의 메뉴 이름이 거기 있어야 한다
+    feats = (ROOT.parent / "server" / "features.py").read_text(encoding="utf-8")
+    for label in ("메일·회의 기록", "파일 보관함", "작성한 문서", "변경 검토", "양식 찾기", "회사 연결 설정", "내 PC·AI 연결", "주간보고 작성·제출", "내 일정·업무"):
+        assert f"'label': '{label}'" in feats and f"**{label}**" in text, label
     for label in ("＋ 작업 추가", "GitHub에서 후보 가져오기", "선택한 항목 등록", "WBS 엑셀 만들기", "초안 만들기", "이 양식으로 저장", "제출본 확정", "단계 이름 편집", "지금 동기화"):
         assert label in text, f"메뉴얼에 '{label}' 설명이 있어야 함"
     print("4) 메뉴얼의 화면 이름 OK")

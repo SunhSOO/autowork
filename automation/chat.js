@@ -455,9 +455,12 @@ try{if(localStorage.getItem('gailab-chat-wide'))$('#chatPanel')?.classList.add('
   #landing .lbody .page-head h1{font-size:20px}`;
   document.head.appendChild(st);
 })();
+// 홈의 대화창은 접어 둔다(docs/ux-navigation-spec-2026-12-14.md 7.1): 「AI에게 요청」을 눌렀거나(HOMECHAT) 이어지는 대화가 있을 때만 #homeChatSlot에 펼친다.
+let HOMECHAT=false;
 function homeDock(){
-  const panel=$('#chatPanel'),body=$('#landing .lbody');if(!panel||!body)return;
-  if(panel.parentElement!==body){body.prepend(panel);}
+  const panel=$('#chatPanel'),body=$('#homeChatSlot');if(!panel||!body)return;
+  if(!HOMECHAT&&!CHAT.msgs.length&&!CHAT.busy){if(panel.closest('#landing'))$('#chatFab').before(panel);return;}
+  if(panel.parentElement!==body){body.append(panel);}
   if(!$('#cpProj'))chatPanelRender();else chatPanelTop();
   cxLoadList();cxLoadOptions();
 }
@@ -840,20 +843,7 @@ document.addEventListener('click',e=>{if(!e.target.closest?.('#bellPop,#bell'))b
 document.addEventListener('keydown',e=>{if(e.key==='Escape')bellClose();});
 setInterval(()=>{if(!document.hidden){bellLoad();cxNotices();}},60000);setTimeout(()=>{bellLoad();cxNotices();},3000);
 
-// ---- 왼쪽 위 프로젝트 고르기: 긴 이름이 잘리지 않게 두 줄 단추 + 찾을 수 있는 선택 창 ----
-function pjSync(){const sel=$('#proj'),b=$('#projPick');if(!sel||!b)return;const o=sel.options[sel.selectedIndex];const t=o?o.textContent.trim():'프로젝트 고르기';if(b.textContent!==t){b.textContent=t;b.title=t+' — 눌러서 다른 프로젝트로';}}
-function pjOpen(){
-  const sel=$('#proj');if(!sel)return;let d=$('#pjDlg');if(!d){d=document.createElement('dialog');d.id='pjDlg';d.className='pjdlg';document.body.appendChild(d);}
-  const opts=[...sel.options].filter(o=>o.value);
-  d.innerHTML=`<h3 style="margin:0 0 10px;font-size:16px">프로젝트 고르기</h3><input id="pjQ" placeholder="이름으로 찾기" autocomplete="off"><div class="lst" id="pjL"></div><div style="text-align:right;margin-top:8px"><button class="btn" onclick="$('#pjDlg').close()">닫기</button></div>`;
-  const draw=q=>{$('#pjL').innerHTML=opts.filter(o=>!q||o.textContent.toLowerCase().includes(q.toLowerCase())).map(o=>`<button class="${o.value===sel.value?'on':''}" data-v="${esc(o.value)}">${esc(o.textContent)}</button>`).join('')||'<div class="muted" style="padding:10px">맞는 프로젝트가 없어요.</div>';};
-  draw('');$('#pjQ').oninput=e=>draw(e.target.value);
-  $('#pjQ').onkeydown=e=>{if(e.key==='Enter'){$('#pjL button')?.click();}};
-  $('#pjL').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v==null)return;d.close();if(v!==sel.value){sel.value=v;sel.dispatchEvent(new Event('change'));}pjSync();};
-  d.showModal();$('#pjQ').focus();
-}
-(()=>{const sel=$('#proj');if(!sel||$('#projPick'))return;sel.classList.add('hidden-sel');const b=document.createElement('button');b.id='projPick';b.type='button';b.className='projpick';b.onclick=pjOpen;sel.after(b);
-  sel.addEventListener('change',pjSync);new MutationObserver(pjSync).observe(sel,{childList:true,subtree:true});setInterval(pjSync,1500);pjSync();})();
+// 프로젝트 고르기는 위쪽 「프로젝트 ▾」 한 곳으로 옮겼다(automation/navigation.js navPickProject, 3.0.0).
 
 // ---- 키보드: onclick이 달린 카드·목록(div 등)도 Tab으로 가고 Enter·Space로 누른다 ----
 let KBQ=0;function kbFix(){KBQ=0;document.querySelectorAll('[onclick]:not(button):not(a):not(input):not(select):not(textarea):not(label):not(option):not([tabindex])').forEach(el=>{el.tabIndex=0;if(!el.getAttribute('role'))el.setAttribute('role','button');});}
@@ -876,13 +866,15 @@ let TODAY=null,TODAY_AT=0;
   #landing .cpanel.mini .cx{grid-template-columns:1fr}.cx-minirow{display:flex;flex-wrap:wrap;gap:6px;padding:4px 18px 0;max-width:820px;margin:0 auto;width:100%}
   .cx-minirow button{border:1px solid var(--ln);background:var(--card);border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--tx)}.cx-minirow button:hover{background:var(--row)}
   .cx-minirow .rc{border-style:dashed}`;document.head.appendChild(st);})();
-async function todayLoad(force){if(!force&&TODAY&&Date.now()-TODAY_AT<30000)return TODAY;try{const r=await fetch('/api/today');if(r.ok){TODAY=await r.json();TODAY_AT=Date.now();}}catch(e){}return TODAY;}
+let TODAY_ERR=false;   // 불러오기 실패를 「할 일 없음」으로 보이지 않게 따로 기억한다
+async function todayLoad(force){if(!force&&TODAY&&Date.now()-TODAY_AT<30000)return TODAY;try{const r=await fetch('/api/today');if(r.ok){TODAY=await r.json();TODAY_AT=Date.now();TODAY_ERR=false;}else TODAY_ERR=true;}catch(e){TODAY_ERR=true;}return TODAY;}
 function tdDay(x){const d=new Date(x+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;}
 function pjProg(n){const p=TODAY?.projects?.[n];if(!p||p.progress==null)return '<span class="muted">—</span>';return `<span class="pbar" title="작업 진행률 ${p.progress}%"><i style="width:${p.progress}%"></i></span> <span class="small">${p.progress}%</span>`;}
 function pjDue(n){const p=TODAY?.projects?.[n];if(!p)return '<span class="muted">—</span>';
   return `${p.overdue?`<span class="badge red" title="기한이 지난 작업">지남 ${p.overdue}</span> `:''}${p.next_due?esc(tdDay(p.next_due)):'<span class="muted">—</span>'}${p.pending?` <span class="badge orange" title="검토 대기 변경 후보">검토 ${p.pending}</span>`:''}`;}
 function todayHtml(t){
-  if(!t)return '<div class="tdcard"><h3>오늘 할 일</h3><div class="td-none">불러오는 중이에요.</div></div>';
+  if(!t)return TODAY_ERR?'<div class="tdcard"><h3>오늘 할 일</h3><div class="td-none">오늘 할 일을 불러오지 못했어요. <button class="btn sm" onclick="todayLoad(true).then(todayMount)">다시 시도</button></div></div>'
+    :'<div class="tdcard"><h3>오늘 할 일</h3><div class="td-none">불러오는 중이에요.</div></div>';
   const it=(kind,p,a,b,c='')=>`<button class="td-it" data-k="${kind}" data-p="${esc(p||'')}" data-x="${esc(c)}" onclick="todayGo(this)">${a}<small> · ${esc(b)}</small></button>`;
   const late=t.mine.filter(x=>x.state==='overdue'),soon=t.mine.filter(x=>x.state==='soon');
   const g=[];
@@ -903,11 +895,11 @@ function todayHtml(t){
 async function todayTile(b){
   const k=b.dataset.t,t=TODAY||{};
   const one=k==='review'?Object.entries(t.projects||{}).filter(([,p])=>p.pending):k==='weekly'?[]:[...new Set((t.mine||[]).filter(x=>x.state===(k==='late'?'overdue':'soon')).map(x=>x.project))];
-  if(k==='weekly')return openWeekly('nav-projects');
+  if(k==='weekly')return navOpen('weekly-write');
   if(one.length===1){const p=k==='review'?one[0][0]:one[0];if(typeof enterProject==='function'&&await enterProject(p)===false)return;
     if(k==='review'){REVTAB='wait';go('review');}else{if(typeof wbsFilter==='function')WBSF=k==='late'?'late':'week';go('tasks');}return;}
   // 여러 프로젝트에 걸치면 아래 목록에서 고른다
-  const label={late:'기한 지남',soon:'이번 주 마감',review:'관리자 확인'}[k];const grp=[...document.querySelectorAll('#todayCard .tdgrp')].find(x=>x.querySelector('b')?.textContent===label);
+  const label={late:'기한 지남',soon:'이번 주 마감',review:'관리자 확인'}[k];const grp=[...(b.closest('.tdcard')||document).querySelectorAll('.tdgrp')].find(x=>x.querySelector('b')?.textContent===label);
   if(grp){grp.scrollIntoView({behavior:'smooth',block:'center'});grp.classList.add('flash');setTimeout(()=>grp.classList.remove('flash'),1500);}
 }
 async function todayGo(b){
@@ -918,11 +910,11 @@ async function todayGo(b){
   else if(k==='signup')openWeekly('nav-users');
 }
 function todayMount(){
-  const panel=$('#chatPanel'),body=$('#landing .lbody');if(!body||!$('#landing')?.classList.contains('show'))return;
+  const slot=$('#homeToday');if(!slot||!$('#landing')?.classList.contains('show'))return;
   let box=$('#todayBox');if(!box){box=document.createElement('div');box.id='todayBox';}
-  if(panel&&panel.parentElement===body)panel.after(box);else body.prepend(box);
+  if(box.parentElement!==slot)slot.append(box);
   box.innerHTML=todayHtml(TODAY);
-  todayLoad().then(t=>{if(!t)return;const b=$('#todayBox');if(b)b.innerHTML=todayHtml(t);if(typeof drawList==='function')drawList();});
+  todayLoad().then(t=>{const b=$('#todayBox');if(b)b.innerHTML=todayHtml(t);if(t&&typeof drawList==='function')drawList();if(typeof navHomeDraw==='function')navHomeDraw();});
 }
 // 처음 화면의 대화창: 쓰기 전에는 한 줄 입력칸과 최근 대화·추천 질문만(누르면 펼침).
 let CXEXP=false;
@@ -1135,49 +1127,7 @@ async function undoAction(mi,ai){
   drawChat();try{await load();}catch(e){}
 }
 
-// ---- 위쪽 찾기 칸 (Ctrl+K): 프로젝트·작업·기록·표준양식, 맨 아래 「대표에게 묻기」 ----
-let GS={items:[],on:0,q:'',t:null,seq:0};
-(()=>{const inp=$('#gsearch');if(!inp)return;inp.placeholder='찾기 · 대표 에이전트에게 묻기 (Ctrl+K)';inp.setAttribute('autocomplete','off');inp.setAttribute('aria-label','프로젝트·작업·기록·양식 찾기, 또는 대표 에이전트에게 묻기');
-  const pop=document.createElement('div');pop.id='gsPop';pop.hidden=true;pop.setAttribute('role','listbox');inp.parentElement.appendChild(pop);
-  inp.addEventListener('input',()=>{GS.q=inp.value.trim();clearTimeout(GS.t);if(!GS.q){pop.hidden=true;return;}gsDraw(true);GS.t=setTimeout(gsFetch,180);});
-  inp.addEventListener('focus',()=>{if(inp.value.trim())gsDraw();});
-  inp.addEventListener('blur',()=>setTimeout(()=>{if(!pop.contains(document.activeElement))pop.hidden=true;},150));
-})();
-document.addEventListener('keydown',e=>{
-  if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();const g=$('#gsearch');if(g&&g.offsetParent){g.focus();g.select();}else{openChat();}return;}
-  if(e.target?.id!=='gsearch')return;
-  const all=GS.items.length+1;
-  if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();GS.on=(GS.on+1)%all;gsDraw();}
-  else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();GS.on=(GS.on-1+all)%all;gsDraw();}
-  else if(e.key==='Escape'){$('#gsPop').hidden=true;}
-  else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();gsPick(GS.on);}
-},true);
-async function gsFetch(){
-  const q=GS.q,seq=++GS.seq;if(!q)return;
-  try{const r=await fetch('/api/search?q='+encodeURIComponent(q));if(!r.ok)return;const j=await r.json();if(seq!==GS.seq)return;GS.items=j.items||[];GS.on=GS.items.length?0:GS.items.length;gsDraw();}catch(e){}
-}
-function gsDraw(loading){
-  const pop=$('#gsPop');if(!pop)return;const q=GS.q;if(!q){pop.hidden=true;return;}
-  if(loading&&!GS.items.length)GS.on=0;
-  const H={project:'프로젝트',task:'작업',record:'기록',form:'표준양식'};let last='';
-  const list=GS.items.map((x,i)=>{const h=x.kind!==last?`<div class="gh">${H[x.kind]}</div>`:'';last=x.kind;
-    return `${h}<button type="button" class="gi ${GS.on===i?'on':''}" role="option" aria-selected="${GS.on===i}" onmousedown="event.preventDefault()" onclick="gsPick(${i})"><b>${esc(x.title)}</b><small>${esc(x.sub||'')}</small></button>`;}).join('');
-  const n=GS.items.length;
-  pop.innerHTML=(list||`<div class="none">${loading?'찾는 중…':'찾은 게 없어요.'}</div>`)+`<div class="gh">대표 에이전트</div><button type="button" class="gi ask ${GS.on===n?'on':''}" role="option" aria-selected="${GS.on===n}" onmousedown="event.preventDefault()" onclick="gsPick(${n})"><b>대표 에이전트에게 묻기: “${esc(q)}”</b><small>대화창에서 바로 물어봐요 (Enter)</small></button>`;
-  pop.hidden=false;pop.querySelector('.gi.on')?.scrollIntoView({block:'nearest'});
-}
-async function gsPick(i){
-  const inp=$('#gsearch'),pop=$('#gsPop'),x=GS.items[i],q=GS.q;
-  pop.hidden=true;inp.value='';GS={items:[],on:0,q:'',t:null,seq:GS.seq+1};inp.blur();
-  if(!x){openChat();if(chatReady())cxAsk(q);else{const b=$('#chatQ');if(b){b.value=q;cxGrow(b);}}return;}
-  if(x.kind==='form')return openWeekly('nav-forms');
-  if(x.project&&x.project!==$('#proj').value&&typeof enterProject==='function'&&await enterProject(x.project)===false)return;
-  $('#landing')?.classList.remove('show');
-  if(x.kind==='project')return go('home');
-  if(x.kind==='record')return go('records');
-  if(x.kind==='task'){if(typeof WBSF!=='undefined'&&WBSF!=='all'){WBSF='all';}if(typeof WBSFOLD!=='undefined')WBSFOLD.clear();go('tasks');
-    setTimeout(()=>{const tr=[...document.querySelectorAll('.wbs tr')].find(r=>r.firstElementChild?.textContent.trim()===x.id);if(tr){tr.scrollIntoView({block:'center',behavior:'smooth'});tr.classList.add('flash');}},400);}
-}
+// 찾기(Ctrl+K)는 기능·데이터를 함께 찾는 창으로 automation/navigation.js에 있다(3.0.0).
 
 
 // ==== 전체 품질 (docs/ux-improvement.md 3순위) ====

@@ -67,28 +67,15 @@ go=function(t,wk){
   $('#agWrap').hidden=!mine;
   if(!mine){clearInterval(AGTIMER);return companyGo(t,wk);}
   $('#landing').classList.remove('show');TAB='agents';
-  document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='agents'));
   $('#main').hidden=true;$('#wkWrap').hidden=true;$('#nav').classList.remove('open');
   setTop();agLoad(true);clearInterval(AGTIMER);AGTICK=0;
+  if(typeof navAfterGo==='function')navAfterGo();   // 메뉴 강조·주소
   // 처리 중인 일이 있으면 5초, 없어도 30초마다 확인한다(대화창에서 맡긴 일도 보이게). 화면을 가린 동안은 쉰다.
   AGTIMER=setInterval(()=>{if(TAB!=='agents'||document.hidden)return;AGTICK++;if(agOpen()||AGTICK%6===0)agLoad();},5000);
 };
 const agOpen=()=>!!AG?.tasks?.some(x=>x.status==='waiting'||x.status==='running');
 setInterval(()=>{if(TAB!=='agents'&&!document.hidden&&typeof CHATOPEN!=='undefined'&&CHATOPEN&&agOpen())agLoad();},8000);
-const companySetTop=setTop;
-setTop=function(mode){
-  const day=$('#today')?.closest('label');if(day)day.style.display=TAB==='agents'?'none':'';
-  if(TAB!=='agents')return companySetTop(mode);
-  $('#tcrumb').innerHTML='<strong>에이전트 오피스</strong>';$('#tmode').hidden=true;
-};
-// 메뉴: 「팀과 AI」 묶음 맨 위(프로젝트 메뉴 바로 아래라 화면 밖으로 밀리지 않는다).
-(()=>{
-  if(document.querySelector('#nav button[data-tab="agents"]'))return;
-  const home=document.querySelector('#nav button[data-wk="nav-reporting"]')||document.querySelector('#nav #navTeam')||document.querySelector('#nav button[data-tab="home"]');if(!home)return;
-  const b=document.createElement('button');b.dataset.tab='agents';b.title='대표 에이전트에게 일을 맡기고, 분야별 팀을 꾸려요';
-  b.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><span class="lb">에이전트 오피스</span><span class="cnt" id="agNavBadge" style="background:var(--ac)" hidden></span>';
-  b.onclick=()=>go('agents');home.after(b);
-})();
+// 위쪽 제목(「AI 도우미 › 맡긴 일」 등)과 메뉴 자리는 automation/navigation.js의 기능 목록이 정한다(3.0.0).
 // fresh: 화면 전체를 다시 그린다. 주기 확인은 「맡긴 일」 표만 바꿔 입력 중인 칸·커서를 건드리지 않는다.
 async function agLoad(fresh){
   const before=new Map((AG?.tasks||[]).map(x=>[x.id,x.status]));

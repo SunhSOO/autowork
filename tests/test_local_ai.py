@@ -111,7 +111,7 @@ def test_weekdays_in_answers_follow_the_calendar():
 def test_manual_endpoint_serves_the_manual_to_signed_in_users(env):
     app, a, *_ = env
     t = a.get('/api/manual').json()['text']
-    assert '## ' in t and '받은 자료함' in t and '발주처 양식' in t
+    assert '## ' in t and '메일·회의 기록' in t and '발주처 양식' in t
     from test_app import client
     assert client(app).get('/api/manual').status_code == 401
 

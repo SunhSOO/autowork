@@ -56,7 +56,19 @@ def _forms():
         return []
 
 
-def search(runtime, q, hide=frozenset()):
+def _rank(item, q):
+    """정확 3 → 이름 앞부분 2(작업은 번호를 뺀 이름도 본다) → 부분 1 (docs/ux-navigation-spec-2026-12-14.md 6.2)."""
+    title = str(item.get('title') or '').lower()
+    names = {title}
+    if item['kind'] == 'task' and ' ' in title: names.add(title.split(' ', 1)[1])
+    if item['kind'] == 'form' and ' ' in title: names.add(title.split(' ', 1)[1])
+    if q in names: return 3
+    if any(n.startswith(q) for n in names): return 2
+    return 1
+
+
+def search(runtime, q, hide=frozenset(), project=''):
+    """종류마다 이름이 더 잘 맞는 것 → 지금 보고 있는 프로젝트 것 → 원래 순서로 PER_KIND개."""
     q = ' '.join(str(q or '').split()).lower()
     if not q: return []
     key = str(getattr(runtime, 'root', ''))
@@ -66,21 +78,25 @@ def search(runtime, q, hide=frozenset()):
             hit = _CACHE[key] = {'rows': _index(runtime) + _forms(), 'at': time.time()}
         rows = hit['rows']
     words = q.split()
-    out, count = [], {}
-    for kind, text, item in rows:
+    found = []
+    for i, (kind, text, item) in enumerate(rows):
         low = text.lower()
         if not all(w in low for w in words): continue
         if kind == 'record' and (item.get('project'), item.get('id')) in hide: continue   # 직원에게 관리자 메일함 메일은 보이지 않는다
-        if count.get(kind, 0) >= PER_KIND: continue
-        count[kind] = count.get(kind, 0) + 1; out.append(item)
+        found.append((-_rank(item, q), 0 if project and item.get('project') == project else 1, i, item))
     order = {'project': 0, 'task': 1, 'record': 2, 'form': 3}
-    return sorted(out, key=lambda x: order[x['kind']])
+    out, count = [], {}
+    for *_, item in sorted(found, key=lambda x: x[:3]):
+        k = item['kind']
+        if count.get(k, 0) >= PER_KIND: continue
+        count[k] = count.get(k, 0) + 1; out.append(item)
+    return sorted(out, key=lambda x: order[x['kind']])   # 안정 정렬이라 종류 안의 순위는 그대로
 
 
 def mount_search(app, db_path):
     @app.get('/api/search')
-    def find(q: str, request: Request):
+    def find(q: str, request: Request, p: str = ''):
         with connection(db_path) as c:
             u = authenticate(c, request)
         from .mail_privacy import search_hidden
-        return {'items': search(getattr(app.state, 'automation', None), q[:100], search_hidden(db_path, u))}
+        return {'items': search(getattr(app.state, 'automation', None), q[:100], search_hidden(db_path, u), p[:200])}

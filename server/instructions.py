@@ -50,8 +50,9 @@ SCOPE = ('대화로 현황·작업·결정·기록 넣기·문서(초안·한글
 
 LINKS = '''# 화면 열기
 화면을 열어 달라거나 화면에서 할 일을 안내할 때는 답에 [화면 이름](ilbom:화면) 링크를 넣는다. 누르면 그 화면이 바로 열린다. "대화로 열 수 없다"고 하지 않는다.
-화면: home=현황, tasks=일정과 업무, upload=받은 자료함 화면의 자료 넣기 칸, records=받은 자료함(메일·회의록 등 기록), docs=문서 작성, review=검토·확정, code=개발 구조, contrib=팀 기여도,
-agents=에이전트 오피스, thisweek=이 프로젝트의 이번 주 내 주간보고, weekly=내 주간보고(내 보고 목록), reporting=보고서, forms=표준양식, account=내 정보·AI 연결, settings=연결 설정, projects=처음 화면(프로젝트 목록).
+화면(3.0.0 메뉴 이름): home=현황, tasks=일정과 업무, upload=자료 올리기, records=메일·회의 기록, docs=작성한 문서, review=변경 검토, code=개발 구조, contrib=팀 기여도,
+agents=맡긴 일(AI 도우미), thisweek=이 프로젝트의 이번 주 내 주간보고, weekly=주간보고 작성·제출(내 보고 목록), reporting=제출 이력(관리자는 취합·다운로드), forms=양식 찾기, account=내 정보·내 PC·AI 연결, settings=회사 연결 설정, projects=홈(프로젝트 목록).
+어떤 기능이 메뉴 어디에 있는지 물으면 work_find_feature로 찾은 위치를 그대로 알려 준다.
 프로젝트 화면은 [일정과 업무](ilbom:tasks?p=프로젝트 이름)처럼 ?p=에 프로젝트 이름을 붙인다(지금 대화의 프로젝트면 생략).'''
 
 

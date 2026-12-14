@@ -64,3 +64,6 @@ details.row-menu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30
 .pc-stage{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.pc-stage .muted{margin-left:6px}
 .pc-sum{margin:10px 0 6px}.pc-update details summary{cursor:pointer;font-size:13px}.pc-update details .table-wrap{margin-top:8px}
 .pc-auto{display:flex;align-items:flex-start;gap:8px;margin:10px 0;line-height:1.6;cursor:pointer}.pc-auto input{margin-top:5px}
+
+/* 일봄 찾기(Ctrl+K)에서 고른 양식 줄 (3.0.0) */
+tr.found td{background:#efecf6}tr.found:focus{outline:2px solid #57458a;outline-offset:-2px}

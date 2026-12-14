@@ -11,35 +11,39 @@ window.fetch=(input,options={})=>{
 // 주간보고는 일봄 왼쪽 메뉴의 하위 메뉴로, 회사 주간보고 화면을 이 안에 띄운다(자체 메뉴는 숨김).
 const WK_ROUTE={'nav-projects':'projects','nav-reporting':'reporting','nav-forms':'forms','nav-users':'users','nav-account':'account'};
 const WK_VIEW={projects:'nav-projects',project:'nav-projects',summary:'nav-projects',reporting:'nav-reporting',forms:'nav-forms',users:'nav-users',account:'nav-account'};
-WKNAME['nav-forms']='표준양식';
-(()=>{
-  const report=document.querySelector('#nav button[data-wk="nav-reporting"]');
-  if(!report||document.querySelector('#nav button[data-wk="nav-forms"]'))return;
-  const forms=report.cloneNode(true);forms.dataset.wk='nav-forms';forms.querySelector('.lb').removeAttribute('id');forms.querySelector('.lb').textContent='표준양식';
-  forms.querySelector('svg').innerHTML='<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
-  forms.onclick=()=>{pfRoleDefault();go('weekly','nav-forms');};(document.querySelector('#nav #navCompany')||report).after(forms);
-})();
+WKNAME['nav-forms']='양식 찾기';WKNAME['nav-todo']='주간보고 작성·제출';   // 메뉴는 automation/navigation.js가 기능 목록으로 그린다
 let WKDEEP=false,WKPROJ=null,WKSYNC=false;
 // 주간보고 프로젝트 가운데 이 일봄 프로젝트와 이어진 것(내가 참여 중이고 진행 중)을 찾는다. 없으면 한 번 새로 받아 다시 찾는다.
+// 못 찾은 이유를 나눠 알려 준다(docs/ux-navigation-spec-2026-12-14.md 5.2): fail 조회 실패 · none 이어진 보고 프로젝트 없음 · member 참여하지 않음.
+// 조회 실패를 참여 권한 부족으로 단정하지 않는다.
+let WKWHY='';
 async function wkProjectFor(name){
-  if(!name)return null;
-  const find=()=>(Array.isArray(WKPROJ)?WKPROJ:[]).find(x=>(x.ilbom_project||x.name)===name&&x.is_member&&x.status==='active');
-  try{if(!WKPROJ||!find())WKPROJ=await (await fetch('/api/projects')).json();}catch(e){return null}
-  const p=find();return p?p.id:null;
+  WKWHY='';if(!name){WKWHY='none';return null;}
+  const all=()=>(Array.isArray(WKPROJ)?WKPROJ:[]).filter(x=>(x.ilbom_project||x.name)===name&&x.status==='active');
+  const find=()=>all().find(x=>x.is_member);
+  try{if(!WKPROJ||!find()){const r=await fetch('/api/projects');if(!r.ok)throw new Error(String(r.status));const j=await r.json();if(!Array.isArray(j))throw new Error('형식');WKPROJ=j;}}
+  catch(e){WKWHY='fail';return null}
+  const p=find();if(p)return p.id;
+  WKWHY=all().length?'member':'none';return null;
 }
 // 프로젝트 안 「이번 주 보고」에 이어진 주간보고가 없을 때 안내
 function wkNone(show,name){
   const box=$('#wkNone');box.hidden=!show;$('#wkHost').hidden=show;if(!show)return;
-  if(!name){box.innerHTML=wkTodoHtml();if(typeof todayLoad==='function')todayLoad(true).then(()=>{if(!box.hidden&&!$('#proj').value)box.innerHTML=wkTodoHtml();});return;}
-  box.innerHTML=name
-    ?`<h2>이번 주 보고</h2><p>「${esc(name)}」와 이어진 주간보고 프로젝트가 없거나, 내가 그 프로젝트의 참여자가 아니에요.</p><p class="muted">관리자에게 주간보고 프로젝트에 넣어 달라고 하거나, 주간보고 작성 목록에서 쓸 프로젝트를 고르세요.</p><p><button class="btn pri" onclick="go('weekly','nav-projects')">주간보고 작성 목록</button></p>`
-    :wkTodoHtml();
+  if(!name){box.innerHTML=wkTodoHtml();return;}
+  const why={fail:['주간보고 목록을 불러오지 못했어요.','잠시 뒤 다시 시도해 주세요. 계속되면 관리자에게 알려 주세요.',`<button class="btn pri" onclick="wkNav('nav-thisweek')">다시 시도</button>`],
+    member:[`「${esc(name)}」 주간보고에 내가 참여자로 들어 있지 않아요.`,'관리자에게 이 프로젝트의 주간보고 참여자로 넣어 달라고 하세요.',''],
+    none:[`「${esc(name)}」와 이어진 주간보고 프로젝트가 아직 없어요.`,'관리자가 주간보고 프로젝트를 만들면(같은 이름) 여기서 바로 써요.','']}[WKWHY||'none'];
+  box.innerHTML=`<h2>이번 주 보고</h2><p>${why[0]}</p><p class="muted">${why[1]}</p><p>${why[2]} <button class="btn${why[2]?'':' pri'}" onclick="navOpen('weekly-write')">이번 주 내 보고 목록</button></p>`;
 }
 // 프로젝트를 고르지 않고 「이번 주 보고」를 눌렀을 때: 이번 주 아직 안 낸 내 보고를 바로 열 수 있게 보여 준다.
-function wkTodoHtml(){   // .wk-todo 단추들은 한 줄씩
-  const ws=(typeof TODAY==='object'&&TODAY&&TODAY.weekly)||[];
-  return `<h2>이번 주 보고</h2>${ws.length?`<p>이번 주 아직 제출하지 않은 내 보고예요. 누르면 바로 써요.</p><div class="wk-todo">${ws.map(x=>`<button class="btn" onclick="wkOpenReport(${+x.project_id},${JSON.stringify(x.ilbom||x.project).replace(/"/g,'&quot;')})">${esc(x.project)} <small class="muted">· ${esc(x.state)}</small></button>`).join('')}</div>`
-    :`<p>이번 주에 쓸 보고가 없어요(모두 제출했거나 참여한 주간보고 프로젝트가 없어요).</p>`}<p><button class="btn" onclick="go('weekly','nav-projects')">주간보고 프로젝트 목록</button></p>`;
+function wkTodoHtml(){   // .wk-todo 단추들은 한 줄씩. 불러오는 중·실패·모두 제출을 나눠 보여 준다
+  const t=(typeof TODAY==='object'&&TODAY)||null,ws=t?.weekly||[];
+  const hist=`<button class="btn" onclick="navOpen(navAdmin()?'weekly-collect':'weekly-history')">${navAdmin()?'취합·다운로드':'제출 이력'}</button>`;
+  if(!t)return typeof TODAY_ERR!=='undefined'&&TODAY_ERR
+    ?`<h2>주간보고 작성·제출</h2><p>이번 주 보고 목록을 불러오지 못했어요.</p><p><button class="btn pri" onclick="todayLoad(true).then(()=>wkNone(true,''))">다시 시도</button> <button class="btn" onclick="go('weekly','nav-projects')">주간보고 프로젝트 목록</button></p>`
+    :`<h2>주간보고 작성·제출</h2><p class="muted">이번 주 보고를 불러오는 중이에요.</p>`;
+  return `<h2>주간보고 작성·제출</h2>${ws.length?`<p>이번 주 아직 제출하지 않은 내 보고예요. 누르면 바로 써요.</p><div class="wk-todo">${ws.map(x=>`<button class="btn" onclick="wkOpenReport(${+x.project_id},${JSON.stringify(x.ilbom||x.project).replace(/"/g,'&quot;')})">${esc(x.project)} <small class="muted">· ${esc(x.state)}</small></button>`).join('')}</div>`
+    :`<p><b>이번 주 보고를 모두 제출했어요.</b> 참여한 주간보고 프로젝트가 없어도 여기에 아무것도 없어요.</p>`}<p>${hist} <button class="btn" onclick="go('weekly','nav-projects')">주간보고 프로젝트 목록</button></p>`;
 }
 // 주간보고 바로 쓰기: 주간보고 프로젝트 번호로 이번 주 내 보고를 연다. 이어진 일봄 프로젝트가 있으면 그 프로젝트의 「이번 주 보고」로(왼쪽 메뉴도 그 프로젝트로).
 async function wkOpenReport(id,ilbom){
@@ -47,15 +51,16 @@ async function wkOpenReport(id,ilbom){
   if(ilbom&&known.includes(ilbom)&&await enterProject(ilbom)!==false){go('weekly','nav-thisweek');return;}
   $('#landing').classList.remove('show');WKDEEP=true;go('weekly','nav-projects');wkNone(false);wkGo('#/project/'+id+'/report');
 }
-// 첫 화면 「주간보고」 단추: 이번 주 쓸 보고가 하나면 그 보고로 바로, 여럿이면 목록(맨 위에 이번 주 내 보고 단추가 있다).
-function wkHome(){
-  const ws=(typeof TODAY==='object'&&TODAY&&TODAY.weekly)||[];
+// 「주간보고 작성·제출」: 이번 주 쓸 보고가 하나면 그 보고로 바로, 여럿이면 상태·프로젝트별 목록, 모두 냈으면 「제출 완료」와 이력. 새 보고를 저절로 만들지 않는다.
+async function wkHome(){
+  const t=await todayLoad(true),ws=t?.weekly||[];
   if(ws.length===1)return wkOpenReport(+ws[0].project_id,ws[0].ilbom||ws[0].project);
-  openWeekly('nav-projects');
+  openWeekly('nav-todo');
 }
 const WK_HASH={'nav-projects':'#/projects','nav-reporting':'#/reporting','nav-forms':'#/forms','nav-users':'#/users','nav-account':'#/account'};
 wkNav=function(action){
   if(WKDEEP){WKDEEP=false;return;}
+  if(action==='nav-todo'){wkNone(true,'');if(!TODAY)todayLoad(true).then(()=>{if(TAB==='weekly'&&WKVIEW==='nav-todo')wkNone(true,'');});return;}
   if(action==='nav-thisweek'){
     const name=$('#proj').value;
     wkProjectFor(name).then(id=>{
@@ -72,7 +77,7 @@ function wkOnView(d){
   const want=d.ilbom;
   if(want&&$('#proj').value!==want&&[...$('#proj').options].some(o=>o.value===want)){WKSYNC=true;$('#proj').value=want;$('#proj').dispatchEvent(new Event('change'));WKSYNC=false;}
   if(action==='nav-projects'&&d.weeknoteView==='project'&&WKVIEW==='nav-thisweek'&&want&&want===$('#proj').value)action='nav-thisweek';
-  WKVIEW=action;document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==='weekly'&&b.dataset.wk===action));setTop();
+  WKVIEW=action;setTop();if(typeof navAfterWeekly==='function')navAfterWeekly(d.route||'');   // 메뉴 강조·주소(뒤로 가기)를 주간보고 안 화면에 맞춘다
 }
 // 보고 화면의 「일봄 대화창에서 쓰기」: 그 프로젝트로 새 대화를 열고 요청을 넣어 둔다(보내기는 사람이).
 function wkOnChat(w){
@@ -86,13 +91,13 @@ wkFromApp=function(d){
   if(d.weeknoteView)return wkOnView(d);
   if(d.weeknoteChat)return wkOnChat(d.weeknoteChat);
   if(d.weeknoteFormWrite)return pfWrite(String(d.weeknoteFormWrite.code||''),String(d.weeknoteFormWrite.title||''));
+  if(d.weeknoteSubmitted&&typeof navAfterSubmit==='function')return navAfterSubmit(d.weeknoteSubmitted);   // 제출 성공 뒤에만 온다
 };
 // 「이번 주 보고」를 보는 중에 왼쪽 프로젝트를 바꾸면 그 프로젝트의 보고로 옮긴다
 $('#proj').addEventListener('change',()=>{if(!WKSYNC&&TAB==='weekly'&&WKVIEW==='nav-thisweek')wkNav('nav-thisweek');});
-// 제목 줄: 「이번 주 보고」는 프로젝트 이름 › 이번 주 보고
-{const st=setTop;setTop=function(m){st(m);if(TAB==='weekly'&&WKVIEW==='nav-thisweek')$('#tcrumb').innerHTML=`<span>${esc(S?.title||S?.project||$('#proj').value||'')}</span><span>›</span><strong>이번 주 보고</strong>`;};}
 // 주간보고 주소(#/project/7/report 등)로 들어오면 그 화면을 주간보고 메뉴 안에 바로 연다.
-const WK_START=new URLSearchParams(location.search).get('wk');
+// ?s=가 있으면 3.0.0의 화면 주소다 → navigation.js navStart가 화면·주간보고 위치를 함께 되살린다(여기서는 옛 ?wk= 링크만)
+const WK_START=new URLSearchParams(location.search).has('s')?null:new URLSearchParams(location.search).get('wk');
 const companyStartApp=startApp;
 startApp=async function(){
   if(WK_START&&/^#\/[A-Za-z0-9\/?=&%._-]*$/.test(WK_START)){
