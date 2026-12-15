@@ -28,13 +28,14 @@ TOOLS={}
 # local_files: 직원 PC의 파일 경로를 받는 인자 이름. 연결 프로그램이 그 경로의 파일을 읽어 {name,data}로 바꿔 보낸다.
 # ui: 대화창에 그릴 화면(MCP Apps 의 ui:// 자원). app_only: 그 화면만 부르는 도구라 Claude 에게는 알리지 않는다.
 # local_save: 받기 링크를 받는 인자 이름. 연결 프로그램이 그 링크의 파일을 직원 PC의 다운로드 폴더에 저장한다.
-def tool(name,description,properties=None,required=(),write=False,admin=False,local_files=None,ui=None,app_only=False,local_save=None):
+# lead: 관리자와 대표(server/roles.py)만 — 회사 전체를 보는 도구.
+def tool(name,description,properties=None,required=(),write=False,admin=False,local_files=None,ui=None,app_only=False,local_save=None,lead=False):
     def register(handler):
         meta={'ui':{'resourceUri':ui,**({'visibility':['app']} if app_only else {})}} if ui else None
         TOOLS[name]={'name':name,'description':('관리자 전용. ' if admin else '')+description,
             'inputSchema':{'type':'object','properties':properties or {},'required':list(required),'additionalProperties':False},
             'annotations':{'readOnlyHint':not write,'destructiveHint':False,'openWorldHint':False},
-            'handler':handler,'write':write,'admin':admin,'localFiles':local_files,'localSave':local_save,'_meta':meta}
+            'handler':handler,'write':write,'admin':admin,'lead':lead,'localFiles':local_files,'localSave':local_save,'_meta':meta}
         return handler
     return register
 
@@ -443,6 +444,7 @@ def listing(runtime,user):
     out=[]
     for spec in TOOLS.values():
         if spec['admin'] and user['role']!='admin': continue
+        if spec['lead'] and user['role'] not in ('admin','ceo'): continue
         if spec['name'] in HIDDEN: continue   # 일봄에서 뺀 기능: 도구 목록(대화창·Claude·Codex 연결)에 내보내지 않는다
         item=copy.deepcopy(pick(spec,'name','description','inputSchema','annotations'))
         if spec['_meta']: item['_meta']=copy.deepcopy(spec['_meta'])
@@ -465,6 +467,7 @@ def call(runtime,name,args,user,base,services=None):
     spec=TOOLS.get(name)
     if not spec: raise HTTPException(404,'지원하지 않는 연결 기능입니다.')
     if spec['admin'] and user['role']!='admin': raise HTTPException(403,'관리자만 사용할 수 있습니다.')
+    if spec['lead'] and user['role'] not in ('admin','ceo'): raise HTTPException(403,'대표와 관리자만 사용할 수 있습니다.')
     schema=spec['inputSchema']
     if spec['localFiles']:
         # 경로 글자가 그대로 왔다면 파일을 읽어 보내지 못하는 예전 연결 프로그램이다.

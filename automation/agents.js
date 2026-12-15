@@ -251,7 +251,7 @@ async function agRetry(id){const t=await ag('/tasks/'+id);agOpenChat(t.request||
 async function agResult(id){const t=await ag('/tasks/'+id);const ov=document.createElement('div');ov.className='ag-ov';
   ov.innerHTML=`<div class="ag-box" style="width:min(760px,94vw)"><h3>#${t.id} ${esc(t.title)}</h3><div class="muted" style="font-size:12.5px;margin-bottom:10px">${esc(t.agent_id===AG?.lead?.id?'대표 에이전트':t.agent)} · ${esc(t.project||'')} · ${esc(t.status_label)}</div>${!t.result&&agWhy(t)?`<div class="ag-why">${esc(agWhy(t))}</div>`:''}
   <details style="margin-bottom:10px"><summary class="muted" style="cursor:pointer;font-size:12.5px">맡긴 내용</summary><div class="ag-res" style="margin-top:6px">${esc(t.request)}</div></details>
-  <div class="ag-res msg a" style="white-space:normal">${t.result?(typeof chatMd==='function'?chatMd(t.result):esc(t.result)):'(아직 결과가 없어요)'}</div>
+  <div class="ag-res cv-md" style="white-space:normal;max-height:60vh;overflow:auto">${t.result?(typeof cxRender==='function'?cxRender(t.result):esc(t.result)):'(아직 결과가 없어요)'}</div>
   <div class="ft">${t.status==='waiting'?`<button class="btn warn" data-cancel>취소</button>`:''}${t.status==='error'||t.status==='canceled'?`<button class="btn" data-retry>다시 맡기기</button>`:''}${t.result?'<button class="btn" data-copy>결과 복사</button><button class="btn" data-chat title="이 결과를 대화창에 붙여 이어서 물어봐요">대화로 이어 가기</button>':''}<button class="btn pri" data-x>닫기</button></div></div>`;
   ov.querySelector('[data-cancel]')?.addEventListener('click',()=>{ov.remove();agCancel(t.id);});
   ov.querySelector('[data-retry]')?.addEventListener('click',()=>{ov.remove();agRetry(t.id);});

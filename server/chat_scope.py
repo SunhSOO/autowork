@@ -19,7 +19,9 @@ from . import automation_tools
 
 WEEKLY = json.loads(Path(__file__).with_name('weekly_tools.json').read_text(encoding='utf-8'))
 PREFIX = 'report_'
-WEEKLY_ADMIN = {'get_project_reports', 'create_summary', 'save_summary'}
+WEEKLY_ADMIN = {'create_summary', 'save_summary'}
+# 제출된 보고 원문 읽기는 관리자와 대표(server/roles.py)
+WEEKLY_LEAD = {'get_project_reports'}
 # 웹 요청 번호로 시작하는 작성 요청은 연결 대화 전용이다.
 WEEKLY_SKIP = {'get_writing_request'}
 # 대화창에서 빼는 업무 도구: 실행 카드(propose_action)·팀 도구(team_*)가 대신하는 것, PC 파일 경로·PC 저장·첨부 화면 전용인 것.
@@ -31,7 +33,7 @@ _NAMES = re.compile(r'(?<![A-Za-z_])(' + '|'.join(sorted((t['name'] for t in WEE
 def _weekly(user):
     out = []
     for t in WEEKLY:
-        if t['name'] in WEEKLY_SKIP or (t['name'] in WEEKLY_ADMIN and user['role'] != 'admin'):
+        if t['name'] in WEEKLY_SKIP or (t['name'] in WEEKLY_ADMIN and user['role'] != 'admin') or (t['name'] in WEEKLY_LEAD and user['role'] not in ('admin', 'ceo')):
             continue
         item = copy.deepcopy(t)
         item['name'] = PREFIX + t['name']
@@ -110,7 +112,7 @@ LABELS = {
     'work_get_note': '원문 노트', 'work_list_records': '회의록·메일 기록', 'work_list_documents': '문서 목록', 'work_list_folder': '자료 폴더', 'work_get_manual': '사용 방법',
     'work_list_projects': '프로젝트', 'propose_action': '실행 준비', 'work_task_action': '작업 바꾸기', 'work_add_task_note': '작업 메모 기록',
     'work_save_document': '문서 초안 등록', 'work_draft_report': '보고서 초안 작성',
-    'work_form_outline': '양식 구조 보기', 'work_form_write': '양식에 맞춰 쓰기', 'work_read_file': '파일 읽기', 'work_company_info': '회사 정보', 'work_find_feature': '기능 찾기', 'work_company_info_save': '회사 정보 저장',
+    'work_form_outline': '양식 구조 보기', 'work_form_write': '양식에 맞춰 쓰기', 'work_read_file': '파일 읽기', 'work_company_info': '회사 정보', 'work_find_feature': '기능 찾기', 'work_company_info_save': '회사 정보 저장', 'work_company_board': '회사 전체 현황',
     'work_export_hwpx': '한글 파일 만들기', 'work_submit_document': '제출본 확정', 'work_make_wbs_excel': 'WBS 엑셀 만들기',
     'work_review_change': '변경 후보 확정·반려', 'work_add_record': '기록 넣기', 'work_attach_files': '자료 올리기 링크',
     'work_show_calendar': '일정 달력', 'work_list_forms': '표준양식', 'work_weekly_standard_hwpx': '주간보고 한글 파일',

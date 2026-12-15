@@ -2082,6 +2082,7 @@ function drawLanding(){
   // 대화창은 접어 두고 「AI에게 요청」을 누르면 #homeChatSlot에 펼친다(automation/chat.js homeDock). 빈 칸들은 navigation.js·chat.js가 채운다.
   $('#landing').innerHTML = `<div class="lbody">
       <div class="page-head home-head"><div><h1>${u?esc(u.name)+' 님, ':''}무엇을 할까요?</h1><p class="subhead">자주 하는 일은 아래 바로가기로, 다른 기능은 위쪽 <b>찾기</b>(Ctrl+K)로 찾아요.</p></div></div>
+      <div id="homeBoard"></div>
       <div id="homeQuick" class="hm-quick"></div>
       <div id="homeChatSlot"></div>
       <div id="homeToday"></div>
@@ -2204,7 +2205,7 @@ function applyUser(){
   const u = AUTH.user;
   if(u){ MYNAME = u.name; store.set('gailab_by', u.name); try{ localStorage.setItem('gailab-name', u.name); }catch(e){} }
   $('#profile').innerHTML = u ? `<div class="avatar">${esc((u.name||'?').slice(0,1))}</div>
-    <div class="pt" onclick="go('weekly','nav-account')" title="내 정보 · AI 연결"><b>${esc(u.name)}${u.role==='admin'?' <span class="badge purple">관리자</span>':''}</b><small>${esc(teamLine(u))}</small></div>
+    <div class="pt" onclick="go('weekly','nav-account')" title="내 정보 · AI 연결"><b>${esc(u.name)}${u.role==='admin'?' <span class="badge purple">관리자</span>':u.role==='ceo'?' <span class="badge green">대표</span>':''}</b><small>${esc(teamLine(u))}</small></div>
     <button class="iconbtn" title="로그아웃" aria-label="로그아웃" onclick="logout()">${ICON.exit}</button>` : '';
   if(typeof navRender==='function') navRender();   // 메뉴는 이 사람 권한(관리자·직원)에 맞춰 다시 그린다
 }

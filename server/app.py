@@ -13,6 +13,7 @@ from html import escape
 from fastapi.staticfiles import StaticFiles
 from .db import initialize,connection,next_id
 from .security import authenticate,admin,public_user,hasher,check_password,new_session,revoke,digest
+from .roles import sees_all, ASSIGNABLE as ROLE_ASSIGNABLE
 from .reports import *
 from .excel import export_workbook
 from . import agents, pc_device
@@ -21,6 +22,7 @@ from .reporting import reporting_data, export_reporting, set_visibility
 from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSION, connector_outdated
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
 from . import automation_tools, chat_tools, chat_links, form_tools, person_orders, company_info, connector_update, features   # features: 기능 목록·work_find_feature 등록
+from . import company_board   # 회사 전체 현황(대표·관리자) — work_company_board 등록
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
@@ -257,6 +259,20 @@ def create_app(db_path=None):
         c.execute('UPDATE users SET active=?,pending=0 WHERE id=?',(int(body['active']),uid))   # 활성화 = 가입 승인
         if not body['active']: revoke(c,uid)
         audit(c,u,'user_active_changed',uid); return {'ok':True}
+    # 대표 지정·해제(server/roles.py): 대표는 모든 프로젝트를 보지만 관리 기능은 없다. 관리자 계정의 역할은 여기서 바꾸지 않는다.
+    @app.put('/api/users/{uid}/role')
+    def set_user_role(uid:int,body:dict,u=Depends(user),c=Depends(db)):
+        admin(u)
+        r=body.get('role')
+        if r not in ROLE_ASSIGNABLE: raise HTTPException(422,'대표 또는 직원을 선택해 주세요.')
+        row=c.execute('SELECT id,name,role,pending FROM users WHERE id=?',(uid,)).fetchone()
+        if not row: raise HTTPException(404,'직원을 찾을 수 없어요.')
+        if row['role']=='admin': raise HTTPException(409,'관리자 계정의 권한은 여기서 바꾸지 않아요.')
+        if row['pending']: raise HTTPException(409,'가입 승인을 먼저 해 주세요.')
+        if row['role']!=r:
+            c.execute('UPDATE users SET role=? WHERE id=?',(r,uid))
+            audit(c,u,'user_role_changed',json.dumps({'user_id':uid,'role':r}))
+        return {'ok':True,'role':r,'message':f"{row['name']}님을 {'대표로' if r=='ceo' else '직원으로'} 바꿨어요."+(' 모든 프로젝트의 보고와 현황을 볼 수 있어요.' if r=='ceo' else '')}
     # 계정 삭제: 비활성화와 달리 계정과 그 직원의 보고·수정 이력·연결·작성 요청·프로젝트 참여를 모두 지운다.
     # 같은 아이디로 다시 가입할 수 있다. 확정된 종합보고 안의 사본과 관리자 작업 기록(audit)은 남는다.
     @app.delete('/api/users/{uid}')
@@ -454,7 +470,7 @@ def create_app(db_path=None):
     @app.get('/api/reporting/export')
     def reporting_export(week:str,team:str='',user_id:int|None=None,format:str='both',u=Depends(user),c=Depends(db)):
         if format not in ['individual','integrated','both','pdf']: raise HTTPException(422,'보고서 양식을 확인해 주세요.')
-        if u['role']!='admin' and format!='individual': raise HTTPException(403,'직원은 본인의 개별 보고만 내려받을 수 있어요.')
+        if not sees_all(u) and format!='individual': raise HTTPException(403,'직원은 본인의 개별 보고만 내려받을 수 있어요.')
         data=reporting_data(c,u,week,team,user_id)
         filename=f"지아이랩_{team or '전체'}_{'개별보고' if format=='individual' else '통합보고' if format=='integrated' else '통합현황' if format=='pdf' else '주간보고'}_{week}.{'pdf' if format=='pdf' else 'xlsx'}"
         return Response(export_reporting(data,format),media_type='application/pdf' if format=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(filename)})
@@ -643,6 +659,7 @@ def create_app(db_path=None):
     from .big_upload import mount_big_upload
     mount_big_upload(app,db_path)
     company_info.mount_company_info(app,db_path)
+    company_board.mount_company_board(app,db_path)
     connector_update.mount_connector_update(app,db_path)
     from .site_pages import mount_site_pages; mount_site_pages(app,db_path)
     return app

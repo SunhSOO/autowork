@@ -83,7 +83,7 @@ def mount_today(app, db_path):
     def today_view(request: Request):
         with connection(db_path) as c:
             u = authenticate(c, request); week, weekly = _weekly(c, u)
-            admin = _admin(c) if u['role'] == 'admin' else None
+            admin = _admin(c) if u['role'] == 'admin' else None   # 대표는 같은 내용을 홈 맨 위 「회사 전체 현황」(server/company_board.py)에서 본다
         runtime = getattr(app.state, 'automation', None)
         mine, projects = _vault(runtime, u['name'], dt.date.today()) if runtime is not None else ([], {})
         return {'week': week, 'mine': mine[:12], 'weekly': weekly, 'admin': admin, 'projects': projects,

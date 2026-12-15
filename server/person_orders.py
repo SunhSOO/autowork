@@ -73,7 +73,7 @@ def send(db_path, user, project, to, title, request, due='', confirmed=False):
     with connection(db_path) as c:
         _table(c)
         from .mail_triage import my_projects
-        if user.get('role') != 'admin' and project not in my_projects(c, user):
+        if user.get('role') not in ('admin', 'ceo') and project not in my_projects(c, user):   # 관리자·대표는 어느 프로젝트에나 지시할 수 있다
             raise HTTPException(403, f'「{project}」에 참여하는 사람만 그 프로젝트 업무를 지시할 수 있어요.')
         p = _person(c, project, to)
         if p['id'] == user['id']: raise HTTPException(400, '나에게는 지시할 수 없어요. 내 일이면 작업으로 등록하거나 맡겨 두기를 쓰세요.')

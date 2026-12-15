@@ -10,7 +10,8 @@
 - target: 화면이 할 일. {'go': 탭, 'wk': 주간보고 메뉴} 또는 {'do': 화면 동작 이름}
 - scope: project(프로젝트가 있어야 함) · all(전체 프로젝트) · company(회사 공통) · me(나)
 - admin: 관리자에게만 보임(서버도 권한을 따로 검사한다. 여기서 숨기는 것은 안내일 뿐이다)
-- staff: 관리자가 아닌 사람에게만 보임(같은 화면을 관리자는 다른 이름으로 본다)
+- lead: 관리자와 대표(server/roles.py)에게만 보임 — 회사 전체를 보는 기능
+- staff: 관리자·대표가 아닌 사람에게만 보임(같은 화면을 관리자·대표는 다른 이름으로 본다)
 - sub: 메뉴에서 보조 항목(작게, 묶음 끝)
 - menu: False면 메뉴에는 없고 찾기·홈 바로가기·「＋ 새로 쓰기」에서만 연다(화면이 아니라 동작이라 메뉴를 짧게 둔다)
 """
@@ -39,7 +40,10 @@ FEATURES = [
     {'id': 'weekly-history', 'label': '제출 이력', 'group': 'mine', 'scope': 'me', 'staff': True, 'target': {'go': 'weekly', 'wk': 'nav-reporting'},
      'desc': '내가 낸 주간보고를 주차별로 보고 내려받아요',
      'keywords': ['내 보고서', '보고서', '지난 보고', '제출한 보고', '보고 이력', '엑셀', '다운로드', '내려받기']},
-    {'id': 'weekly-collect', 'label': '취합·다운로드', 'group': 'mine', 'scope': 'company', 'admin': True, 'target': {'go': 'weekly', 'wk': 'nav-reporting'},
+    {'id': 'company-board', 'label': '회사 전체 현황', 'group': 'mine', 'scope': 'company', 'lead': True, 'target': {'go': 'board'},
+     'desc': '모든 프로젝트의 진행률·기한 지난 작업·이번 주 마감·검토 대기·주간보고 제출과 이슈를 한 화면에',
+     'keywords': ['전체 현황', '회사 현황', '현황판', '대시보드', '전체 프로젝트 현황', '대표', '경영', '지연', '이슈', '프로젝트 상황']},
+    {'id': 'weekly-collect', 'label': '취합·다운로드', 'group': 'mine', 'scope': 'company', 'lead': True, 'target': {'go': 'weekly', 'wk': 'nav-reporting'},
      'desc': '직원이 제출한 원본 보고를 모아 보고 엑셀·PDF로 내려받아요(제출 원본)',
      'keywords': ['보고서', '취합', '엑셀', '다운로드', '내려받기', '제출 현황', '미제출', '통합 현황', 'pdf', '원본']},
     {'id': 'weekly-summary', 'label': '프로젝트 확정 종합본', 'group': 'mine', 'scope': 'project', 'admin': True, 'menu': False, 'target': {'do': 'weeklySummary'},
@@ -124,9 +128,10 @@ def path_of(f):
 
 
 def visible(user):
-    """이 사람에게 보이는 기능. 관리자 전용·직원 전용을 거른다."""
-    admin = (user or {}).get('role') == 'admin'
-    return [f for f in FEATURES if (admin or not f.get('admin')) and not (admin and f.get('staff'))]
+    """이 사람에게 보이는 기능. 관리자 전용·관리자와 대표 전용·직원 전용을 거른다."""
+    role = (user or {}).get('role')
+    admin, lead = role == 'admin', role in ('admin', 'ceo')
+    return [f for f in FEATURES if (admin or not f.get('admin')) and (lead or not f.get('lead')) and not (lead and f.get('staff'))]
 
 
 def _norm(s):
@@ -157,7 +162,7 @@ def find(user, q, limit=6):
 
 def client_list(user=None):
     """화면에 넣는 목록. user를 주면 그 사람에게 보이는 것만, 없으면 전부(통합 화면은 로그인 전에 만들어지므로
-    화면이 로그인한 사람의 역할로 admin·staff를 거른다 — automation/navigation.js navFeatures)."""
+    화면이 로그인한 사람의 역할로 admin·lead·staff를 거른다 — automation/navigation.js navFeatures)."""
     items = FEATURES if user is None else visible(user)
     return {'groups': [{'id': k, 'label': v} for k, v in GROUPS],
             'features': [{**f, 'path': path_of(f)} for f in items]}
@@ -170,5 +175,5 @@ def client_list(user=None):
 def find_feature(ctx, a):
     hits = find(ctx.user, a.get('query') or '')
     return {'features': [{'name': f['label'], 'path': path_of(f), 'what': f['desc'],
-                          'needs_project': f['scope'] == 'project', 'admin_only': bool(f.get('admin'))} for f in hits],
+                          'needs_project': f['scope'] == 'project', 'admin_only': bool(f.get('admin')), 'lead_only': bool(f.get('lead'))} for f in hits],
             'tip': '화면 위쪽 「찾기」(Ctrl+K)에 같은 말을 넣어도 바로 그 화면으로 가요.'}

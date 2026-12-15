@@ -3,6 +3,7 @@ import json
 from fastapi import HTTPException
 from datetime import date, timedelta
 from .reports import TEAMS, week_value, report_dict, combine_submitted_sections, now
+from .roles import sees_all
 from .excel_style import Sheet, tasks, task_chunks, item_details, workbook, save_workbook, named_sheet, STATES
 from .excel_cards import build_overview, build_person, table_sheet, rank_key, frame_sheet, paper
 from .excel_status import status_sheets
@@ -41,7 +42,7 @@ def reporting_data(c, user, week, team='', user_id=None):
     week_value(week)
     if team not in ['', *TEAMS]:
         raise HTTPException(422, '팀을 확인해 주세요.')
-    if user['role'] != 'admin':
+    if not sees_all(user):   # 관리자·대표는 모든 직원, 직원은 본인 것만
         if user_id is not None and user_id != user['id']:
             raise HTTPException(403, '본인의 보고만 조회할 수 있습니다.')
         user_id = user['id']

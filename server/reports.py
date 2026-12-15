@@ -154,8 +154,9 @@ def submit_report(c,pid,user,body):
     c.execute('INSERT INTO report_versions(report_id,version,sections,guideline_version,submitted,author_snapshot) VALUES(?,?,?,?,?,?)',(r['id'],version,json.dumps(sections,ensure_ascii=False),r['guideline_version'],ts,author))
     return get_report(c,pid,user,week)
 def review(c,pid,user,week):
-    from .security import admin
-    admin(user); p=project_for(c,pid,user); period=period_for(c,pid,week)
+    from .roles import sees_all
+    if not sees_all(user): raise HTTPException(403,'관리자와 대표만 볼 수 있어요.')   # 대표는 읽기만(종합보고 만들기·확정은 관리자)
+    p=project_for(c,pid,user); period=period_for(c,pid,week)
     ids=json.loads(period['targets']); users=[dict(u) for u in c.execute('SELECT id,name,username,active,team,rank,position FROM users') if u['id'] in ids]
     reports=[]
     for r in c.execute('SELECT r.*,u.name,u.username,u.team,u.rank,u.position FROM reports r JOIN users u ON r.user_id=u.id WHERE r.project_id=? AND r.week=? ORDER BY u.name',(pid,week)):

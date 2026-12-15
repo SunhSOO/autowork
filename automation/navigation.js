@@ -29,7 +29,8 @@ function navIcon(id){return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="tr
 // ---- 기능 목록: 이 사람에게 보이는 것 ----
 function navAdmin(){return typeof AUTH!=='object'||!AUTH?.enabled||AUTH?.user?.role==='admin';}
 function navNeedsWeekly(f){return f.target.go==='weekly'||['weeklyWrite','weeklySummary','forms'].includes(f.target.do);}
-function navFeatures(){const a=navAdmin(),wk=!!AUTH?.enabled;return NAV_FEATURES.features.filter(f=>(a||!f.admin)&&!(a&&f.staff)&&(wk||!navNeedsWeekly(f)));}
+function navLead(){return navAdmin()||AUTH?.user?.role==='ceo';}   // 관리자·대표: 회사 전체를 보는 기능(server/roles.py)
+function navFeatures(){const a=navAdmin(),l=navLead(),wk=!!AUTH?.enabled;return NAV_FEATURES.features.filter(f=>(a||!f.admin)&&(l||!f.lead)&&!(l&&f.staff)&&(wk||!navNeedsWeekly(f)));}
 function navFeat(id){return navFeatures().find(f=>f.id===id)||null;}
 // 찾기 순위(서버 server/features.py score와 같음): 정확 4 → 이름 앞부분 3 → 동의어 2 → 부분 1
 function navNorm(s){return String(s||'').toLowerCase().replace(/·/g,' ').split(/\s+/).filter(Boolean).join(' ');}
@@ -417,6 +418,7 @@ async function navAfterSubmit(d){
 
 // ---- 홈: 바로가기 4개, 최근 프로젝트·즐겨찾기 (오늘 할 일은 automation/chat.js todayMount, 전체 프로젝트 표는 index.html drawList) ----
 function navHomeDraw(){
+  if(typeof cbHomeDraw==='function')cbHomeDraw();   // 대표 홈 맨 위: 회사 전체 현황(automation/companyboard.js)
   const q=$('#homeQuick');
   if(q){const wn=(typeof TODAY==='object'&&TODAY?.weekly?.length)||0;
     const items=[['weekly-write','주간보고 작성',wn?`이번 주 안 낸 보고 ${wn}건`:'이번 주 내 보고 열기'],['upload','자료 올리기','메일·회의록·통화 기록 넣기'],['doc-new','문서 만들기','양식을 고르고 초안 쓰기'],['chat','AI에게 요청','봄에게 말로 묻고 시키기']].filter(([id])=>navFeat(id));

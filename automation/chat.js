@@ -23,7 +23,7 @@ function cxExamples(){
 const CX_SCREENS={home:['현황','home','',1],tasks:['일정과 업무','tasks','',1],upload:['받은 자료함 (자료 넣기)','records','',1],records:['받은 자료함','records','',1],
   docs:['문서 작성','docs','',1],review:['검토·확정','review','',1],code:['개발 구조','code','',1],contrib:['팀 기여도','contrib','',1],settings:['연결 설정','settings','',1],
   agents:['에이전트 오피스','agents','',0],thisweek:['이번 주 보고','weekly','nav-thisweek',1],weekly:['내 주간보고','weekly','nav-projects',0],reporting:['보고서','weekly','nav-reporting',0],forms:['표준양식','weekly','nav-forms',0],
-  account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0]};
+  account:['내 정보·AI 연결','weekly','nav-account',0],projects:['처음 화면','','',0],board:['회사 전체 현황','board','',0]};
 // 답에 쓴 도구(진행 표시 이름) → 이어서 볼 화면
 const CX_TOOL_SCREEN={'프로젝트 현황':'home','WBS 작업':'tasks','일정 달력':'tasks','작업 메모 기록':'tasks','실행 준비':'tasks','작업 바꾸기':'tasks','WBS 엑셀 만들기':'tasks',
   '확정된 결정':'review','결정 이력':'review','검토 대기 후보':'review','변경 후보 확정·반려':'review','회의록·메일 기록':'records','원문 노트':'records','기록 넣기':'records',
@@ -31,7 +31,7 @@ const CX_TOOL_SCREEN={'프로젝트 현황':'home','WBS 작업':'tasks','일정 
   'GitHub 후보':'code','GitHub 연결':'code','GitHub 후보 숨기기':'code','팀 기여도':'contrib',
   '내 팀':'agents','팀원에게 맡기기':'agents','맡긴 일 결과':'agents','표준양식':'forms','주간보고 한글 파일':'reporting',
   '주간보고 주차':'weekly','주간보고 프로젝트':'weekly','주간보고 가이드라인':'weekly','내 주간보고':'weekly','주간보고 초안 저장':'weekly','주간보고 제출':'weekly',
-  '제출된 주간보고':'reporting','종합 초안 만들기':'reporting','종합보고 저장':'reporting','프로젝트 만들기':'projects','프로젝트 상태 바꾸기':'projects'};
+  '제출된 주간보고':'reporting','회사 전체 현황':'board','종합 초안 만들기':'reporting','종합보고 저장':'reporting','프로젝트 만들기':'projects','프로젝트 상태 바꾸기':'projects'};
 let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
 (()=>{
   const st=document.createElement('style');
@@ -66,60 +66,9 @@ let CXLIST=[],CXQ='',CXOPT=null,CXSIDE=null;
   .cx-tog:hover{background:#f1eff5}
   .cx-main .chat-log{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0;display:block;max-height:none}
   .cx-main #cpSetup{padding:0 16px}.cx-main #cpSetup:empty{display:none}.cx-main #cpSetup .card{margin:12px auto 0;max-width:760px}
-  .cv{max-width:780px;margin:0 auto;padding:22px 24px 8px}
-  .cv-u{display:flex;justify-content:flex-end;margin:6px 0 22px}
-  .cv-u .bub{background:#f1eff5;color:#1f1d2b;border-radius:18px;padding:10px 16px;max-width:78%;font-size:14.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
-  .cv-a{margin:0 0 30px}
-  .cv-av{width:22px;height:22px;border-radius:50%;background:var(--ac);color:#fff;display:inline-grid;place-items:center;font-size:11px;font-weight:700;flex:none}
-  .cv-body{flex:1;min-width:0}
-  .cv-meta{display:flex;align-items:center;gap:6px;font-size:12px;color:#8a8597;margin:0 0 8px}.cv-meta b{color:#4b4659;font-weight:600}
-  .cv-tools{font-size:12.5px;color:#6b6578;margin:0 0 8px}
-  .cv-tools summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#f5f4f8}
-  .cv-tools summary::-webkit-details-marker{display:none}.cv-tools summary:hover{background:#eeebf3}
-  .cv-tools ul{margin:6px 0 0;padding-left:20px;color:#8a8597}
-  .cv-now{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#6b6578;padding:3px 0}
-  .cv-dots{display:inline-flex;gap:4px}.cv-dots i:nth-child(2){animation-delay:.2s}.cv-dots i:nth-child(3){animation-delay:.4s}
-  @keyframes cxp{to{opacity:.2}}
-  .cv-md{font-size:14.5px;line-height:1.7;color:#1f1d2b;word-break:keep-all;overflow-wrap:anywhere}
-  .cv-md>div{margin:0}.cv-md .gap{height:8px}
-  .cv-md .ch{font-size:14.5px;font-weight:700;margin:16px 0 6px;padding-top:12px;border-top:1px solid #f0eef4;color:#16141f}.cv-md .ch:first-child,.cv-md .gap+.ch:nth-child(2){margin-top:0;padding-top:0;border-top:0}
-  .cv-md ul,.cv-md ol{margin:6px 0;padding-left:22px}.cv-md li{margin:3px 0;padding-left:2px}.cv-md li::marker{color:#9b95a8}.cv-md li ul,.cv-md li ol{margin:2px 0}
-  .cv-md b{font-weight:700;color:#16141f}
-  .cv-md code{background:#f3f1f6;border-radius:5px;padding:1px 5px;font-size:13px}
-  .cv-md pre.cb{background:#1f1d2b;color:#f1eff8;border:0;border-radius:10px;padding:12px 14px;margin:10px 0;font-size:12.5px;line-height:1.55;overflow-x:auto;overflow-y:hidden;white-space:pre}
-  .cv-md .cq{border-left:3px solid #d9d3e8;background:none;border-radius:0;padding:2px 0 2px 12px;margin:8px 0;color:#4b4659}
-  .cv-md .cq.warn{border:0;background:#fff7e8;color:#6b4a10;border-radius:10px;padding:8px 12px 8px 34px;position:relative;font-size:13.5px;line-height:1.6}
-  .cv-md .cq.warn::before{content:'!';position:absolute;left:11px;top:9px;width:16px;height:16px;border-radius:50%;background:#e9a23b;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
-  .cv-md hr{border:0;border-top:1px solid #ebe9f0;margin:16px 0}
-  .cv-md .tw{overflow-x:auto;overflow-y:hidden;margin:10px 0;border:1px solid #e6e3ed;border-radius:10px}
-  .cv-md table.ct{border-collapse:collapse;width:100%;font-size:13px;line-height:1.55;margin:0}
-  .cv-md table.ct th{background:#f8f7fa;font-weight:600;text-align:left;color:#4b4659}
-  .cv-md table.ct td,.cv-md table.ct th{padding:7px 10px;border-bottom:1px solid #eeecf2;white-space:nowrap;vertical-align:top}
-  .cv-md table.ct td:first-child{font-weight:600;color:#2b2838;min-width:4.5em}
-  @media(max-width:640px){.cv{padding:16px 14px 6px}.cv-md{font-size:14px}}
   .wk-todo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:12px 0 18px}.wk-todo .btn{min-width:280px;justify-content:flex-start}
   #chatFab:not(.on){background:url(/static/ilbom-bubble.png) center/100% no-repeat;border-radius:27%;box-shadow:0 6px 16px rgba(40,30,110,.32)}#chatFab:not(.on) svg{display:none}#chatFab:not(.on):hover{filter:brightness(1.08)}#chatFab.on{border-radius:27%}   /* 대화 단추: PC 동그라미와 같은 로봇 아이콘 */
   .tcrumb{flex:0 1 auto;max-width:min(560px,42vw)}.tcrumb>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}.tcrumb>strong,.tcrumb>span:not(:first-child){flex:none}   /* 경로 줄: 긴 프로젝트 이름만 줄이고 지금 화면 이름(이번 주 보고 등)은 다 보이게 */
-  .cv-md table.ct td{white-space:normal;min-width:56px;word-break:keep-all;overflow-wrap:normal}.cv-md table.ct td.nw{white-space:nowrap}.cv-md table.ct tr:last-child td{border-bottom:0}.cv-md table.ct tr:nth-child(even) td{background:#fcfbfd}
-  .cv-md a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}
-  .cv-md .pill.src{cursor:pointer;font-size:11.5px;padding:0 7px;margin:0 2px;vertical-align:1px;white-space:nowrap;background:#f3f6fd;border-radius:999px}
-  .cv-go{display:inline-flex;align-items:center;gap:4px;border:1px solid #d9d3e8;background:#faf9fd;color:var(--ac);border-radius:999px;padding:1px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;vertical-align:1px;text-decoration:none}
-  .cv-go:hover{background:var(--ac);color:#fff;border-color:var(--ac)}
-  .cv-err{margin-top:8px;color:var(--wa);font-size:13px;background:#fdf3f2;border-radius:8px;padding:8px 12px}
-  .cv-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
-  .cv-btn{border:0;background:none;color:#8a8597;font:inherit;font-size:12.5px;cursor:pointer;padding:4px 8px;border-radius:7px}
-  .cv-btn:hover{background:#f1eff5;color:#2b2838}
-  .cv-acts .sep{width:1px;height:14px;background:#e3e0ea;margin:0 4px}
-  .cv-body .acard{margin:10px 0}
-  .cv-empty{max-width:720px;margin:0 auto;padding:32px 24px 16px;text-align:center}
-  .cv-empty .big{width:44px;height:44px;border-radius:50%;background:var(--ac);color:#fff;display:grid;place-items:center;font-weight:700;margin:0 auto 14px;font-size:16px}
-  .cv-empty h2{font-size:22px;margin:0 0 6px;color:#16141f;font-weight:700}
-  .cv-empty p{margin:0 0 22px;color:#6b6578;font-size:13.5px}
-  .cv-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;text-align:left}
-  .cv-card{border:1px solid #e6e3ed;border-radius:12px;padding:12px 14px;background:#fff}
-  .cv-card b{display:block;font-size:12px;color:#8a8597;margin-bottom:6px;font-weight:600}
-  .cv-card button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:13px;color:#2b2838;padding:4px 6px;margin:0 -6px;border-radius:6px;cursor:pointer}
-  .cv-card button:hover{background:#f3f1f7;color:var(--ac)}
   .cx-foot{padding:8px 16px 14px;flex:none}
   .cx-box{max-width:780px;margin:0 auto;border:1px solid #e3e0ea;border-radius:22px;background:#fff;padding:10px 12px 8px 16px;box-shadow:0 2px 12px rgba(30,20,60,.06)}
   .cx-box:focus-within{border-color:#cfc8e2;box-shadow:0 2px 16px rgba(30,20,60,.1)}
@@ -229,9 +178,10 @@ function cxEffort(v){cxSave({...cxSel(),effort:v||''});}
 // ---- 화면 열기 (답 아래 단추, 답 속 ilbom: 링크) ----
 function cxScreenOk(key){
   const s=CX_SCREENS[key];if(!s)return false;
-  if(s[1]&&!document.querySelector(`#nav button[data-tab="${s[1]}"]${s[2]?`[data-wk="${s[2]}"]`:''}`)&&s[1]!=='agents')return false;   // 권한 없어 메뉴에 없는 화면
-  const b=s[1]&&document.querySelector(`#nav button[data-tab="${s[1]}"]${s[2]?`[data-wk="${s[2]}"]`:''}`);
-  if(b&&b.id==='wkUsers'&&b.hidden)return false;
+  if(key==='board')return typeof cbCan==='function'&&cbCan();   // 회사 전체 현황: 관리자·대표(automation/companyboard.js)
+  // 권한 없는 화면은 링크를 단추로 만들지 않는다. 3.0 메뉴(navigation.js)는 기능 목록으로 그리므로 그 목록으로 판단한다
+  // (예전처럼 #nav button[data-tab]을 찾으면 3.0부터는 늘 없어서 모든 화면 링크가 글자로만 보였다).
+  if(typeof navFeat==='function'){const fid=s[1]==='weekly'?NAV_WK_FEATURE[s[2]]:NAV_TAB_FEATURE[s[1]];if(fid&&!navFeat(fid))return false;}
   return !s[3]||!!(CHAT.proj||$('#proj')?.value);
 }
 async function cxGo(key,proj){
@@ -250,12 +200,9 @@ function cxGoBtn(key,label,proj){return `<button class="cv-go" onclick="cxGo('${
 function cxMd(text){
   const links=[];
   const src=cxTidy(text||'').replace(/\[([^\]\n]+)\]\(ilbom:([a-z]+)(?:\?p=([^)\n]+))?\)/g,(all,label,key,p)=>{if(!CX_SCREENS[key])return label;links.push([key,label,p?decodeURIComponent(p.trim()):'']);return `@@CXGO${links.length-1}@@`;});
-  let html=chatMd(src);
+  // 문단·표·주의 상자·근거 노트 칩은 cxRender(automation/chatview.js)가 그린다
+  let html=cxRender(src);
   html=html.replace(/@@CXGO(\d+)@@/g,(all,i)=>{const [k,l,p]=links[+i];return cxScreenOk(k)||p?cxGoBtn(k,l,p):esc(l);});
-  // 근거 노트 칩: 내부 이름(weekly-2026-11-16-7) 대신 읽을 수 있는 이름, 원래 이름은 마우스를 올리면 보인다
-  html=html.replace(/<span class="pill src" data-n="([^"]*)"([^>]*)>[^<]*<\/span>/g,(all,n,rest)=>`<span class="pill src" data-n="${n}" title="${n}"${rest}>${esc(cxNoteName(n.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")))}</span>`);
-  html=html.replace(/<div class="cq">⚠\s*/g,'<div class="cq warn">');
-  html=html.replace(/<td>([^<]{1,12})<\/td>/g,'<td class="nw">$1</td>');   // 날짜·이름처럼 짧은 칸은 줄을 바꾸지 않는다(11-30(월)이 붙임표에서 끊기지 않게)   // "> ⚠" 한 줄은 주의 상자로
   return html;
 }
 // 답 글 다듬기(예전 답에도 적용): 도구 앞뒤 글이 붙은 "확인할게요.### 결론", 도구 이름·[[도구 이름]] 같은 내부 말.
@@ -364,7 +311,7 @@ document.addEventListener('click',e=>{if(window.innerWidth>=860||!CXSIDE)return;
 const CX_SEND='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 function cxGrow(t){t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px';}
 chatHtml=function(){
-  const who=LEADNAME||'대표 에이전트',av=esc(who.slice(0,1));
+  const who=LEADNAME&&!/의 대표$/.test(LEADNAME)?LEADNAME:'대표 에이전트',av=esc((LEADNAME||who).slice(0,1));
   if(!CHAT.msgs.length){
     if(!chatReady())return '';   // 준비 전에는 위의 연결 안내만
     return `<div class="cv-empty"><div class="big">${av}</div><h2>무엇을 도와드릴까요?</h2>
@@ -375,13 +322,13 @@ chatHtml=function(){
     if(m.role==='u')return `<div class="cv-u"><div class="bub">${esc(m.text)}${cxImgs(m.text)}</div></div>`;
     const tools=m.tools||[],live=m.busy&&!m.text;
     const toolLine=live?`<div class="cv-now"><span class="cv-dots"><i></i><i></i><i></i></span>${tools.length?esc(tools[tools.length-1])+' 확인 중':'생각하는 중'}</div>`
-      :tools.length?`<details class="cv-tools"><summary>✓ 도구 ${tools.length}개 사용 · ${esc([...new Set(tools)].slice(0,3).join(', '))}${new Set(tools).size>3?' 외':''}</summary><ul>${tools.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:'';
+      :tools.length?(()=>{const u=[...new Set(tools)];return `<details class="cv-tools"><summary>${esc(u.slice(0,3).join(' · '))}${u.length>3?` 외 ${u.length-3}가지`:''} 확인함</summary><ul>${u.map(x=>`<li>${esc(x)}${tools.filter(y=>y===x).length>1?` <span>×${tools.filter(y=>y===x).length}</span>`:''}</li>`).join('')}</ul></details>`;})():'';
     const screens=m.busy?[]:[...new Set(tools.map(x=>CX_TOOL_SCREEN[x]).filter(Boolean))].filter(cxScreenOk).slice(0,4);
     const prevQ=[...CHAT.msgs.slice(0,mi)].reverse().find(x=>x.role==='u')?.text||'';
     const acts=m.busy?'':`<div class="cv-acts">${m.text?`<button class="cv-btn" onclick="cxCopy(${mi})">복사</button>`:''}${prevQ&&mi===CHAT.msgs.length-1?`<button class="cv-btn" onclick="cxRetry(${mi})">다시 묻기</button>`:''}
       ${screens.length?`<span class="sep"></span>${screens.map(k=>cxGoBtn(k,CX_SCREENS[k][0]+' 열기')).join('')}`:''}</div>`;
-    return `<div class="cv-a"><div class="cv-body"><div class="cv-meta"><span class="cv-av">${av}</span><b>${esc(who)}</b> · ${esc(cxAiName(m.ai))}</div>${toolLine}
-      ${m.text?`<div class="cv-md">${cxMd(m.text)}</div>`:''}${(m.actions||[]).map((a,ai)=>actionCard(mi,ai,a)).join('')}${m.err?`<div class="cv-err">${esc(m.err)}</div>`:''}${acts}</div></div>`;
+    return `<div class="cv-a${mi===CHAT.msgs.length-1?' last':''}"><div class="cv-body"><div class="cv-meta" title="${esc(cxAiName(m.ai))}"><span class="cv-av">${av}</span><b>${esc(who)}</b></div>${toolLine}
+      ${m.cards?`<div class="cv-md"><p>${esc(m.intro||'')}</p></div>${cxCardsHtml(m.cards)}`:m.text?`<div class="cv-md">${cxMd(m.text)}</div>`:''}${(m.actions||[]).map((a,ai)=>actionCard(mi,ai,a)).join('')}${m.err?`<div class="cv-err">${esc(m.err)}</div>`:''}${acts}</div></div>`;
   }).join('')}</div>`;
 };
 drawChat=function(){
@@ -680,42 +627,7 @@ async function cxNotices(){
   try{const r=await fetch('/api/notices?recent=1');if(!r.ok)return;CXNOTES=(await r.json()).items||[];}catch(e){return;}
   cxNoticesDraw();cxDigest();mbHint();
 }
-// 대표 에이전트의 알림 정리: 새로 온 일을 대화 안에 한 번 정리해 준다(화면에만, 서버 대화 기록에는 저장하지 않음).
-// 업무 지시 → 메일(보낸 사람·프로젝트·요약·할 일) → 그 밖의 알림 순. 미분류 메일은 어디에 넣을지 묻는다.
-function cxDigest(){
-  let last=0;try{last=+localStorage.getItem('gailab-digest-at')||0;}catch(e){}
-  const fresh=CXNOTES.filter(x=>x.at>last);if(!fresh.length)return;
-  try{localStorage.setItem('gailab-digest-at',String(Math.max(...fresh.map(x=>x.at))));}catch(e){}
-  const order=[...fresh].sort((a,b)=>(b.label==='업무 지시')-(a.label==='업무 지시')||(!!b.detail)-(!!a.detail)||b.at-a.at);
-  const orders=order.filter(x=>x.kind==='order'),mails=order.filter(x=>x.detail&&x.kind!=='order'),others=order.filter(x=>!x.detail);
-  const lines=[`새로 온 일 ${fresh.length}건을 정리했어요.`,''];
-  orders.forEach(x=>{const d=x.detail;
-    if(d.to_me&&x.label==='업무 지시'){lines.push(`**⚠ 업무 지시 · ${d.title}** — ${d.from}님이 보냄 (${d.project}${d.due?`, 기한 ${d.due}`:''})`);
-      lines.push(...d.request.split(/\n/).map(t=>'> '+t));lines.push('- 위 「최근 알림」에서 **내가 할게요** · **내 에이전트에게 맡기기** · **못 해요**를 고르거나, 저에게 「그 지시 내 에이전트에게 맡겨」라고 말해 주세요.','');}
-    else if(d.to_me){lines.push(`- 지시 취소 · ${d.title} (${d.from}님이 거뒀어요)`,'');}
-    else{lines.push(`**지시 답 · ${d.to}님: ${d.status_label}** — ${d.title}`);if(d.reply)lines.push(`- 남긴 말: ${d.reply}`);
-      if(d.task&&d.task.result)lines.push(`- ${d.to}님 에이전트 결과: ${d.task.result.replace(/\s+/g,' ').slice(0,300)}${d.task.result.length>300?'…':''}`);lines.push('');}
-  });
-  mails.forEach((x,n)=>{const d=x.detail;
-    lines.push(`**${n+1}. ${x.label==='업무 지시'?'⚠ 업무 지시 · ':''}${x.title.replace(/\s+/g,' ')}**`);
-    lines.push(`- 보낸 사람: ${d.from}${d.email&&d.email!==d.from?` (${d.email})`:''}`);
-    lines.push(`- 프로젝트: ${d.project}${d.status!=='unassigned'?(d.member?' (내가 참여하는 프로젝트)':' (내가 참여하지 않는 프로젝트)'):''}${d.reason?` — ${d.reason}`:''}`);
-    if(d.instruction&&d.assignee)lines.push(`- 담당: ${d.assignee}`);
-    if((d.with||[]).length)lines.push(`- 함께 받은 사람: ${d.with.join(', ')} (같은 메일은 한 건으로 묶었어요)`);
-    const others=(d.claims||[]).filter(c=>!c.mine);if(others.length)lines.push(`- 이미 맡은 사람: ${[...new Set(others.map(c=>c.name))].join(', ')} — 남은 일만 보면 돼요.`);
-    lines.push(`- 요약: ${d.summary||'(요약 없음)'}`);
-    if((d.todos||[]).length){lines.push('- 할 일:');d.todos.forEach((t,n)=>{const c=(d.claims||[]).find(c=>c.todo===n);lines.push(`  - ${t}${c?(c.mine?' (내가 맡음)':` (${c.name}님이 맡음)`):''}`);});}
-    if((d.teams||[]).length)lines.push(`- 맡길 팀: ${d.teams.join(', ')} — 「맡겨 둬」라고 하면 이 팀에만 맡길게요.`);
-    if(d.status==='unassigned')lines.push(d.suggest?`- 「${d.suggest}」 같지만 내가 참여하지 않는 프로젝트라 넣지 않았어요. 맞으면 위 「최근 알림」에서 **넣기**, 아니면 **모두에게 미분류**를 눌러 주세요.`:`- 어느 프로젝트인지 몰라요. 위 「최근 알림」에서 프로젝트를 골라 **넣기**를 누르거나, 넣을 곳이 없으면 **모두에게 미분류**를 눌러 주세요. 나와 상관없는 메일이면 **나와는 상관없음**.`);
-    lines.push('');});
-  const done=others.filter(x=>x.kind==='task'),rest=others.filter(x=>x.kind!=='task');
-  done.forEach(x=>{lines.push(`**${x.label==='맡긴 일 끝남'?'✅ 끝났어요':'⚠ 못 끝냈어요'} · ${x.title}**${x.agent?` — ${x.agent}`:''}${x.project?` (${x.project})`:''}`);
-    if(x.result)lines.push(...String(x.result).trim().split(/\n/).slice(0,8).map(t=>'> '+t),...(String(x.result).split(/\n/).length>8?['> …']:[]));
-    lines.push('- 전체 결과는 [에이전트 오피스](ilbom:agents) 「맡긴 일」에서 봐요. 이어서 할 일이 있으면 그대로 말씀하세요.','');});
-  if(rest.length){lines.push('그 밖의 알림');rest.forEach(x=>lines.push(`- ${x.label} · ${x.title}${x.project?` (${x.project})`:''}`));}
-  CHAT.msgs.push({role:'a',local:true,tools:[],text:lines.join('\n').trim()});
-  if(typeof drawChat==='function')drawChat();
-}
+// 알림 정리(cxDigest)는 automation/chatview.js — 새로 온 일을 카드로 보여 준다.
 function cxNoticesDraw(){
   if(!CX_SOLO)return;
   let box=$('#cxNotices');const host=$('#chatPanelBody');if(!host)return;
