@@ -83,6 +83,15 @@ chmod 600 "backups/report-${stamp}.sqlite3"
 
 ## 배포 이력
 
+- `3.3.0-20261215` (12-15 19:12 교체, 약 6초 끊김): **직원 메신저 · 업무 대화에서 에이전트가 지시 찾기**(`docs/v3-design.md` 12장, `docs/integration/messenger.md`). 프로젝트 방·1:1·그룹, 그 방 참여자만 읽기(관리자·대표도 참여자가 아니면 403), 웹소켓 `/api/messenger/ws`(막히면 폴링), 「업무 대화」 방만 회사 AI가 읽어 업무 지시 카드, 받은 사람이 「내 에이전트에게 맡기기」 또는 스스로 「바로 처리」, 대화 도구 `work_list_chat_rooms`·`work_send_chat_message`. 서버에 `websockets` 패키지와 uvicorn `--ws websockets`. 연결 프로그램 그대로(2.13.0). DB는 더하기만: 표 `msg_rooms`·`msg_members`·`msg_messages`·`msg_scan`·`order_pref`, `person_order`에 `source`·`room_id`·`message_id` 열.
+  - 배포 전 독립 리뷰에서 넷을 찾아 시험을 먼저 쓰고 고침(켜기 전 글이 앞 대화로 회사 AI에 가던 것, 두 번 맡기면 맡긴 일이 둘, 프로젝트에서 빠진 사람이 그 방 에이전트 글을 받던 것, 폴링 중 DB 잠금을 잡고 파일 읽기). 전체 시험 pytest 255·node 26·대화 표시 시험 통과.
+  - 백업: `backups/before-3.3.0-20261215-20261215-191030.sqlite3`(integrity ok, 사용자 10: 관리자 1·직원 9), `…-src.tgz`, `backups/GailabSetup-before-3.3.0.exe`(2.13.0, 그대로).
+  - 올린 파일: 25de7d5 뒤 바뀐 26개(tests·.harness 제외), 올리기 전 서버 파일이 25de7d5와 같음, 올린 뒤 sha256 일치(CR 빼고 비교). 이미지 빌드 한 번에 성공.
+  - 교체 전 점검: 임시 컨테이너(`--network none`, 백업 DB·자료 사본)에서 119개 통과 — 3.2.0 점검 목록 + 화면에 messenger.js, 기능 30개, websockets 패키지, 새 표·열, 직원 방 목록(프로젝트 방 업무 대화 켜짐), 1:1 하나·client_id 중복 막기, 받는 사람 읽기, 관리자 읽기·보내기 403, 폴링, 종 알림, 읽음·숫자 아니면 422, 웹소켓 hello·다른 사이트 거절·실시간 받기, 업무 대화 켜기 → 회사 AI 없는 곳에서는 「건너뜀」, 「업무 지시로」(남의 메시지 403)·카드·「지시 아니에요」 → dismissed, 바로 처리 켜고 끄기, 그룹 나가기, 대화 도구 내용 없음·보내기는 확인 먼저, 설명서 메신저 절. 첫 점검의 3건은 점검 스크립트가 받는 사람이 참여하지 않는 프로젝트를 고른 탓(서버가 맞게 거절)이라 두 사람이 함께 참여하는 프로젝트를 고르게 고쳐 다시 돌림.
+  - 교체: 돌거나 기다리는 `automation_jobs`·`agent_tasks` 없음 확인 → `up -d --wait`(19:12:32~38). 2분 동안 24번(`/api/version` 3.3.0·`/automation/`·`/api/me`) 모두 통과, 로그 오류 없음, https://ilbomi.com 3.3.0. 운영 컨테이너에서 회사 AI 준비됨(`ai_ready` True).
+  - 웹소켓이 앞단을 지나는지: 로그인 없이 업그레이드 요청을 보내면 내부·https://ilbomi.com 모두 앱의 403(빈 본문), 업그레이드 없는 요청은 404 → Cloudflare·nginx가 업그레이드를 앱까지 넘김(nginx 설정 변경 필요 없음). 로그인한 실제 연결은 직원이 처음 쓸 때 화면 왼쪽 아래 「● 실시간 연결됨」으로 확인.
+  - 되돌리기: `compose.yaml` 이미지 태그를 `3.2.0-20261215`로 바꾸고 `docker compose up -d --wait web`. 새 표는 남지만 이전 버전은 쓰지 않음. 메신저로 만든 업무 지시는 이전 버전에서도 보통 업무 지시로 보이고, 「지시 아님」(dismissed) 상태는 이전 버전 화면에 상태 이름 없이 보일 수 있음.
+
 - `3.2.0-20261215` (12-15 16:32 교체, 약 6초 끊김): **대표 역할 · 회사 전체 현황 · 대화창 읽기 쉽게**(`docs/v3-design.md` 11장). 역할 `ceo`(대표: 모든 프로젝트·직원의 보고와 현황, 취합·다운로드, 모든 프로젝트에서 업무 지시. 직원 관리·연결 설정·종합보고 확정은 관리자만), 직원 관리 ⋯ 「대표로 지정」(`PUT /api/users/{id}/role`), 「회사 전체 현황」(`GET /api/company-board`, 대화 도구 `work_company_board`, 대표 홈 맨 위), 대화창 그리기 새로(`automation/chatview.js`)와 응답 지시 대화체로. 연결 프로그램 그대로(2.13.0), DB 표·열 변경 없음(`users.role`에 새 값만).
   - 백업: `backups/before-3.2.0-20261215-20261215-162216.sqlite3`(integrity ok, 사용자 10: 관리자 1·직원 9), `…-src.tgz`, `backups/GailabSetup-before-3.2.0.exe`(2.13.0, 그대로).
   - 올린 파일: b9a51b8 뒤 바뀐 24개(tests·.harness 제외), 올리기 전 서버 파일이 b9a51b8과 같음(서버에만 있는 변경 없음), 올린 뒤 sha256 일치(CR 빼고 비교). 점검 뒤 고친 `server/company_board.py` 하나를 더 올림.
