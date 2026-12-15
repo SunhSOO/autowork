@@ -83,6 +83,15 @@ chmod 600 "backups/report-${stamp}.sqlite3"
 
 ## 배포 이력
 
+- `3.2.0-20261215` (12-15 16:32 교체, 약 6초 끊김): **대표 역할 · 회사 전체 현황 · 대화창 읽기 쉽게**(`docs/v3-design.md` 11장). 역할 `ceo`(대표: 모든 프로젝트·직원의 보고와 현황, 취합·다운로드, 모든 프로젝트에서 업무 지시. 직원 관리·연결 설정·종합보고 확정은 관리자만), 직원 관리 ⋯ 「대표로 지정」(`PUT /api/users/{id}/role`), 「회사 전체 현황」(`GET /api/company-board`, 대화 도구 `work_company_board`, 대표 홈 맨 위), 대화창 그리기 새로(`automation/chatview.js`)와 응답 지시 대화체로. 연결 프로그램 그대로(2.13.0), DB 표·열 변경 없음(`users.role`에 새 값만).
+  - 백업: `backups/before-3.2.0-20261215-20261215-162216.sqlite3`(integrity ok, 사용자 10: 관리자 1·직원 9), `…-src.tgz`, `backups/GailabSetup-before-3.2.0.exe`(2.13.0, 그대로).
+  - 올린 파일: b9a51b8 뒤 바뀐 24개(tests·.harness 제외), 올리기 전 서버 파일이 b9a51b8과 같음(서버에만 있는 변경 없음), 올린 뒤 sha256 일치(CR 빼고 비교). 점검 뒤 고친 `server/company_board.py` 하나를 더 올림.
+  - 이미지: 두 번째 빌드가 kordoc `npm ci` 네트워크 오류(종료 코드 146)로 멈춰 그대로 다시 빌드해 성공(3.0.0 때와 같은 일시적 오류).
+  - 교체 전 점검: 임시 컨테이너(`--network none`, 백업 DB·자료 사본)에서 77개 통과 — 3.1.0 점검 목록(메일 빼기 제외) + 화면에 chatview·companyboard, 기능 29개, 역할 바꾸기(관리자 계정 409·관리자로 422·직원 403), 대표 지정 → 현황·보고 현황(대표 8명/직원 1명)·도구 목록·대화 도구, 대표는 직원 관리·연결 설정 403, 직원 현황 403, 직원으로 되돌리기. **첫 점검에서 현황이 19곳(목록 18곳)** — 일봄에서 지운 「스마트인재개발원 멘토링」이 주간보고 이름으로 다시 나옴. 고장을 잡는 시험을 먼저 쓰고 고친 뒤(316abc5) 다시 빌드·점검. 운영에는 아직 WBS 작업이 없어 기한 칸은 모두 0.
+  - 교체: 돌거나 기다리는 `automation_jobs`·`agent_tasks` 없음 확인 → `up -d --wait`(16:32:00~06). 2분 동안 24번(`/api/version` 3.2.0·`/automation/`·`/api/me` 200) 모두 통과, 로그 오류 없음, https://ilbomi.com 3.2.0, 로그인 없이 `/api/company-board` 401.
+  - 대표 계정: 아직 없음. 대표가 회원가입 → 관리자가 가입 승인 → 직원 관리 ⋯ 「대표로 지정」.
+  - 되돌리기: `compose.yaml` 이미지 태그를 `3.1.0-20261215`로 바꾸고 `docker compose up -d --wait web`. 대표로 지정한 계정은 이전 버전에서 직원처럼 보임(역할 글자는 남음).
+
 - `3.1.0-20261215` (12-15 10:30 교체, 약 7초 끊김): **내 양식으로 쓰기 · 회사 메일 연결 끊기**(`docs/v3-design.md` 10장). 작성한 문서 위 끌어 놓기 칸과 「내 양식으로 쓰기」 창(`automation/formwrite.js`) — 양식(.hwpx)·넣을 내용·참고 자료를 올리면 대화창 AI가 work_form_outline → work_form_write로 씀. 연결 설정 「회사 메일 연결 끊기」(`/api/settings/mail-off`). 연결 프로그램 그대로(2.13.0), DB 표·열 변경 없음.
   - 백업: `backups/before-3.1.0-20261215-20261215-102736.sqlite3`(integrity ok, 사용자 9, mail_triage 466), `…-src.tgz`, `…-local_settings.yaml`(600), `backups/GailabSetup-before-3.1.0.exe`.
   - 올린 파일: dfb4bee 뒤 바뀐 12개(tests 제외), 서버 sha256 일치.
