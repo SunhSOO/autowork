@@ -83,6 +83,14 @@ chmod 600 "backups/report-${stamp}.sqlite3"
 
 ## 배포 이력
 
+- `3.1.0-20261215` (12-15 10:30 교체, 약 7초 끊김): **내 양식으로 쓰기 · 회사 메일 연결 끊기**(`docs/v3-design.md` 10장). 작성한 문서 위 끌어 놓기 칸과 「내 양식으로 쓰기」 창(`automation/formwrite.js`) — 양식(.hwpx)·넣을 내용·참고 자료를 올리면 대화창 AI가 work_form_outline → work_form_write로 씀. 연결 설정 「회사 메일 연결 끊기」(`/api/settings/mail-off`). 연결 프로그램 그대로(2.13.0), DB 표·열 변경 없음.
+  - 백업: `backups/before-3.1.0-20261215-20261215-102736.sqlite3`(integrity ok, 사용자 9, mail_triage 466), `…-src.tgz`, `…-local_settings.yaml`(600), `backups/GailabSetup-before-3.1.0.exe`.
+  - 올린 파일: dfb4bee 뒤 바뀐 12개(tests 제외), 서버 sha256 일치.
+  - 교체 전 점검: 임시 컨테이너(`--network none`, 백업 DB·자료 사본)에서 55개 통과 — 3.0.0 점검 목록 + 화면에 fwOpen·「회사 메일 연결 끊기」, 기능 28개, 「양식 채우기」 → 내 양식으로 쓰기, 표준양식 02-1 구조 읽기, 대화 첨부로 양식 올리기, 메일 끊기(직원 403), 메일 빼기 → 18개 프로젝트 상태 → 되돌리기 행 수 그대로. 이미지에는 scripts/mail_box_remove.py가 없어 stdin으로 넣어 돌림.
+  - 교체: 돌거나 기다리는 일 없음 확인 → 운영 `local_settings.yaml`에서 회사 메일 아이디·비밀번호를 지운 뒤 `up -d --wait`(10:30:30~37). 2분 24/24, 로그 오류 없음, https://ilbomi.com 3.1.0.
+  - **회사 메일함(메일함 0) 메일 빼기**(사용자 결정: 관리자에 연결했던 개인 메일과 가져온 메일 모두 뺌): `docker exec -i <web> python - --apply < scripts/mail_box_remove.py` → 정리 기록 308건(직원 메일함에도 온 16건은 직원 쪽으로 남김), 원문 노트 205·첨부 298·대기 후보 76·원문 eml 324, 파일 903개와 DB 행 648개를 `/app/data/removed/mail-box0-20261215-103332/`(데이터 볼륨, 사내 공유에 안 보임)로 옮김. 확정 결정·변경 기록은 그대로.
+  - 되돌리기: 화면은 `compose.yaml` 이미지 태그를 `3.0.0-20261214`로 바꾸고 `docker compose up -d --wait web`. 메일은 `docker exec -i <web> python - --restore mail-box0-20261215-103332 < scripts/mail_box_remove.py`, 메일 연결은 `backups/…-local_settings.yaml`을 되돌려 넣고 재시작.
+
 - `3.0.0-20261214` (12-14 17:59 교체, 약 7초 끊김): **기능 탐색 개선 + 연결 프로그램 2.13.0 자동 업데이트(2.41)를 함께** — 사용자 결정으로 2.41을 따로 내지 않고 3.0.0으로 올림(`docs/v3-design.md` 7·9장). 왼쪽 메뉴 다섯 묶음(`server/features.py` 기능 목록 한 벌, `automation/navigation.js`), 찾기(Ctrl+K) 기능·데이터 검색과 결과 바로 열기, 홈 바로가기·최근·즐겨찾기, 「내 일정·업무」, 주소 `?s=&p=…` 새로고침·뒤로 가기 복원, 일 끝난 뒤 다음 할 일 띠, 대화 도구 `work_find_feature`. DB 변경은 2.41의 `connector_update`·`connector_update_setting` 표 더하기뿐.
   - 백업: `backups/before-3.0.0-20261214-20261214-175518.sqlite3`(integrity ok), `…-src.tgz`, 이전 exe `backups/GailabSetup-before-3.0.0.exe`(2.12.0).
   - 연결 프로그램: 이 PC에서 커밋 cb1b966 소스로 빌드 → Windows 시험 6종 두 번(30개씩 통과) → 서명(sha256 `823bd264f374…`, 버전 2.13.0) → exe·`.sig.json`을 이미지 만들기 전에 올리고 서버 `sha256sum`이 서명과 같음을 확인. 자동 업데이트 단계는 「내 PC만」으로 시작.
