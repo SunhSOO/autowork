@@ -334,6 +334,9 @@ def finish(c, job, events, status):
     text = (done or {}).get('text') or ''.join(str(e.get('v', '')) for e in events if e.get('t') == 'text')
     if status == 'error': text = next((str(e.get('v')) for e in reversed(events) if e.get('t') == 'error'), '처리하지 못했어요.')
     c.execute('UPDATE agent_tasks SET status=?,result=?,updated=? WHERE id=?', (status, text[:60000], time.time(), job['agent_task_id']))
+    # 메신저에서 찾은 업무 지시였으면 그 대화방에 결과를 남긴다(server/messenger_agent.py)
+    from .messenger_agent import task_finished
+    task_finished(c, job['agent_task_id'], status, text)
 
 
 def expire(c, user_id):

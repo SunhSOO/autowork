@@ -34,4 +34,5 @@ USER 10001:10001
 EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/me', timeout=3).read()"
-CMD ["python", "-m", "uvicorn", "server.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8765", "--ws", "none", "--proxy-headers"]
+# 3.3.0: 직원 메신저 실시간 연결(웹소켓). 전에는 쓰는 곳이 없어 none 이었다(docs/integration/messenger.md 4.3).
+CMD ["python", "-m", "uvicorn", "server.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8765", "--ws", "websockets", "--proxy-headers"]

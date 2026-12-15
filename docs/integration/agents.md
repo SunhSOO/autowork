@@ -25,6 +25,12 @@
 - 일정 변경·삭제·확정·제출 같은 실행은 맡긴 일에서 하지 못한다. 대표는 바꿀 내용을 결과의 「확인이 필요한 일」에 적고, 사람이 화면이나 대화(카드·"실행해")에서 한다.
 - 15분 넘게 끝나지 않은 일은 실패로 바꾼다.
 
+## 사람이 보낸 업무 지시 → 내 에이전트 (`server/person_orders.py`, 3.3.0)
+- 업무 지시(`person_order`)는 대화(`work_order_person`), 메신저 에이전트(`source='messenger'`, 방·메시지 번호를 함께 둠), 메신저의 「업무 지시로」에서 생긴다. 만들기는 모두 `create()` 하나.
+- 받은 사람의 선택: 「내 에이전트에게 맡기기」(`delegate`, 프로젝트가 비면 내가 참여하는 프로젝트를 골라야 함), 「내가 할게요」(`accept`), 「지시 아니에요」(`dismiss` → `dismissed`, 보낸 사람에게 알림). 보낸 사람은 「지시 취소」.
+- 「나에게 온 업무 지시는 바로 처리」(`order_pref.auto_delegate`): 본인만 화면에서 켠다(`PUT /api/orders/prefs`, 대화 도구 없음). 켜면 지시가 생기는 즉시 `auto_delegate()`가 내 대표 에이전트에게 맡긴다. 프로젝트가 없거나 대표 에이전트가 없으면 맡기지 않고 그 이유를 남긴다.
+- 맡긴 일이 끝나면(`finish`) 지시가 메신저에서 왔을 때 그 방에 결과 첫 문단을 알린다(`messenger_agent.task_finished`). 자세한 것은 [messenger.md](messenger.md).
+
 ## Claude·Codex 연결 대화 (`server/chat_tools.py`)
 - `work_agent_team`: 대표 이름·지침(persona), 팀·팀원(agent_id), 최근 맡긴 일
 - `work_agent_delegate`: 팀원에게 맡기기 / `work_agent_task`: 결과 보기
@@ -47,7 +53,7 @@
 - 고친 버그: 연결 프로그램이 요청을 Windows 코드 페이지(CP949)로 보내 한글 요청·질문이 깨져 AI에게 가던 문제 → UTF-8로 보낸다.
 
 ## 데이터
-`agent_teams`, `agents`(lead=1 이 대표, engine), `agent_tasks`(engine, prompt는 화면에 내보내지 않음), `automation_jobs`(agent_task_id, engine), `automation_workers.engines`.
+`agent_teams`, `agents`(lead=1 이 대표, engine), `agent_tasks`(engine, prompt는 화면에 내보내지 않음), `automation_jobs`(agent_task_id, engine), `automation_workers.engines`, `person_order`(source·room_id·message_id, 3.3.0), `order_pref`.
 본인 것만 보고 고칠 수 있다.
 
 ## 화면 대화창 = 연결 대화와 같은 기능 (`server/chat_scope.py`)

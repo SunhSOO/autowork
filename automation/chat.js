@@ -748,6 +748,7 @@ async function bellGo(i,from='bellPop'){
   else if(x.kind==='task'){go('agents');if(x.task_id&&typeof agResult==='function')setTimeout(()=>agResult(x.task_id),300);}
   else if(x.kind==='assign'){if(typeof S!=='undefined'&&S?.project){WBSF='mine';go('tasks');}else toast('프로젝트를 열면 「일정과 업무 → 내가 담당」에서 볼 수 있어요.');}
   else if(x.kind==='weekly')go('weekly','nav-projects');
+  else if(x.kind==='messenger'){if(from==='cxNotices'){window.open('/automation/?'+new URLSearchParams({s:'messenger',id:x.room}),'_blank');return;}if(typeof msOpenRoom==='function')msOpenRoom(x.room);}   // 메신저(automation/messenger.js)
   else if(x.kind==='signup')go('weekly','nav-users');
   else if(x.kind==='update')go('weekly','nav-account');
 }

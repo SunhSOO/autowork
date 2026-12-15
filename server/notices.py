@@ -98,6 +98,9 @@ def db_items(c, user, since=None):
     # 사람 사이 업무 지시: 받은 지시·내가 보낸 지시의 답 (server/person_orders.py)
     from .person_orders import notice_items as order_items
     items += order_items(c, user, since)
+    # 직원 메신저: 내 대화방에 새로 온 메시지(방마다 하나) (server/messenger.py)
+    from .messenger import notice_items as msg_items
+    items += msg_items(c, user, since)
     return since, items
 
 

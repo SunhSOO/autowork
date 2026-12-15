@@ -23,6 +23,7 @@ from .setup_packages import personal_package, windows_installer, CONNECTOR_VERSI
 from .standard_forms import catalog as form_catalog, form_path, weekly_hwpx, GUIDE_CSP
 from . import automation_tools, chat_tools, chat_links, form_tools, person_orders, company_info, connector_update, features   # features: 기능 목록·work_find_feature 등록
 from . import company_board   # 회사 전체 현황(대표·관리자) — work_company_board 등록
+from . import messenger   # 직원 메신저(3.3.0) — work_list_chat_rooms·work_send_chat_message 등록
 
 ROOT=Path(__file__).resolve().parent.parent
 def create_app(db_path=None):
@@ -660,6 +661,7 @@ def create_app(db_path=None):
     mount_big_upload(app,db_path)
     company_info.mount_company_info(app,db_path)
     company_board.mount_company_board(app,db_path)
+    messenger.mount_messenger(app,db_path,getattr(app.state,'automation',None))   # 직원 메신저·웹소켓(docs/integration/messenger.md)
     connector_update.mount_connector_update(app,db_path)
     from .site_pages import mount_site_pages; mount_site_pages(app,db_path)
     return app

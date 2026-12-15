@@ -76,7 +76,7 @@ function navCrumb(){
 function navRevSubHtml(){return '<div class="navsub" id="navRevSub" hidden><button type="button" onclick="revTab(\'wait\')" data-rt="wait">대기<span class="n" id="cntRevWait"></span></button><button type="button" onclick="revTab(\'done\')" data-rt="done">확정됨<span class="n" id="cntRevDone"></span></button></div>';}
 function navRender(){
   const box=$('#navMenu');if(!box)return;
-  const keep={};['cntTasks','cntReview','cntDocs','cntCode','agNavBadge','cntRevWait','cntRevDone'].forEach(id=>{const el=$('#'+id);if(el)keep[id]=[el.textContent,el.hidden,el.title];});
+  const keep={};['cntTasks','cntReview','cntDocs','cntCode','agNavBadge','cntRevWait','cntRevDone','cntMsg'].forEach(id=>{const el=$('#'+id);if(el)keep[id]=[el.textContent,el.hidden,el.title];});
   const conn=$('#conn')?.innerHTML||'',nb=$('#wkUsers .nb')?.outerHTML||'';
   const list=navFeatures().filter(f=>f.menu!==false),store=navStore();
   const item=f=>`<button type="button" class="nv-it${f.sub?' sub':''}" data-f="${f.id}"${f.id==='users'?' id="wkUsers"':''} title="${esc(f.desc)}">${navIcon(f.id)}<span class="lb">${esc(f.label)}</span>`
@@ -242,6 +242,7 @@ async function navApply(st){
   go(tab);
   if(st.id&&tab==='tasks')navRevealTask(st.id,{quiet:true});
   if(st.id&&tab==='records')navRevealRecord(st.id,{quiet:true});
+  if(st.id&&tab==='messenger'&&typeof msOpenRoom==='function')msOpenRoom(+st.id);
   return true;
 }
 async function navStart(){
