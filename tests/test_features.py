@@ -99,3 +99,24 @@ def test_search_ranks_exact_and_prefix_first_and_current_project(env):
     tasks = [x for x in e.get('/api/search', params={'q': '보고서 ', 'p': '을 사업'}).json()['items'] if x['kind'] == 'task']
     first_prefix = [x for x in tasks if '보고서 검토' in x['title'] or '보고서 초안' in x['title']]
     assert first_prefix[0]['project'] == '을 사업'
+
+
+def test_form_write_feature_and_screen():
+    """3.1.0 내 양식으로 쓰기: 기능 목록·찾기·새로 쓰기 메뉴·문서 작성 화면·초안 만들기 창에서 열리고,
+    올린 양식과 내용으로 대화창 AI에게 양식 도구(work_form_outline → work_form_write) 순서를 적어 보낸다."""
+    for q in ('양식 채우기', '내 양식', '양식에 맞춰'):
+        assert F.find(ADMIN, q)[0]['id'] == 'form-write', q
+        assert F.find(STAFF, q)[0]['id'] == 'form-write', q
+    page = (ROOT / 'automation' / 'gailab_automation' / 'server' / 'web' / 'index.html').read_text(encoding='utf-8')
+    assert "['form-write','내 양식으로 쓰기'" in page and "fwCard()" in page and 'onclick="fwOpen()"' in page
+    js = (ROOT / 'automation' / 'formwrite.js').read_text(encoding='utf-8')
+    assert 'work_form_outline' in js and 'work_form_write' in js and "cxUploadAll(proj,files,'chat')" in js
+    assert not re.search(r'\b(confirm|prompt|alert)\(', js)
+    loader = (ROOT / 'server' / 'automation.py').read_text(encoding='utf-8')
+    assert loader.index("'chat.js'") < loader.index("'formwrite.js'") < loader.index("'navigation.js'")   # 대화창 함수를 쓰므로 그 뒤에
+
+
+def test_integrated_page_has_form_write(env):
+    app, a, *_ = env
+    page = a.get('/automation/').text
+    assert 'function fwOpen' in page and '"id": "form-write"' in page

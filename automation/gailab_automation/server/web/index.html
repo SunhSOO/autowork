@@ -372,6 +372,7 @@ body:has(#auth.show) .fab,body:has(#auth.show) .cpanel{display:none}
   <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>초안 만들기</b><button class="btn sm" onclick="closeDraft()">닫기</button></div>
   <p class="sub" style="margin:0 0 12px">어떤 초안을 만들까요? 확정된 기준으로 새로 써요.</p>
   <div id="dmKinds"></div>
+  <p class="sub" style="margin:12px 0 0;border-top:1px solid var(--line);padding-top:10px">다른 양식에 맞춰 써야 하나요? <button type="button" class="btn sm" onclick="fwOpen()">내 양식으로 쓰기</button><br><span class="muted" style="font-size:12.5px">가진 한글 양식(.hwpx)을 올리고 내용을 적으면 그 양식대로 써요.</span></p>
   <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" onclick="closeDraft()">취소</button><button class="btn pri" id="dmGo" onclick="makeDraft()">만들기</button></div>
 </div></div>
 <div class="modal" id="gm"><div class="box" style="max-width:1240px;width:100%"><div id="gmBody"></div></div></div>
@@ -760,12 +761,12 @@ folder(){
 docs(){
   if(S.empty||S.error) return need();
   const head = `<div class="row" style="justify-content:space-between"><div><h2>문서 작성</h2><p class="sub">확정된 기준으로 쓴 <b>초안</b>과 프로젝트 폴더(<code>files/${esc(S.folder||S.project)}/</code>)의 <b>문서 파일</b>(Word·PDF·엑셀·CSV·텍스트·한글)이 모두 아래에 보이고, 원하는 한글 양식으로 바꿀 수 있어요. 기준이 바뀌면 옛 초안에 <span class="stale">재작성 필요</span>가 표시돼요.</p></div>
-    <div class="row"><button class="btn pri" onclick="openDraft()">초안 만들기</button><button class="btn" onclick="openWbs()" title="작업 노트(WBS)를 발주처 제출용 엑셀로 만들어요">WBS 엑셀 만들기</button>${S.drive_on?`<button class="btn" onclick="drivePull()" title="드라이브에는 있는데 이 컴퓨터에 없는 파일만 가져와요">드라이브에서 가져오기</button>`:''}</div></div>`;
+    <div class="row"><button class="btn" onclick="openDraft()" title="확정된 기준으로 주간보고·월간보고·회의록 초안을 써요">초안 만들기</button><button class="btn" onclick="openWbs()" title="작업 노트(WBS)를 발주처 제출용 엑셀로 만들어요">WBS 엑셀 만들기</button>${S.drive_on?`<button class="btn" onclick="drivePull()" title="드라이브에는 있는데 이 컴퓨터에 없는 파일만 가져와요">드라이브에서 가져오기</button>`:''}</div></div>`;
   const dp = S.drive_pull;
   if(dp && dp.status==='running') setTimeout(()=>{ if(TAB==='docs') load(); }, 3000);
   const pullNote = dp ? `<p class="sub" style="margin:0 0 10px">${dp.status==='error'?'⚠ ':''}${esc(dp.message)}</p>` : '';
   const rows = [...S.docs.map(d=>({t:'doc', date:d.created||'', d})), ...(S.files||[]).map(f=>({t:'file', date:f.date, f}))].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  return head + pullNote + clientFormsCard() + `<div class="card">${rows.length?rows.map(r=>r.t==='doc'?docRow(r.d):fileRow(r.f)).join(''):'<p class="muted">아직 문서가 없어요. 초안을 만들거나 프로젝트 폴더에 문서 파일을 넣어 보세요.</p>'}</div>`;
+  return head + pullNote + (typeof fwCard==='function'?fwCard():'') + clientFormsCard() + `<div class="card">${rows.length?rows.map(r=>r.t==='doc'?docRow(r.d):fileRow(r.f)).join(''):'<p class="muted">아직 문서가 없어요. 초안을 만들거나 프로젝트 폴더에 문서 파일을 넣어 보세요.</p>'}</div>`;
 },
 // 대화창: 내 PC의 AI(기본 Claude Code)와 대화 (대화 UI 는 chat* 함수).
 };
@@ -803,9 +804,9 @@ function clientFormAsk(name){
   openChat(); if(typeof cxMode==='function') cxMode('chat');
   const q=$('#chatQ'); if(q){ q.value=msg; if(typeof cxGrow==='function') cxGrow(q); q.focus(); }
 }
-// 「＋ 새로 쓰기」: 자주 시작하는 일 네 가지를 한곳에서. 기능 목록(navigation.js)의 동작을 그대로 쓴다 —
+// 「＋ 새로 쓰기」: 자주 시작하는 일을 한곳에서. 기능 목록(navigation.js)의 동작을 그대로 쓴다 —
 // 프로젝트가 필요한 일은 고른 프로젝트가 없으면 고르기 창이 먼저 뜬다.
-const NEWITEMS=[['upload','자료 올리기','메일·회의록·통화·카톡 파일을 넣어요'],['doc-new','새 문서 만들기','양식을 고르고 보고서·회의록 초안을 써요'],
+const NEWITEMS=[['upload','자료 올리기','메일·회의록·통화·카톡 파일을 넣어요'],['doc-new','새 문서 만들기','양식을 고르고 보고서·회의록 초안을 써요'],['form-write','내 양식으로 쓰기','가진 양식 파일을 올리고 내용을 주면 그 양식대로 써요'],
   ['weekly-write','주간보고 작성','이번 주 아직 안 낸 내 보고를 열어요'],['chat','AI에게 요청','대표 에이전트(봄)에게 말로 시켜요']];
 function newMenu(e){
   e?.stopPropagation();const old=$('#newPop');if(old){old.remove();$('#newBtn').setAttribute('aria-expanded','false');return;}
@@ -1176,7 +1177,7 @@ V.settings = function(){
       <label>비밀번호</label><input type="password" id="mPw" placeholder="${SET.mail.password?'저장됨 '+esc(SET.mail.hint)+' (바꿀 때만 입력)':'메일 비밀번호'}">
       <label>가져올 기간 (일)</label><input type="text" id="mDays" value="${esc(SET.mail.days)}" placeholder="7"></div>
     ${SET.mail.on?mailAutoInfo():''}
-    <div class="acts"><button class="btn pri" onclick="saveMail()">저장하고 연결 테스트</button></div>${log('mail')}</div>
+    <div class="acts">${SET.mail.user?'<button class="btn warn" type="button" onclick="clearMail()">회사 메일 연결 끊기</button>':''}<button class="btn pri" onclick="saveMail()">저장하고 연결 테스트</button></div>${log('mail')}</div>
 
   <div class="card set"><div class="hd2"><h3>GitHub</h3>${badge(Object.keys(g.repos).length,'저장소 '+Object.keys(g.repos).length+'개 연결','저장소 연결 안 됨')}</div>
     <p class="help">프로젝트마다 저장소를 지정해요. PR 제목에 작업 ID(예: <b>TSK-1363</b>, <b>WBS-2.2</b>)를 넣으면 작업과 자동으로 연결돼요. 연결하면 <b>개발 구조</b> 메뉴에서 main 구조와 미병합 PR을 다이어그램으로 볼 수 있어요.
@@ -1257,6 +1258,11 @@ function mailAutoInfo(){
   const a=S?.mail_auto||{};
   const st = a.paused ? `⚠ 멈춤 — ${esc(a.message)}` : `${a.last?`마지막 확인 ${esc(a.last)} · `:''}${a.message?esc(a.message)+' · ':''}${a.next?`다음 ${esc(a.next)}`:'곧 확인해요'}`;
   return `<p class="help" style="margin:10px 0 2px"><b>자동으로 가져와요</b> (${a.minutes||10}분마다, 앱이 켜져 있는 동안) → '기록'에 저장돼요. ${st}</p>`;
+}
+// 회사 메일 연결 끊기: 개인 메일을 잘못 넣었을 때처럼 더 가져오면 안 될 때. 이미 가져온 메일은 남는다.
+async function clearMail(){
+  if(!await uiConfirm(`회사 메일 「${SET.mail.user}」 연결을 끊을까요?\n저장된 아이디와 비밀번호를 지우고, 앞으로 메일을 가져오지 않아요.\n이미 가져온 메일 기록은 그대로 남아요.`,{ok:'연결 끊기',danger:true})) return;
+  setAct('mail','/api/settings/mail-off',{});
 }
 function saveMail(){ setAct('mail','/api/settings/mail',{host:$('#mHost').value, port:$('#mPort').value, user:$('#mUser').value, password:$('#mPw').value, days:$('#mDays').value}); }
 function saveGithub(){ setAct('github','/api/settings/github',{project:$('#proj').value||S?.project, repo:$('#gRepo').value, token:$('#gTok').value}); }

@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='3.0.0'
+VERSION='3.1.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}
@@ -79,7 +79,7 @@ class Automation:
         from server.features import client_list   # 메뉴·찾기·홈 바로가기가 함께 쓰는 기능 목록(관리자 전용 기능은 화면이 직원에게 숨기고, 서버도 따로 막는다)
         nav=client_list()
         script=('const CX_TOOL_KO='+json.dumps(LABELS,ensure_ascii=False)+';\nconst NAV_FEATURES='+json.dumps(nav,ensure_ascii=False)+';\n'
-                +'\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js','navigation.js') if (SOURCE/name).exists()))
+                +'\n'.join((SOURCE/name).read_text(encoding='utf-8') for name in ('integration.js','agents.js','chat.js','formwrite.js','navigation.js') if (SOURCE/name).exists()))
         return text.replace('</body>',f'<script>{script}</script><script src="/static/connector-update.js?v={VERSION}"></script><script src="/static/site-footer.js?v={VERSION}"></script></body>')
 
     def attachment_links(self,w,p,note):

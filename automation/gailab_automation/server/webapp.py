@@ -768,6 +768,18 @@ def set_mail(b: dict) -> dict:
     return {"message": f"하이웍스 메일 연결 성공 — 받은편지함 메일 {n}건. {mail_minutes()}분마다 최근 {days}일 메일을 자동으로 가져와 「기록」에 저장해요 (서버 메일은 지우지 않음)"}
 
 
+# 회사 메일 연결 끊기: 아이디·비밀번호를 지워 자동 가져오기를 멈춘다. 이미 가져온 메일 기록은 그대로 둔다
+# (빼야 하면 관리자가 서버에서 scripts/mail_box_remove.py 로 옮긴다). 비밀번호는 환경변수에도 올라가 있어 같이 지운다.
+def clear_mail(b: dict) -> dict:
+    had = bool((CFG.get("mail") or {}).get("user"))
+    local_settings.update(CFG["_base"], {"mail": {"user": ""}, "secrets": {"HIWORKS_PASSWORD": ""}})
+    os.environ.pop("HIWORKS_PASSWORD", None)
+    _reload()
+    MAIL_AUTO.update(status="idle", message="", fails=0, paused=False, next=None)
+    return {"message": "회사 메일 연결을 끊었어요. 저장된 아이디와 비밀번호를 지웠고, 이제 메일을 가져오지 않아요." if had
+            else "연결된 회사 메일이 없어요."}
+
+
 # ---------------- 하이웍스 메일 자동 가져오기 ----------------
 # 메일을 연결(연결 설정에서 아이디·비밀번호 저장)해 두면 앱이 켜져 있는 동안 정해진 간격마다 새 메일을 알아서 가져와
 # 프로젝트별로 분류해 '메일과 기록'에 저장한다 (변경 후보는 검토·확정에서 담당자가 확정). 화면에는 켜고 끄는 버튼이 없다.
@@ -1514,7 +1526,7 @@ def codemap_install(b: dict) -> dict:
 
 
 # 설정 저장 계열 POST 경로 → 처리 함수. 볼트를 바꾸지 않으므로 조회 전용에서도 쓸 수 있다.
-SETTINGS_ACTIONS = {"/api/settings/weekly": set_weekly, "/api/settings/mail": set_mail, "/api/settings/github": set_github, "/api/settings/drive": set_drive, "/api/settings/readonly": set_readonly, "/api/admin/login": admin_login, "/api/settings/admin": set_admin, "/api/settings/vault-sync": set_vault_sync,
+SETTINGS_ACTIONS = {"/api/settings/weekly": set_weekly, "/api/settings/mail": set_mail, "/api/settings/mail-off": clear_mail, "/api/settings/github": set_github, "/api/settings/drive": set_drive, "/api/settings/readonly": set_readonly, "/api/admin/login": admin_login, "/api/settings/admin": set_admin, "/api/settings/vault-sync": set_vault_sync,
                     "/api/settings/drive-login": drive_login, "/api/settings/ai": set_ai, "/api/install": install,
                     "/api/settings/kordoc": set_kordoc, "/api/settings/kordoc-form": set_kordoc_form, "/api/codemap/install": codemap_install, "/api/kordoc/install": kordoc_install}
 

@@ -18,7 +18,7 @@ const NAV_SVG={
   'wbs-excel':'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>',code:'<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/>',
   records:'<path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1 3h6l1-3h5"/>',upload:'<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
   folder:'<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',docs:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-  'doc-new':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',forms:'<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  'doc-new':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',forms:'<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>','form-write':'<path d="M4 4h12v16H4z"/><path d="M7 8h6M7 12h4"/><path d="m14 17 6-6 2 2-6 6h-2z"/>',
   chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>','agent-tasks':'<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
   'agent-team':'<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 11.5a3 3 0 1 0 0-6M17.5 20a5 5 0 0 0-2-4"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   'pc-ai':'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
@@ -112,7 +112,7 @@ document.addEventListener('click',e=>{
 
 // ---- 기능 열기: 메뉴·찾기·홈 바로가기·새로 쓰기가 모두 여기로 ----
 function navInProject(){return !!$('#proj')?.value&&!$('#landing')?.classList.contains('show');}
-const NAV_PURPOSE={upload:'자료를 올릴 프로젝트를 고르세요','doc-new':'문서를 만들 프로젝트를 고르세요',tasks:'일정과 업무를 볼 프로젝트를 고르세요',
+const NAV_PURPOSE={upload:'자료를 올릴 프로젝트를 고르세요','doc-new':'문서를 만들 프로젝트를 고르세요','form-write':'양식에 맞춰 쓸 프로젝트를 고르세요',tasks:'일정과 업무를 볼 프로젝트를 고르세요',
   status:'현황을 볼 프로젝트를 고르세요',review:'변경 검토를 볼 프로젝트를 고르세요',records:'메일·회의 기록을 볼 프로젝트를 고르세요',folder:'파일 보관함을 볼 프로젝트를 고르세요',docs:'문서를 볼 프로젝트를 고르세요'};
 function navPurpose(f){return NAV_PURPOSE[f.id]||`「${f.label}」을 열 프로젝트를 고르세요`;}
 async function navOpen(id,o={}){
@@ -145,6 +145,7 @@ const NAV_DO={
   projectPick:()=>navSwitchProject(),
   upload:()=>{go('upload');setTimeout(()=>{const d=$('#drop');if(d){d.scrollIntoView({block:'center'});d.tabIndex=0;d.focus();}},0);return true;},
   docNew:()=>{try{localStorage.setItem('gailab-pf-open','1');}catch(e){}go('docs');navWaitFor(()=>document.querySelector('#main details.pf'),el=>{el.open=true;el.scrollIntoView({block:'start'});el.querySelector('summary')?.focus();});return true;},
+  formWrite:()=>{go('docs');if(typeof fwOpen==='function')setTimeout(()=>fwOpen(),0);return true;},
   wbsExcel:()=>{go('tasks');if(typeof openWbs==='function')openWbs();return true;},
   forms:()=>{if(typeof pfRoleDefault==='function')pfRoleDefault();openWeekly('nav-forms');return true;},
   chat:()=>navChat(),

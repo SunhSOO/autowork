@@ -1,7 +1,7 @@
 import {mergeSections} from './report-merge.mjs?v=1.7.0';
 import {buildPrompt,parseAnswer} from './ai-import.mjs?v=2.1.0';
-import {createNavigation,parseRoute,routeFor} from './navigation.mjs?v=3.0.0';
-import {updatePanel,myUpdate,STATE as PC_UPDATE} from './connector-pcs.mjs?v=3.0.0';
+import {createNavigation,parseRoute,routeFor} from './navigation.mjs?v=3.1.0';
+import {updatePanel,myUpdate,STATE as PC_UPDATE} from './connector-pcs.mjs?v=3.1.0';
 // 일봄 화면 안에 바로 붙일 때(iframe 없음)는 일봄이 window.WEEKNOTE_MOUNT{root,body,start,send}를 먼저 만든다. 요소 찾기·이벤트는 그 shadow root 안으로 한정.
 const MOUNT=window.WEEKNOTE_MOUNT||null,ROOT=MOUNT?.root||document;
 const $=(s,r=ROOT)=>r.querySelector(s), $$=(s,r=ROOT)=>[...r.querySelectorAll(s)];
