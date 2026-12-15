@@ -67,6 +67,10 @@ def test_company_board_collects_projects_people_and_reports(env):
         r = e.post('/automation/api/task-add', json={'p': '프로젝트 A', 'id': tid, 'name': name, 'owner': owner, 'start': old, 'due': due, 'by': 'alice'})
         assert r.status_code == 200, r.text
     _submit(e, p, week, issue='발주처 자료 늦음')
+    # 볼트의 프로젝트가 아닌 폴더(자동 갱신되는 00_현황 등)는 프로젝트로 세지 않는다 — 운영 점검에서 19곳으로 셌던 고장
+    from pathlib import Path
+    extra = Path(app.state.automation.root) / 'vault' / '00_현황'; extra.mkdir(parents=True, exist_ok=True)
+    (extra / '전체 현황.md').write_text('# 현황\n', encoding='utf-8')
 
     assert e.get('/api/company-board').status_code == 403   # 직원은 못 본다
     for c in (a, f):   # 관리자·대표
@@ -83,6 +87,18 @@ def test_company_board_collects_projects_people_and_reports(env):
         assert people['alice']['overdue'] == 1 and people['bob']['soon'] == 1 and people['bob']['missing'] == 1
         assert d['totals']['overdue'] == 1 and d['totals']['issues'] == 1 and d['totals']['submitted'] == 1
 
+
+def test_company_board_hides_deleted_project_even_with_weekly_reports(env):
+    """일봄에서 지운 프로젝트가 주간보고 쪽 이름으로 「진행 중」에 다시 나오던 고장(운영 점검에서 찾음)."""
+    app, a, e, f, p, ids = env
+    a.put(f"/api/users/{ids['bob']}/role", json={'role': 'ceo'})
+    assert e.post('/automation/api/project/create', json={'name': '프로젝트 A'}).status_code == 200
+    _submit(e, p, current_week())
+    assert [x['name'] for x in f.get('/api/company-board').json()['projects']] == ['프로젝트 A']
+    r = a.post('/automation/api/project/delete', json={'name': '프로젝트 A', 'by': 'admin', 'confirm': '프로젝트 A'})
+    assert r.status_code == 200, r.text
+    d = f.get('/api/company-board').json()
+    assert d['projects'] == [] and d['others'] == [] and d['totals']['active'] == 0 and d['totals']['targets'] == 0
 
 def test_ceo_features_tools_and_screen(env):
     app, a, e, f, p, ids = env

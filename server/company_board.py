@@ -41,10 +41,14 @@ def _vault(runtime, today):
     if not vault.is_dir():
         return out
     week_end = today + dt.timedelta(days=6 - today.weekday())
-    for d in sorted(x for x in vault.iterdir() if x.is_dir() and not x.name.startswith('.')):
+    # 프로젝트 목록(core.vault_project_dirs)과 같은 기준: log.md나 결정·작업 폴더가 있어야 프로젝트예요.
+    # 00_현황처럼 자동으로 만드는 폴더를 프로젝트로 세지 않으려고요.
+    for d in sorted(x for x in vault.iterdir() if x.is_dir() and not x.name.startswith('.')
+                    and ((x / 'log.md').exists() or (x / 'decisions').is_dir() or (x / 'tasks').is_dir())):
         try:
             status = project_status(d)
             if status == DELETED:
+                out[d.name] = {'status': 'deleted'}   # 주간보고 쪽에 같은 이름이 남아 있어도 현황에서 빼려고 표시만 해 둬요
                 continue
             p = Project(vault, d.name, {}); tasks = p.tasks(); pending = p.pending()
         except Exception:
@@ -113,6 +117,8 @@ def _risk(p):
 def build(vault, weekly, today, week):
     projects, people = [], {}
     for name in sorted(set(vault) | set(weekly)):
+        if (vault.get(name) or {}).get('status') == 'deleted':
+            continue
         v = vault.get(name) or {'status': 'active', 'role': '', 'progress': None, 'tasks': 0, 'overdue': [], 'soon': [], 'next_due': None, 'pending': []}
         w = weekly.get(name)
         p = {'name': name, 'status': v['status'], 'status_label': STATUS_LABEL.get(v['status'], '진행 중'), 'role': v['role'],
