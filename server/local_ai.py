@@ -177,10 +177,17 @@ class _Events:
 
     def _write(self, events, status=None):
         with connection(self.db_path) as c:
-            row = c.execute('SELECT events,status FROM automation_jobs WHERE id=?', (self.jid,)).fetchone()
+            row = c.execute('SELECT * FROM automation_jobs WHERE id=?', (self.jid,)).fetchone()
             if not row or row['status'] in ('done', 'error'): return
             items = json.loads(row['events'] or '[]') + events
             c.execute('UPDATE automation_jobs SET events=?,status=? WHERE id=?', (json.dumps(items, ensure_ascii=False), status or 'running', self.jid))
+            # 에이전트에게 맡긴 일이면 결과를 그 일에 남긴다(연결 프로그램이 끝낼 때와 같은 처리, server/agents.py finish)
+            if status in ('done', 'error') and row['agent_task_id']:
+                from . import agents
+                agents.finish(c, dict(row), items, status)
+        if status in ('done', 'error') and row['agent_task_id']:   # 거래를 닫은 뒤 다음 회사 AI 일을 시작한다
+            from .agent_routing import local_tick
+            local_tick(self.db_path)
 
     def flush(self, hold=0):
         # hold: 끝의 몇 글자는 남겨 둔다(「12-0」까지 온 날짜가 다음 조각에서 「5(토)」로 이어질 수 있어 요일을 고치려면 한 번에 봐야 한다)
@@ -257,5 +264,9 @@ def start(jobs, jid, user, base):
 def recover(db_path):
     """서버를 다시 켜면 돌던 회사 AI 질문은 이어 갈 수 없다 → 실패로 닫는다(화면이 끝없이 기다리지 않게)."""
     with connection(db_path) as c:
+        # 회사 AI가 하던 맡긴 일도 실패로 닫는다(「다시 맡기기」로 다시 보낼 수 있다)
+        c.execute("UPDATE agent_tasks SET status='error',result=?,updated=? WHERE status='running' AND job_id IN "
+                  "(SELECT id FROM automation_jobs WHERE engine=? AND status IN ('queued','running') AND connection_id IS NULL)",
+                  ('서버를 다시 켜는 동안 회사 AI의 작업이 끊겼어요. 다시 맡겨 주세요.', time.time(), KEY))
         c.execute("UPDATE automation_jobs SET status='error',events=? WHERE engine=? AND status IN ('queued','running') AND connection_id IS NULL",
                   (json.dumps([{'t': 'error', 'v': '서버를 다시 켜는 동안 답이 끊겼어요. 다시 물어보세요.'}], ensure_ascii=False), KEY))

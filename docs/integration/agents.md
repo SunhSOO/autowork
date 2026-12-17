@@ -71,3 +71,12 @@
 - 대화 하나 = `automation_jobs.conversation`(화면이 만든 번호). 예전 줄은 Claude 세션 번호로 묶는다. API: `GET /api/chat-sessions`, `GET·DELETE /api/chat-sessions/{id}`, `GET /api/chat-sessions/options`.
 - 입력칸 아래에서 AI·모델을 고른다: Claude(기본·Opus·Sonnet·Haiku), Codex(기본), Gemini(기본). 서버가 허용 목록(`MODELS`)으로 확인하고 `automation_jobs.model`에 남긴다. 연결 프로그램 2.7.0부터 PC에서 `--model`(Claude)·`-m`(Codex·Gemini)로 넘긴다. 그 전 연결 프로그램이면 모델 칸이 막히고 기본 모델로 답한다.
 - AI가 앞 대화를 기억하지 못할 때(Claude가 아니거나, 다른 PC·다른 AI로 이어 물을 때) 서버가 앞 대화(최근 6,000자)를 지시문에 붙인다. Claude 세션 이어 묻기는 같은 PC·Claude 세션일 때만.
+
+## 어느 AI가 처리하나 (3.4.0)
+
+- 팀원마다 고른 AI(Claude·Codex·Gemini·회사 AI)가 기본이에요.
+- PC가 일을 가져갈 때(`agents.next_job` → `agent_routing.pick_for_pc`): 그 PC에 있는 AI의 일이면 그대로 가져가요. **켜진 내 PC 어디에도 없는 AI**의 일이면 이 PC의 AI가 대신해요(Claude → Codex → Gemini 차례). 다른 PC에 그 AI가 켜져 있으면 그 PC를 기다려요.
+- 대신 처리하면 모델은 그 AI의 기본, 노력은 그 AI가 받는 값일 때만 그대로예요. 맡긴 일에는 `engine`(팀원의 AI)과 `ran_engine`(실제로 처리한 AI)이 함께 보여요.
+- 회사 AI로 고른 팀원의 일은 PC가 가져가지 않고 서버가 올라마로 처리해요(`agent_routing.local_tick`, 동시에 2건). 회사 AI가 없는 서버에서는 PC가 대신해요.
+- 한글 양식·kordoc 도구는 회사 서버 도구라 어느 AI로 처리하든 같은 도구 목록을 받아요(`Jobs.tool`, `chat_scope.tools`).
+- 기다리는 일 하나는 `POST /api/agents/tasks/{id}/ai`(화면의 「○○로 처리」, 대화 도구 `work_change_task_ai`)로 다른 AI에 넘겨요. 팀원 설정은 바뀌지 않아요.

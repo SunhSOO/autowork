@@ -25,16 +25,25 @@ def test_each_agent_picks_its_ai_and_work_goes_only_to_a_pc_that_has_it(env):
     gemini_task = e.post('/api/agents/tasks', json={'agent_id': recorder['id'], 'project': 'AI 선택', 'request': '메모 남기기'}).json()
     assert codex_task['engine'] == 'codex' and gemini_task['engine'] == 'gemini'
     w = pc(app, e)
-    # 예전 연결 프로그램(AI 목록을 안 보냄)은 Claude 일만 받는다
-    assert w.post('/api/automation/worker/poll', json={'ready': True}).json()['job'] is None
-    assert e.get('/api/agents').json()['pc_engines'] == {'claude': True, 'codex': False, 'gemini': False}
-    # Codex가 준비된 PC는 Codex 일만 가져가고, Gemini 일은 계속 기다린다
+    # Codex가 준비된 PC는 Codex 일을 Codex로 가져간다
     job = w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True, 'codex': True, 'gemini': False}}).json()['job']
     assert job['engine'] == 'codex' and job['message'] == '위험 점검'
     w.post('/api/automation/worker/event', json={'id': job['id'], 'event': {'t': 'done', 'text': '끝', 'engine': 'codex'}})
-    assert w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True, 'codex': True, 'gemini': False}}).json()['job'] is None
+    assert e.get('/api/agents').json()['pc_engines'] == {'claude': True, 'codex': True, 'gemini': False}
+    # 3.4.0: 켜진 PC 어디에도 Gemini가 없으면 기다리지 않고 이 PC의 AI(Claude 먼저)가 대신 처리한다(server/agent_routing.py)
+    job = w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': True, 'codex': True, 'gemini': False}}).json()['job']
+    assert job['engine'] == 'claude' and job['message'] == '메모 남기기' and job['model'] == ''
+    w.post('/api/automation/worker/event', json={'id': job['id'], 'event': {'t': 'done', 'text': '끝'}})
+    assert e.get(f"/api/agents/tasks/{gemini_task['id']}").json()['ran_engine'] == 'claude'
+    # 예전 연결 프로그램(AI 목록을 안 보냄)은 Claude만 있는 PC로 본다 → Gemini 일도 Claude로 대신
+    e.post('/api/agents/tasks', json={'agent_id': recorder['id'], 'project': 'AI 선택', 'request': '다시'})
+    job = w.post('/api/automation/worker/poll', json={'ready': True}).json()['job']
+    assert job['engine'] == 'claude' and job['message'] == '다시'
+    # Gemini가 준비된 PC는 Gemini 일을 Gemini로
+    w.post('/api/automation/worker/event', json={'id': job['id'], 'event': {'t': 'done', 'text': '끝'}})
+    e.post('/api/agents/tasks', json={'agent_id': recorder['id'], 'project': 'AI 선택', 'request': '세 번째'})
     job = w.post('/api/automation/worker/poll', json={'ready': True, 'engines': {'claude': False, 'codex': False, 'gemini': True}}).json()['job']
-    assert job['engine'] == 'gemini' and job['message'] == '메모 남기기'
+    assert job['engine'] == 'gemini' and job['message'] == '세 번째'
 
 
 def test_lead_ai_decides_the_chat_and_must_be_ready_on_the_pc(env):

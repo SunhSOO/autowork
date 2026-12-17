@@ -749,7 +749,7 @@ async function bellGo(i,from='bellPop'){
   else if(x.kind==='assign'){if(typeof S!=='undefined'&&S?.project){WBSF='mine';go('tasks');}else toast('프로젝트를 열면 「일정과 업무 → 내가 담당」에서 볼 수 있어요.');}
   else if(x.kind==='weekly')go('weekly','nav-projects');
   else if(x.kind==='messenger'){if(from==='cxNotices'){window.open('/automation/?'+new URLSearchParams({s:'messenger',id:x.room}),'_blank');return;}if(typeof msOpenRoom==='function')msOpenRoom(x.room);}   // 메신저(automation/messenger.js)
-  else if(x.kind==='signup')go('weekly','nav-users');
+  else if(x.kind==='signup'||x.kind==='reset')go('weekly','nav-users');
   else if(x.kind==='update')go('weekly','nav-account');
 }
 document.addEventListener('click',e=>{if(!e.target.closest?.('#bellPop,#bell'))bellClose();});
@@ -797,6 +797,7 @@ function todayHtml(t){
   if(t.admin){const a=[];
     Object.entries(t.projects||{}).filter(([,p])=>p.pending).forEach(([n,p])=>a.push(it('review',n,`검토 대기 ${p.pending}건`,n)));
     if(t.admin.signups)a.push(it('signup','',`가입 승인 대기 ${t.admin.signups}명`,'직원 관리'));
+    if(t.admin.resets)a.push(it('signup','',`비밀번호 초기화 요청 ${t.admin.resets}명`,'직원 관리'));   // 회사 밖에서 보낸 요청
     t.admin.missing.forEach(m=>a.push(it('missing',m.project,`주간보고 미제출 ${m.missing}명`,`${m.project} (${m.members}명 중)`)));
     if(a.length)g.push(`<div class="tdgrp"><b>관리자 확인</b>${a.join('')}</div>`);}
   // 숫자 칸 4개(그룹웨어 홈의 「오늘의 일정·안 읽은 메일·대기 문서함」처럼): 누르면 그 목록으로 간다

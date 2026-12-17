@@ -92,6 +92,15 @@ def db_items(c, user, since=None):
             except (TypeError, ValueError):
                 at = since + 1
             if at > since: items.append({'kind': 'signup', 'label': '가입 승인 대기', 'title': u['name'], 'project': u['team'] or '', 'at': at})
+        # 회사 밖에서 보낸 비밀번호 초기화 요청(server/recovery_request.py) — 누르면 직원 관리
+        from .recovery_request import pending as reset_pending
+        for r in reset_pending(c):
+            try:
+                import datetime as dt
+                at = dt.datetime.fromisoformat(r['requested']).timestamp()
+            except (TypeError, ValueError):
+                at = since + 1
+            if at > since: items.append({'kind': 'reset', 'label': '비밀번호 초기화 요청', 'title': f"{r['name']} ({r['username']})", 'project': r['team'] or '', 'at': at})
     # 하이웍스 메일: 대표 에이전트(회사 AI)가 정리한 보낸 사람·프로젝트·요약·할 일·업무 지시 (server/mail_triage.py)
     from .mail_triage import notice_items
     items += notice_items(c, user, since)

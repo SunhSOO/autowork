@@ -14,7 +14,7 @@ import uuid
 
 from fastapi import Depends, HTTPException, Request
 
-from . import instructions
+from . import instructions, local_ai
 from .db import connection
 from .reports import now
 from .security import authenticate
@@ -70,8 +70,13 @@ def _text(value, field, maximum, required=False):
 
 def engine_value(value):
     if value in (None, ''): return 'claude'
-    if value not in ENGINES: raise HTTPException(422, 'AI는 Claude·Codex·Gemini 중에서 고르세요.')
+    if value == local_ai.KEY and local_ai.enabled(): return value   # 회사 AI: PC 없이 서버가 처리한다(server/agent_routing.py)
+    if value not in ENGINES: raise HTTPException(422, 'AI는 Claude·Codex·Gemini·회사 AI 중에서 고르세요.')
     return value
+
+
+def engine_name(key):
+    return local_ai.NAME if key == local_ai.KEY else ENGINES.get(key or 'claude', key)
 
 
 def reported_engines(value, ready):
@@ -168,26 +173,39 @@ def task_view(row, names):
     t = dict(row)
     t['status_label'] = STATUS.get(t['status'], t['status']); t['agent'] = names.get(t['agent_id'], '(삭제된 에이전트)')
     t.pop('prompt', None)
+    # ran_engine: 실제로 처리한 AI. 팀원의 AI를 쓸 수 없어 다른 AI가 대신 처리했으면 engine 과 다르다(server/agent_routing.py).
+    t['engine'] = t.get('engine') or 'claude'
+    t['ran_engine'] = t.get('ran_engine') or ''
+    t['ai_name'] = engine_name(t['engine'])
+    t['ran_ai_name'] = engine_name(t['ran_engine']) if t['ran_engine'] else ''
     return t
 
 
 def tasks(c, user, limit=60, task_id=None):
     names = {a['id']: a['name'] for a in c.execute('SELECT id,name FROM agents WHERE user_id=?', (user['id'],))}
     if task_id is not None:
-        row = c.execute('SELECT * FROM agent_tasks WHERE id=? AND user_id=?', (task_id, user['id'])).fetchone()
+        row = c.execute(TASK_SQL + ' WHERE t.id=? AND t.user_id=?', (task_id, user['id'])).fetchone()
         if not row: raise HTTPException(404, '맡긴 일을 찾을 수 없어요.')
         return task_view(row, names)
-    return [task_view(r, names) for r in c.execute('SELECT * FROM agent_tasks WHERE user_id=? ORDER BY id DESC LIMIT ?', (user['id'], limit))]
+    return [task_view(r, names) for r in c.execute(TASK_SQL + ' WHERE t.user_id=? ORDER BY t.id DESC LIMIT ?', (user['id'], limit))]
+
+
+TASK_SQL = 'SELECT t.*, j.engine AS ran_engine FROM agent_tasks t LEFT JOIN automation_jobs j ON j.id=t.job_id'
 
 
 def ai_choices(c, user):
     """에이전트마다 고를 AI·모델·노력. 모델은 내 PC의 연결 프로그램이 알려 준 내 계정(로그인한 본인 아이디)의 목록(server/chat_sessions.py)."""
     from . import chat_sessions as cs
     ready = worker_engines(c, user['id'])
-    return [{'key': k, 'name': v, 'ready': bool(ready.get(k)), 'help': ENGINE_HELP[k],
-             'models': [{'key': m, 'name': n} for m, n in cs.model_list(c, user['id'], k)],
-             'efforts': [{'key': e, 'name': cs.EFFORT_NAMES[e]} for e in [''] + cs.EFFORTS.get(k, [])] if cs.EFFORTS.get(k) else []}
-            for k, v in ENGINES.items()]
+    out = [{'key': k, 'name': v, 'ready': bool(ready.get(k)), 'help': ENGINE_HELP[k],
+            'models': [{'key': m, 'name': n} for m, n in cs.model_list(c, user['id'], k)],
+            'efforts': [{'key': e, 'name': cs.EFFORT_NAMES[e]} for e in [''] + cs.EFFORTS.get(k, [])] if cs.EFFORTS.get(k) else []}
+           for k, v in ENGINES.items()]
+    if local_ai.enabled():   # 회사 AI: PC 없이 이 서버가 처리한다. 모델 목록은 요청 앞에서 미리 받아 둔 것(mount_agents user_dep)
+        out.append({'key': local_ai.KEY, 'name': local_ai.NAME, 'ready': local_ai.available(), 'server': True, 'help': local_ai.HELP,
+                    'models': [{'key': m, 'name': n} for m, n in local_ai.model_choices()],
+                    'efforts': [{'key': e, 'name': cs.EFFORT_NAMES.get(e, e)} for e in [''] + cs.EFFORTS[local_ai.KEY]]})
+    return out
 
 
 def ai_values(c, user, body, current=None):
@@ -205,15 +223,18 @@ def ai_values(c, user, body, current=None):
 
 def ai_label(a):
     from . import chat_sessions as cs
-    return f"{ENGINES.get(a.get('engine') or 'claude')} · {cs.model_label(a.get('engine') or 'claude', a.get('model') or '', a.get('effort') or '')}"
+    return f"{engine_name(a.get('engine') or 'claude')} · {cs.model_label(a.get('engine') or 'claude', a.get('model') or '', a.get('effort') or '')}"
 
 
 def overview(c, user):
     expire(c, user['id'])   # PC가 꺼져 poll이 없어도 오래된 「작업 중」은 정리한다
     lead, teams = roster(c, user)
     engines = worker_engines(c, user['id'])
+    local = local_ai.enabled()
     return {'lead': lead, 'teams': teams, 'tasks': tasks(c, user), 'pc_ready': any(engines.values()), 'pc_engines': engines,
-            'engines': [{'key': k, 'name': v, 'help': ENGINE_HELP[k]} for k, v in ENGINES.items()], 'ai': ai_choices(c, user), 'presets': [{'key': k, **{x: v[x] for x in ('name', 'field', 'description')}, 'members': len(v['members'])} for k, v in PRESETS.items()],
+            'local_ready': local and local_ai.available(),   # 회사 AI: PC가 꺼져 있어도 맡긴 일을 처리한다
+            'engines': [{'key': k, 'name': v, 'help': ENGINE_HELP[k]} for k, v in ENGINES.items()]
+                       + ([{'key': local_ai.KEY, 'name': local_ai.NAME, 'help': local_ai.HELP, 'server': True}] if local else []), 'ai': ai_choices(c, user), 'presets': [{'key': k, **{x: v[x] for x in ('name', 'field', 'description')}, 'members': len(v['members'])} for k, v in PRESETS.items()],
             'status': STATUS}
 
 
@@ -306,7 +327,12 @@ def add_task(db_path, runtime, user, body, origin='web', parent=None):
         tid = c.execute('INSERT INTO agent_tasks(user_id,agent_id,project,title,request,status,created,updated,origin,parent_id,prompt,engine,model,effort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                         (user['id'], agent['id'], project, title, request, 'waiting', time.time(), time.time(), origin, parent, text, agent.get('engine') or 'claude',
                          agent.get('model') or '', agent.get('effort') or '')).lastrowid
-        return tasks(c, user, task_id=tid)
+        made = tasks(c, user, task_id=tid)
+    if made['engine'] == local_ai.KEY:   # 회사 AI 팀원의 일은 PC를 기다리지 않고 서버가 바로 시작한다
+        from .agent_routing import local_tick
+        local_tick(db_path)
+        with connection(db_path) as c: made = tasks(c, user, task_id=tid)
+    return made
 
 
 # ---------------- 실행기 연결 (server/automation_jobs.py 가 부른다) ----------------
@@ -315,14 +341,16 @@ def next_job(c, user_id, connection_id, engines=None):
     if c.execute("SELECT 1 FROM automation_jobs WHERE user_id=? AND status IN ('queued','running') AND created>?", (user_id, time.time() - 900)).fetchone():
         return None
     # 그 PC에서 쓸 수 있는 AI의 일만 가져간다. 다른 AI의 일은 그 AI가 준비된 PC가 켜질 때까지 기다린다.
+    # 켜진 내 PC 어디에서도 못 쓰는 AI의 일은 이 PC의 AI가 대신 처리한다(server/agent_routing.py).
+    from .agent_routing import pick_for_pc, job_values
     usable = [k for k, ok in (engines or {'claude': True}).items() if ok and k in ENGINES]
     if not usable: return None
-    t = c.execute(f"SELECT * FROM agent_tasks WHERE user_id=? AND status='waiting' AND engine IN ({','.join('?' * len(usable))}) ORDER BY id LIMIT 1", (user_id, *usable)).fetchone()
+    t, engine = pick_for_pc(c, user_id, usable)
     if not t: return None
+    model, effort = job_values(t, engine)
     jid = uuid.uuid4().hex
     c.execute('INSERT INTO automation_jobs(id,user_id,project,message,session,resume,status,connection_id,created,system_prompt,agent_task_id,engine,model,effort) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-              (jid, user_id, t['project'], t['request'], str(uuid.uuid4()), 0, 'running', connection_id, time.time(), t['prompt'], t['id'], t['engine'] or 'claude',
-               t['model'] or '', t['effort'] or ''))
+              (jid, user_id, t['project'], t['request'], str(uuid.uuid4()), 0, 'running', connection_id, time.time(), t['prompt'], t['id'], engine, model, effort))
     c.execute("UPDATE agent_tasks SET status='running',job_id=?,updated=? WHERE id=?", (jid, time.time(), t['id']))
     return c.execute('SELECT * FROM automation_jobs WHERE id=?', (jid,)).fetchone()
 
@@ -398,6 +426,7 @@ def audit(c, u, action, target):
 def mount_agents(app, db_path, runtime):
     # 로그인 확인만 짧게 하고 DB를 놓는다(Depends(db)처럼 요청 내내 쓰기 잠금을 잡지 않는다).
     def user_dep(request: Request):
+        local_ai.models()   # 회사 AI 모델 목록은 DB 거래 밖에서 미리 받아 둔다(30초 기억). 거래 안에서 올라마를 기다리지 않게
         with connection(db_path) as c: return authenticate(c, request)
 
     def member_values(body, partial=False):

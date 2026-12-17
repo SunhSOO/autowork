@@ -221,7 +221,7 @@ def agent_team(ctx, a):
             'persona': f"이 대화에서 당신은 {ctx.user['name']}의 대표 에이전트 '{lead['name']}'입니다. 직접 답하거나 맞는 팀원에게 work_agent_delegate로 일을 나눠 맡기세요."
                        + (f" 대표 지침: {lead['instructions']}" if lead['instructions'] else ''),
             'teams': [{**pick(t, 'id', 'name', 'field', 'description'), 'agents': [{**pick(x, 'id', 'name', 'role', 'open_tasks'), 'permission': '기록까지' if x['can_write'] else '읽기만',
-                                   'ai': agents.ENGINES.get(x.get('engine') or 'claude'), 'ai_ready_on_pc': data['pc_engines'].get(x.get('engine') or 'claude', False)} for x in t['agents']]} for t in data['teams']],
+                                   'ai': agents.engine_name(x.get('engine') or 'claude'), 'ai_ready_on_pc': data['pc_engines'].get(x.get('engine') or 'claude', False)} for x in t['agents']]} for t in data['teams']],
             'pc_ai': {agents.ENGINES[k]: v for k, v in data['pc_engines'].items()},
             'recent_tasks': [{**pick(t, 'id', 'agent', 'title', 'project', 'status_label'), 'result': (t['result'] or '')[:300]} for t in data['tasks'][:10]],
             'web': ctx.base + '/automation/', 'message': '' if data['teams'] else '아직 팀이 없습니다. 웹의 「에이전트 오피스」에서 분야별 팀을 만들 수 있습니다.'}
@@ -244,3 +244,24 @@ def agent_task(ctx, a):
     with _agents_db(ctx) as c:
         t = agents.tasks(c, ctx.user, task_id=a['task_id'])
     return pick(t, 'id', 'agent', 'title', 'project', 'status_label', 'request', 'result')
+
+
+@tool('work_change_task_ai', '기다리는 맡긴 일 하나를 다른 AI로 처리하게 바꿉니다(그 일만, 팀원 설정은 그대로). '
+      '팀원의 AI가 이 PC에 없어 기다리는 일이나, PC 없이 회사 서버에서 바로 하려는 일(local = 회사 AI)에 씁니다. '
+      '켜진 PC 어디에도 팀원의 AI가 없으면 PC가 자기 AI로 알아서 대신 처리하므로 보통은 부를 필요가 없습니다.',
+      {'task_id': {'type': 'integer'}, 'ai': {'type': 'string', 'enum': ['claude', 'codex', 'gemini', 'local'], 'description': 'local = 회사 AI(회사 서버, PC 필요 없음)'}},
+      ['task_id', 'ai'], write=True)
+def change_task_ai(ctx, a):
+    from . import agent_routing
+    t = agent_routing.change_ai(ctx.services['db_path'], ctx.user, a['task_id'], a['ai'])
+    return {'task': pick(t, 'id', 'agent', 'title', 'status_label', 'ai_name'), 'message': f"#{t['id']}을(를) {t['ai_name']}로 처리하게 바꿨어요."}
+
+
+@tool('work_list_reset_requests', '회사 밖에서 직원이 보낸 비밀번호 초기화 요청을 봅니다. 초기화는 관리자가 본인 확인 뒤 직원 관리 화면에서 직접 합니다'
+      '(비밀번호를 대화로 정하거나 알려 주지 않습니다).', admin=True)
+def list_reset_requests(ctx, a):
+    from .recovery_request import pending
+    with _agents_db(ctx) as c:
+        rows = pending(c)
+    return {'requests': [pick(r, 'name', 'username', 'team', 'requested') for r in rows], 'web': ctx.base + '/',
+            'message': '요청이 없어요.' if not rows else '직원 관리에서 본인인지 확인한 뒤 「비밀번호 초기화」를 눌러 주세요.'}

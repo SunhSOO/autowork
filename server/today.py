@@ -34,7 +34,8 @@ def _admin(c):
         members = c.execute('SELECT COUNT(*) FROM members m JOIN users u ON u.id=m.user_id WHERE m.project_id=? AND u.active=1', (p['id'],)).fetchone()[0]
         done = c.execute("SELECT COUNT(*) FROM reports WHERE project_id=? AND week=? AND state='submitted'", (p['id'], week)).fetchone()[0]
         if members > done: missing.append({'project_id': p['id'], 'project': p['name'], 'missing': members - done, 'members': members})
-    return {'signups': signups, 'missing': missing}
+    resets = c.execute('SELECT COUNT(*) FROM recovery_requests r JOIN users u ON u.id=r.user_id WHERE u.active=1').fetchone()[0]   # 회사 밖 비밀번호 초기화 요청
+    return {'signups': signups, 'resets': resets, 'missing': missing}
 
 
 def _vault(runtime, name, today):

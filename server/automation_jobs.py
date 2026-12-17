@@ -75,7 +75,10 @@ class Jobs:
             prompt+='\n지금 사용자가 보고 있는 화면: '+' '.join(view.split())[:200]+'. 「이거」「여기」「이 작업」처럼 말하면 이 화면을 가리킨다.\n'
         # 화면 대화창은 그 직원의 대표 에이전트가 응대한다(팀원에게 일을 나눠 맡길 수 있다).
         prompt+='\n'+agents.chat_block(self.db_path,user)
-        # 회사 AI(사내 올라마)는 PC 없이 이 서버가 답한다(server/local_ai.py).
+        # 회사 AI(사내 올라마)는 PC 없이 이 서버가 답한다(server/local_ai.py). AI를 고르지 않았고 대표의 AI가 회사 AI이면 회사 AI로.
+        if body.get('engine') not in (*agents.ENGINES,local_ai.KEY):
+            with connection(self.db_path) as c:
+                if agents.lead_engine(c,user)==local_ai.KEY: body={**body,'engine':local_ai.KEY}
         local=body.get('engine')==local_ai.KEY
         if local and not local_ai.available():
             raise HTTPException(409,'회사 AI 서버에 닿지 않아요. 잠시 뒤 다시 하거나 다른 AI를 고르세요.')

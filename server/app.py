@@ -43,7 +43,7 @@ def create_app(db_path=None):
             size=request.headers.get('content-length','0')
             limit=3*1024**3 if request.url.path=='/api/upload-file' else 150_000_000 if request.url.path.startswith('/automation/') else 20_000_000 if request.url.path.startswith('/api/summaries/') or request.url.path=='/api/mcp/save_summary' else 80_000_000 if request.url.path in ('/api/mcp/work_add_files','/api/mcp/work_attach_upload','/api/chat-attach') or request.url.path.startswith('/api/chat-upload/') else 5_000_000 if request.url.path.startswith('/api/mcp/work_') else 1_000_000
             if size.isdigit() and int(size)>limit: return JSONResponse({'detail':'요청이 너무 커요.'},status_code=413)
-        if request.url.path in ['/api/login','/api/signup','/api/setup','/api/recovery/username','/api/recovery/password'] and request.method=='POST':
+        if request.url.path in ['/api/login','/api/signup','/api/setup','/api/recovery/username','/api/recovery/password','/api/recovery/request'] and request.method=='POST':
             key=(request.client.host,request.url.path); q=attempts[key]; t=time.time()
             while q and q[0]<t-60: q.popleft()
             if len(q)>=20: return JSONResponse({'detail':'잠시 후 다시 시도해 주세요.'},status_code=429)
@@ -100,14 +100,7 @@ def create_app(db_path=None):
         try: u=public_user(authenticate(c,request,allow_reset=True))
         except HTTPException: u=None
         return {'user':u,'setup_required':setup,'week':current_week()}
-    def internal(request):
-        import ipaddress
-        try: ip=ipaddress.ip_address(request.client.host)
-        except (ValueError,TypeError,AttributeError): return False
-        if ip.is_loopback: return True
-        nets=[ipaddress.ip_network(x.strip()) for x in os.environ.get('WEEKNOTE_INTERNAL_NETS','192.168.0.0/24').split(',') if x.strip()]
-        gateways={x.strip() for x in os.environ.get('WEEKNOTE_GATEWAY_IPS','192.168.0.1').split(',') if x.strip()}
-        return any(ip in n for n in nets) and str(ip) not in gateways
+    from .recovery_request import is_internal as internal   # 회사 안인지: 회사 밖이면 관리자에게 초기화 요청(server/recovery_request.py)
     def internal_only(request):
         # 아이디 찾기·비밀번호 재설정은 아이디와 이름만으로 되므로, 인터넷에 열린 뒤로는 회사 안에서만 받는다.
         if not internal(request): raise HTTPException(403,'아이디 찾기와 비밀번호 재설정은 회사 안에서만 할 수 있어요. 회사 밖이면 관리자에게 비밀번호 초기화를 요청해 주세요.')
@@ -180,7 +173,8 @@ def create_app(db_path=None):
         c.execute('UPDATE users SET password=?,must_change=0 WHERE id=?',(hasher.hash(raw),u['id'])); revoke(c,u['id']); c.execute('DELETE FROM recovery_requests WHERE user_id=?',(u['id'],)); new_session(c,u['id'],response,request.url.scheme=='https'); audit(c,u,'password_changed',u['id']); return {'ok':True}
     @app.get('/api/users')
     def users(u=Depends(user),c=Depends(db)):
-        admin(u); return [{**public_user(dict(r)),'pc':pc_status(c,r['id'],False)} for r in c.execute('SELECT * FROM users ORDER BY name')]
+        admin(u); asked={r['user_id']:r['requested'] for r in c.execute('SELECT user_id,requested FROM recovery_requests')}   # 회사 밖에서 보낸 비밀번호 초기화 요청
+        return [{**public_user(dict(r)),'pc':pc_status(c,r['id'],False),'reset_requested':asked.get(r['id'])} for r in c.execute('SELECT * FROM users ORDER BY name')]
     def pc_status(c,uid,device=True):
         # 직원 관리의 「PC 연결」 칸: 연결 프로그램 버전·마지막 접속, 대화 준비 여부와 AI마다 안 되는 까닭, 마지막 설치 결과.
         # 버전은 PC 연결(--worker)이 알려 온 값을 먼저 본다. Claude가 띄운 예전 연결이 같은 키로 요청하면 client_version이 잠깐 낮아지기 때문이다.
@@ -663,5 +657,6 @@ def create_app(db_path=None):
     company_board.mount_company_board(app,db_path)
     messenger.mount_messenger(app,db_path,getattr(app.state,'automation',None))   # 직원 메신저·웹소켓(docs/integration/messenger.md)
     connector_update.mount_connector_update(app,db_path)
+    from .recovery_request import mount_recovery_request; mount_recovery_request(app,db_path)
     from .site_pages import mount_site_pages; mount_site_pages(app,db_path)
     return app

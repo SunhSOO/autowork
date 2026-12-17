@@ -54,3 +54,40 @@ def test_self_reset_rate_limit_and_retired_request_queue(env):
     for _ in range(20): assert c.post('/api/recovery/password',json=body).status_code==400
     assert c.post('/api/recovery/password',json=body).status_code==429
     assert a.get('/api/recovery/requests').status_code==404
+
+
+def outside(app):
+    """회사 밖(인터넷)에서 온 것처럼: 사내망이 아닌 주소."""
+    return TestClient(app, base_url='http://127.0.0.1', client=('203.0.113.7', 1234), headers={'X-Requested-With': 'Weeknote'})
+
+
+def test_outside_sees_request_form_first_and_admin_gets_the_request(env):
+    """고장: 회사 밖에서 비밀번호 재설정 창을 다 채워 누른 뒤에야 「회사 안에서만」이라고 막혔다(3.4.0)."""
+    app,a,e,f,_,ids=env; o=outside(app)
+    assert client(app).get('/api/recovery/where').json()=={'inside':True}
+    assert o.get('/api/recovery/where').json()=={'inside':False}
+    assert o.post('/api/recovery/password',json={'username':'alice','name':'alice','password':'1234','confirm':'1234'}).status_code==403   # 바로 바꾸기는 여전히 회사 안에서만
+    same=o.post('/api/recovery/request',json={'name':'alice','team':'SI팀'}).json()
+    nobody=o.post('/api/recovery/request',json={'name':'없는 사람','team':'SI팀'}).json()
+    assert same==nobody and '관리자' in same['message']                     # 계정이 있는지 알려 주지 않는다
+    assert o.post('/api/recovery/request',json={'name':'alice','team':'다른팀'}).status_code==422
+    users={u['username']:u for u in a.get('/api/users').json()}
+    assert users['alice']['reset_requested'] and not users['bob']['reset_requested']
+    # 아이디까지 맞아야 하는 경우: 다른 아이디면 남기지 않는다
+    o.post('/api/recovery/request',json={'name':'bob','team':'SI팀','username':'alice'})
+    assert not {u['username']:u for u in a.get('/api/users').json()}['bob']['reset_requested']
+    # 관리자 알림·오늘 할 일에 뜬다
+    kinds=[x['kind'] for x in a.get('/api/notices',params={'recent':1}).json()['items']]
+    assert 'reset' in kinds
+    assert a.get('/api/today').json()['admin']['resets']==1
+    # 관리자가 초기화하면 요청이 사라진다
+    assert a.post(f"/api/users/{ids['alice']}/reset",json={'password':'temp-1234'}).status_code==200
+    assert not {u['username']:u for u in a.get('/api/users').json()}['alice']['reset_requested']
+    # 직원은 요청 목록을 못 본다
+    assert f.get('/api/users').status_code==403
+
+
+def test_reset_request_rate_limited(env):
+    app,*_=env; o=outside(app)
+    for _ in range(20): assert o.post('/api/recovery/request',json={'name':'x','team':'SI팀'}).status_code==200
+    assert o.post('/api/recovery/request',json={'name':'x','team':'SI팀'}).status_code==429

@@ -23,7 +23,7 @@ from .reports import now
 from . import agent_office
 
 # 화면 버전(배포마다 올린다). 열린 화면이 /api/version 과 비교해 새 버전을 알아챈다(automation/chat.js cxVerCheck).
-VERSION='3.3.0'
+VERSION='3.4.0'
 
 SOURCE=Path(__file__).resolve().parent.parent/'automation'
 ADMIN_ACTIONS={'confirm','reject','project/delete','github/match','contrib','admin/login','vault-sync','drive-pull','install','kordoc/install','codemap/install','storage/fix'}
@@ -248,6 +248,8 @@ def mount_automation(app,db_path):
     mount_jobs(app,db_path,runtime)
     from .agents import mount_agents
     mount_agents(app,db_path,runtime)
+    from .agent_routing import mount_agent_routing, local_tick
+    mount_agent_routing(app,db_path,app.state.automation_jobs)   # 맡긴 일을 다른 AI로·회사 AI가 처리(3.4.0)
     from .chat_sessions import mount_sessions
     mount_sessions(app,db_path)
     from .automation_oauth import mount_oauth
@@ -271,6 +273,9 @@ def mount_automation(app,db_path):
                 except Exception: pass
                 # 가져온 메일을 대표 에이전트(회사 AI)가 정리: 같은 메일 묶기·프로젝트 넣기·요약·할 일·업무 지시 알림 (몇 통씩)
                 triage_tick(runtime,db_path)
+                # 회사 AI 팀원의 기다리는 일(서버를 다시 켠 뒤·동시 처리 수가 차 있던 것)을 시작한다
+                try: local_tick(db_path)
+                except Exception: pass
                 if sync:
                     w.sync_run(); last_sync=time.time()
             try: await asyncio.to_thread(tick)

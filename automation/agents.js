@@ -94,7 +94,10 @@ async function agLoad(fresh){
 }
 // 이 PC에서 쓸 수 있는 AI (연결 프로그램이 알려 준 것). 준비 안 된 AI의 일은 그 AI가 준비된 PC가 켜질 때까지 기다린다.
 const agEng=k=>(AG?.engines||[]).find(e=>e.key===k)||{key:k,name:k,help:''};
-const agReady=k=>!!AG?.pc_engines?.[k];
+// 회사 AI(local)는 PC가 아니라 회사 서버가 처리한다(server/agent_routing.py).
+const agReady=k=>k==='local'?!!AG?.local_ready:!!AG?.pc_engines?.[k];
+// 이 PC에서 지금 쓸 수 있는 AI(Claude·Codex·Gemini 차례). 팀원의 AI가 없으면 PC가 이 AI로 대신 처리한다.
+const agPcAi=()=>['claude','codex','gemini'].find(k=>AG?.pc_engines?.[k]);
 // 오피스의 창(.ag-ov): 대화상자로 알리고, Esc로 닫고, 닫으면 누른 단추로 포커스를 돌려준다.
 new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(!(n instanceof HTMLElement)||!n.classList.contains('ag-ov'))return;
   const back=document.activeElement;const box=n.querySelector('.ag-box');box?.setAttribute('role','dialog');box?.setAttribute('aria-modal','true');
@@ -107,7 +110,7 @@ const agFind=id=>id===AG.lead.id?AG.lead:agMembers().find(x=>x.id===id);
 // 팀이 실제로 쓰는 AI(대표·팀원) 중 이 PC에서 못 쓰는 것
 const agMissing=()=>{const used={};[AG.lead,...AG.teams.flatMap(t=>t.agents)].forEach(a=>{const k=a.engine||'claude';if(!agReady(k))used[k]=(used[k]||0)+1;});return Object.entries(used);};
 const agPc=()=>AG?.pc_ready
-  ?`<span class="ag-pc on">● 내 PC 연결됨</span>${agMissing().map(([k,n])=>`<span class="ag-warn" title="${esc(agEng(k).help||'')}">⚠ ${n}명이 쓰는 ${esc(agEng(k).name)}를 이 PC에서 아직 못 써요</span>`).join('')}`
+  ?`<span class="ag-pc on">● 내 PC 연결됨</span>${agMissing().map(([k,n])=>`<span class="ag-warn" title="${esc(agEng(k).help||'')}">⚠ ${n}명이 쓰는 ${esc(agEng(k).name)}를 ${k==='local'?'지금 쓸 수 없어요':agPcAi()?`이 PC에서 못 써서 ${esc(agEng(agPcAi()).name)}가 대신 처리해요`:'이 PC에서 아직 못 써요'}</span>`).join('')}`
   :'<span class="ag-pc" title="연결 프로그램을 실행하면 이 PC에서 처리돼요">○ 내 PC 꺼짐 — 맡긴 일은 PC가 켜지면 처리돼요</span> <a href="#" onclick="go(\'weekly\',\'nav-account\');return false">연결하기</a>';
 // 팀원 AI 표시는 대표와 다르거나 이 PC에서 못 쓸 때만(대부분 같은 AI라 매번 붙이면 군더더기)
 const agBadge=(a,lead)=>{const k=a.engine||'claude',L=AG.lead||{};if(!lead&&k===(L.engine||'claude')&&(a.model||'')===(L.model||'')&&(a.effort||'')===(L.effort||'')&&agReady(k))return '';return `<span class="ag-eng sel ${agReady(k)?'on':'off'}" title="${esc(agReady(k)?'이 PC에서 처리돼요':'이 PC에서 아직 못 써요: '+agEng(k).help)}">${esc(agAiText(a))}</span>`;};
@@ -118,8 +121,8 @@ const agEffortName=(a)=>{const e=agAi().find(x=>x.key===(a.engine||'claude'));re
 const agAiText=a=>`${agEng(a.engine||'claude').name} · ${agModelName(a)}${a.effort?' · 노력 '+agEffortName(a):''}`;
 const agEngineField=a=>{a=typeof a==='object'&&a?a:{engine:a||'claude'};
   return [{name:'ai',label:'AI · 모델',type:'select',value:`${a.engine||'claude'}|${a.model||''}`,
-    options:agAi().flatMap(e=>e.models.map(m=>[`${e.key}|${m.key}`,`${e.name} · ${m.name}${agReady(e.key)?'':' (이 PC에서 준비 필요)'}`])),
-    help:'모델 목록은 내 PC에 로그인한 내 계정으로 쓸 수 있는 것이에요.'+((AG.ai||[]).filter(e=>!agReady(e.key)&&e.help).map(e=>` ${e.name}: ${e.help}`).join(' ·'))},
+    options:agAi().flatMap(e=>e.models.map(m=>[`${e.key}|${m.key}`,`${e.name} · ${m.name}${agReady(e.key)?'':e.key==='local'?' (회사 AI 서버에 닿지 않음)':' (이 PC에서 준비 필요)'}`])),
+    help:'모델 목록은 내 PC에 로그인한 내 계정으로 쓸 수 있는 것이에요. 고른 AI가 켜진 내 PC 어디에도 없으면 PC에 있는 다른 AI가 대신 처리해요.'+(agAi().some(e=>e.key==='local')?' 회사 AI는 PC 없이 회사 서버에서 처리해요(Claude보다 느리고 여러 단계 일은 틀릴 수 있어요).':'')+((AG.ai||[]).filter(e=>!agReady(e.key)&&e.help).map(e=>` ${e.name}: ${e.help}`).join(' ·'))},
    {name:'effort',label:'추론 깊이(노력)',type:'select',value:a.effort||'',
     options:[['','기본'],['low','낮음'],['medium','보통'],['high','높음'],['xhigh','매우 높음'],['max','최대']],help:'높을수록 꼼꼼하지만 느리고 사용량을 더 써요. Gemini는 고르지 않아요.'}];};
 // 설정 창 값 → 서버 값(engine·model·effort)
@@ -127,8 +130,10 @@ const agAiSplit=v=>{if(v.ai==null)return v;const [engine,model]=String(v.ai).spl
   const e=agAi().find(x=>x.key===engine);if(!e?.efforts?.length)out.effort='';return out;};
 // 결과가 없는 일: 지금 왜 기다리는지 한 줄로
 function agWhy(t){
-  if(t.status==='waiting'){if(!AG.pc_ready)return '내 PC가 꺼져 있어 기다리는 중이에요. 연결 프로그램을 켜면 바로 시작해요.';
-    if(!agReady(t.engine||'claude'))return `이 일은 ${agEng(t.engine||'claude').name}로 처리하는데, 이 PC에서는 아직 못 써요. 팀원 설정에서 AI를 바꾸거나 그 AI를 설치하세요.`;
+  if(t.status==='waiting'){const k=t.engine||'claude',name=agEng(k).name,pcAi=agPcAi();
+    if(k==='local')return AG.local_ready?'회사 AI가 회사 서버에서 처리해요. 앞의 일이 끝나면 곧 시작해요.':'회사 AI 서버에 닿지 않아 기다리고 있어요. 아래에서 다른 AI로 넘길 수 있어요.';
+    if(!AG.pc_ready)return '내 PC가 꺼져 있어 기다리는 중이에요. 연결 프로그램을 켜면 바로 시작해요.'+(AG.local_ready?' 지금 바로 하려면 아래 「회사 AI로 처리」를 누르세요.':'');
+    if(!agReady(k)&&pcAi)return `이 PC에 ${name}가 없어서 ${agEng(pcAi).name}가 대신 처리해요. 앞의 일이 끝나면 곧 시작해요.`;
     return '차례를 기다리고 있어요. 앞의 일이 끝나면 곧 시작해요.';}
   if(t.status==='running'){const m=Math.max(0,Math.round((Date.now()/1000-(t.updated||t.created))/60));return `${m}분째 작업 중이에요. 15분이 넘으면 실패로 바뀌어요.`;}
   if(t.status==='error')return '처리하지 못했어요. 「다시 맡기기」로 다시 보낼 수 있어요.';
@@ -249,18 +254,29 @@ function agAsk(id){agPick(id);}   // 예전 이름
 function agExample(b){agOpenChat(b.textContent);}
 async function agRetry(id){const t=await ag('/tasks/'+id);agOpenChat(t.request||'',t.agent_id,'chat',t.project&&AGPROJ.includes(t.project)?t.project:'');}
 async function agResult(id){const t=await ag('/tasks/'+id);const ov=document.createElement('div');ov.className='ag-ov';
-  ov.innerHTML=`<div class="ag-box" style="width:min(760px,94vw)"><h3>#${t.id} ${esc(t.title)}</h3><div class="muted" style="font-size:12.5px;margin-bottom:10px">${esc(t.agent_id===AG?.lead?.id?'대표 에이전트':t.agent)} · ${esc(t.project||'')} · ${esc(t.status_label)}</div>${!t.result&&agWhy(t)?`<div class="ag-why">${esc(agWhy(t))}</div>`:''}
+  ov.innerHTML=`<div class="ag-box" style="width:min(760px,94vw)"><h3>#${t.id} ${esc(t.title)}</h3><div class="muted" style="font-size:12.5px;margin-bottom:10px">${esc(t.agent_id===AG?.lead?.id?'대표 에이전트':t.agent)} · ${esc(t.project||'')} · ${esc(t.status_label)} · ${esc(agRanText(t))}</div>${!t.result&&agWhy(t)?`<div class="ag-why">${esc(agWhy(t))}</div>`:''}
   <details style="margin-bottom:10px"><summary class="muted" style="cursor:pointer;font-size:12.5px">맡긴 내용</summary><div class="ag-res" style="margin-top:6px">${esc(t.request)}</div></details>
   <div class="ag-res cv-md" style="white-space:normal;max-height:60vh;overflow:auto">${t.result?(typeof cxRender==='function'?cxRender(t.result):esc(t.result)):'(아직 결과가 없어요)'}</div>
+  ${t.status==='waiting'?agSwitchHtml(t):''}
   <div class="ft">${t.status==='waiting'?`<button class="btn warn" data-cancel>취소</button>`:''}${t.status==='error'||t.status==='canceled'?`<button class="btn" data-retry>다시 맡기기</button>`:''}${t.result?'<button class="btn" data-copy>결과 복사</button><button class="btn" data-chat title="이 결과를 대화창에 붙여 이어서 물어봐요">대화로 이어 가기</button>':''}<button class="btn pri" data-x>닫기</button></div></div>`;
   ov.querySelector('[data-cancel]')?.addEventListener('click',()=>{ov.remove();agCancel(t.id);});
   ov.querySelector('[data-retry]')?.addEventListener('click',()=>{ov.remove();agRetry(t.id);});
+  ov.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
+    try{await ag('/tasks/'+t.id+'/ai','POST',{engine:b.dataset.ai});ov.remove();await agLoad();toast(`#${t.id}을(를) ${agEng(b.dataset.ai).name}로 처리하게 바꿨어요.`);agResult(t.id);}catch(e){b.disabled=false;}}));
   ov.onclick=e=>{if(e.target===ov||e.target.dataset.x!==undefined)ov.remove();};
   // 회사 서버는 http라 navigator.clipboard가 없다. copyText는 그때 다른 방법으로 복사한다.
   ov.querySelector('[data-copy]')?.addEventListener('click',()=>copyText(t.result,'결과를 복사했어요.'));
   // 결과 전문은 대표가 team_result 도구로 읽는다(붙여 넣으면 길이 제한에 잘린다).
   ov.querySelector('[data-chat]')?.addEventListener('click',()=>{ov.remove();openChat();if(typeof cxMode==='function')cxMode('chat');const q=$('#chatQ');if(q){q.value=`#${t.id} 결과를 이어서 봐 줘. `;q.focus();}});
   document.body.appendChild(ov);}
+// 처리한 AI: 팀원의 AI 대신 다른 AI가 처리했으면 함께 적는다(server/agent_routing.py)
+const agRanText=t=>t.ran_engine&&t.ran_engine!==t.engine?`${t.ran_ai_name||agEng(t.ran_engine).name} (${t.ai_name||agEng(t.engine).name} 대신)`:(t.ai_name||agEng(t.engine||'claude').name);
+// 기다리는 일: 지금 쓸 수 있는 다른 AI로 넘기는 단추(그 일만 바꾸고 팀원 설정은 그대로)
+function agSwitchHtml(t){
+  const now=t.engine||'claude',keys=[...['claude','codex','gemini'].filter(k=>AG?.pc_engines?.[k]),...(AG?.local_ready?['local']:[])].filter(k=>k!==now);
+  if(!keys.length)return '';
+  return `<div class="ag-switch" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px"><span class="muted" style="font-size:12.5px">다른 AI로 바로 처리:</span>${keys.map(k=>`<button class="btn sm" data-ai="${k}" title="${esc(k==='local'?'PC 없이 회사 서버에서 처리해요':'이 일만 바꿔요. 팀원 설정은 그대로예요')}">${esc(agEng(k).name)}로 처리</button>`).join('')}</div>`;
+}
 async function agCancel(id,running){
   if(running&&!await uiConfirm(`#${id} 일을 중지할까요?`))return;
   await ag('/tasks/'+id+'/cancel','POST');await agLoad(true);toast(running?'중지했어요.':'취소했어요.');

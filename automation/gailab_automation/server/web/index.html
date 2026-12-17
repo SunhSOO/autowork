@@ -2230,7 +2230,7 @@ function showAuth(mode='login', msg=''){
       ${fieldH('비밀번호','aPw','name="password" type="password" autocomplete="current-password" required placeholder="비밀번호 입력"')}
       <label class="remember"><input type="checkbox" id="aRemember" ${saved?'checked':''}> 아이디 저장</label>
       <button class="btn pri wide" type="submit">로그인</button></form>
-    <div class="auth-links"><button type="button" class="btn link sm" onclick="showAuth('find')">아이디 찾기</button><button type="button" class="btn link sm" onclick="showAuth('reset')">비밀번호 재설정</button></div>
+    <div class="auth-links"><button type="button" class="btn link sm" onclick="authRecover('find')">아이디 찾기</button><button type="button" class="btn link sm" onclick="authRecover('reset')">비밀번호 재설정</button></div>
     <div class="auth-switch"><button type="button" onclick="showAuth('signup')">회원가입</button></div>
     ${down?`<details style="margin-top:16px;font-size:12px"><summary style="cursor:pointer;color:var(--mu)">주간보고 서버 주소 바꾸기</summary>
       <div class="row" style="margin-top:8px"><input id="aSrv" style="flex:1" value="${esc(AUTH.url||'')}" placeholder="http://회사 서버 주소:18765"><button type="button" class="btn sm" onclick="authServer()">저장</button></div>
@@ -2259,6 +2259,13 @@ function showAuth(mode='login', msg=''){
       ${fieldH('새 비밀번호','aPw','name="password" type="password" required minlength="4" maxlength="128" autocomplete="new-password"')}
       ${fieldH('새 비밀번호 확인','aPw2','name="confirm" type="password" required minlength="4" maxlength="128" autocomplete="new-password"')}
       <div id="authOk"></div><button class="btn pri wide" type="submit">비밀번호 변경</button></form>${back}`;
+  else if(mode==='ask') body = `<h2>비밀번호 초기화 요청</h2><p class="lead">지금은 회사 밖에서 접속했어요. 회사 밖에서는 아이디를 보여 드리거나 비밀번호를 바로 바꿀 수 없어서, 관리자에게 초기화를 요청해요.</p>
+    <form id="authForm" onsubmit="authSubmit(event)">${err}
+      ${fieldH('이름','aName','name="name" required maxlength="60" autocomplete="name"')}
+      ${selectH('팀','aTeam','team',TEAMS,'팀 선택')}
+      ${fieldH('아이디 (알면 적어 주세요)','aUser','name="username" maxlength="40" autocomplete="username" placeholder="모르면 비워 두세요"')}
+      <div id="authOk"></div><button class="btn pri wide" type="submit">초기화 요청 보내기</button></form>
+    <p class="muted" style="font-size:12.5px;line-height:1.6;margin-top:12px">관리자가 본인인지 확인한 뒤 임시 비밀번호를 알려 드려요. 그 비밀번호로 로그인하면 새 비밀번호를 정하는 화면이 나와요. 회사 안에서는 이 화면 대신 바로 바꿀 수 있어요.</p>${back}`;
   else if(mode==='change') body = `<h2>비밀번호 변경</h2><p class="lead">관리자가 임시 비밀번호로 바꿔 두었어요. 새 비밀번호를 정한 뒤 이용하세요.</p>
     <form id="authForm" onsubmit="authSubmit(event)">${err}
       ${fieldH('현재(임시) 비밀번호','aCur','name="current" type="password" required autocomplete="current-password"')}
@@ -2270,6 +2277,12 @@ function showAuth(mode='login', msg=''){
     ${AUTH.url?`<div class="srv">주간보고 서버 ${esc(AUTH.url)}</div>`:''}</div>`;
   $('#auth').classList.add('show');
   setTimeout(()=>{ const first = $('#auth input:not([type=checkbox])'); if(first && !first.value) first.focus(); else $('#aPw')?.focus(); }, 0);
+}
+// 아이디 찾기·비밀번호 재설정은 회사 안에서만 된다. 창을 열기 전에 물어보고, 회사 밖이면 처음부터 「관리자에게 초기화 요청」을 보여 준다(server/recovery_request.py).
+async function authRecover(mode){
+  let inside = true;
+  try{ inside = (await wk('/recovery/where')).inside !== false; }catch(e){}
+  showAuth(inside ? mode : 'ask');
 }
 function authError(m){ const b=$('#authErr'); if(b) b.innerHTML = m ? `<div class="error">${esc(m)}</div>` : ''; }
 // 회원가입 아이디 중복 확인 (주간보고 서버에 물어봄).
@@ -2304,11 +2317,18 @@ async function authSubmit(e){
       if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않아요.');
       const r = await wk('/recovery/password','POST',{username:d.username, name:d.name, password:d.password, confirm:d.confirm});
       f.reset(); $('#authOk').innerHTML = `<div class="okbox">${esc(r.message)}</div>`;
+    } else if(AUTHMODE==='ask'){
+      const r = await wk('/recovery/request','POST',{name:d.name, team:d.team, username:(d.username||'').trim()});
+      f.reset(); $('#authOk').innerHTML = `<div class="okbox">${esc(r.message)}</div>`; if(btn) btn.hidden = true;
     } else if(AUTHMODE==='change'){
       if(d.password!==d.confirm) throw new Error('비밀번호 확인이 일치하지 않아요.');
       await wk('/password','POST',{current:d.current, password:d.password}); toast('비밀번호를 바꿨어요.'); await afterLogin();
     }
-  }catch(x){ authError(x.message); }
+  }catch(x){
+    // 창을 연 뒤 회사 밖으로 바뀐 경우(와이파이를 옮김 등): 다시 입력하지 않게 요청 창으로 바로 넘긴다
+    if((AUTHMODE==='find'||AUTHMODE==='reset') && /회사 안에서만/.test(x.message||'')){ showAuth('ask'); return; }
+    authError(x.message);
+  }
   finally{ if(btn) btn.disabled = false; }
 }
 async function afterLogin(){ wkReset(); if(await authCheck()) await startApp(); }
